@@ -33,7 +33,11 @@ Les fichiers sont déjà dans ce dépôt. Il reste deux réglages :
    - `TELEGRAM_CHAT_ID` : ton chat ID.
 2. Dans **Settings → Actions → General → Workflow permissions**, coche **Read and write permissions**. C'est nécessaire pour que le script puisse enregistrer l'historique.
 
-### 3. Tester
+### 3. Activer la page web
+
+Dans **Settings → Pages**, sous « Build and deployment », choisis **Deploy from a branch**, puis la branche `main` et le dossier `/docs`, et appuie sur **Save**. Après une ou deux minutes, la page est en ligne à l'adresse https://olivierqc1.github.io/Finance/. Elle affiche le dernier relevé et l'historique, pour le S&P 500 comme pour l'Asie.
+
+### 4. Tester
 
 Va dans l'onglet **Actions**, puis **Radar des baisses → Run workflow**. Le relevé prend 2 à 4 minutes, puis le message arrive sur Telegram.
 

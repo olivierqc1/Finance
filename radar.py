@@ -155,6 +155,29 @@ def analyser(prix: pd.DataFrame, univers: pd.DataFrame, ref: str, jours: int,
 
 # ---------------------------------------------------------------- sorties
 
+def ecrire_donnees_page(nb_jours: int = 90, dossier: str = "historique",
+                        sortie: str = "docs/data.json"):
+    """Regroupe les derniers relevés CSV dans docs/data.json, lu par la page GitHub Pages."""
+    import glob
+    import json
+    fichiers = sorted(f for f in glob.glob(f"{dossier}/*.csv") if not f.endswith("-groupes.csv"))
+    releves = []
+    for f in fichiers[-nb_jours:]:
+        date = os.path.basename(f)[:10]
+        try:
+            actions = pd.read_csv(f)
+        except Exception:
+            continue
+        fg = f"{dossier}/{date}-groupes.csv"
+        groupes = pd.read_csv(fg) if os.path.exists(fg) else pd.DataFrame()
+        nettoie = lambda d: json.loads(d.to_json(orient="records", force_ascii=False))
+        releves.append({"date": date, "actions": nettoie(actions), "groupes": nettoie(groupes)})
+    os.makedirs(os.path.dirname(sortie), exist_ok=True)
+    with open(sortie, "w", encoding="utf-8") as fh:
+        json.dump({"maj": dt.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"),
+                   "releves": releves[::-1]}, fh, ensure_ascii=False, separators=(",", ":"))
+
+
 def fmt(v):
     return "—" if pd.isna(v) else f"{v:+.1f} %".replace(".", ",")
 
@@ -229,8 +252,12 @@ def main():
     sortie = sortie[(sortie["marche"] == "Asie") | (sortie["baisse"] <= -15)]  # garde le fichier léger
     sortie[cols].round(2).sort_values(["marche", "baisse"]).to_csv(
         f"historique/{aujourd_hui}.csv", index=False)
-    pd.concat([g_sp.assign(marche="S&P 500"), g_as.assign(marche="Asie")]).round(2).to_csv(
+    refs = pd.DataFrame([
+        {"groupe": "S&P 500 (SPY)", "etf_groupe": REF_SP500, "perf": ref_sp, "etat": "référence", "marche": "S&P 500"},
+        {"groupe": "Asie hors Japon (AAXJ)", "etf_groupe": REF_ASIE, "perf": ref_as, "etat": "référence", "marche": "Asie"}])
+    pd.concat([g_sp.assign(marche="S&P 500"), g_as.assign(marche="Asie"), refs]).round(2).to_csv(
         f"historique/{aujourd_hui}-groupes.csv", index=False)
+    ecrire_donnees_page()
 
     texte = (f"📉 <b>Radar des baisses</b> — {aujourd_hui} (sur {a.jours} jours)\n\n"
              + bloc_telegram("S&P 500", sp, g_sp, ref_sp, "SPY", a.baisse_min_sp500)

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Radar des baisses</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1726);--ink:light-dark(#10223a,#e8f1fa);--mut:light-dark(#5a6b80,#9fb3c8);--sky:#4fb3e8;--sky2:light-dark(#e6f4fc,#12304a);--or:#ff7a1a;--line:light-dark(#dbe6ef,#21384f);--up:light-dark(#137a4b,#4fd49a);--dn:light-dark(#c2410c,#ff9a55)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Outfit,Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
+.band{padding:clamp(20px,4vw,48px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--sky);color:#10223a;padding-bottom:0}
+header h1{font-size:clamp(30px,5vw,46px)}header p{margin:8px 0 0;max-width:62ch}
+nav{display:flex;gap:4px;flex-wrap:wrap;margin-top:16px}
+nav button{font:inherit;font-weight:600;border:0;background:none;color:#10223a;padding:12px 16px;min-height:44px;border-radius:12px 12px 0 0;cursor:pointer}
+nav button[aria-pressed=true]{background:var(--bg);color:var(--ink)}
+.bar{display:flex;gap:10px 16px;flex-wrap:wrap;align-items:center;margin-bottom:20px}
+select{font:inherit;font-size:16px;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:inherit}
+.mut{color:var(--mut);font-size:14px}.n{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}.neg{color:var(--dn)}.pos{color:var(--up)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:clamp(20px,4vw,48px);align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.sec{display:grid;grid-template-columns:8em minmax(0,1fr) 4.4em;gap:8px;align-items:center;padding:5px 0;font-size:14px}
+.trk{position:relative;height:18px;background:var(--sky2);border-radius:4px}.trk i{position:absolute;top:0;bottom:0;border-radius:4px;background:var(--sky)}.trk i.neg{background:var(--or)}.trk b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+.cat{margin-bottom:30px}.cat h2{font-size:22px}.cat>p{margin:4px 0 10px;color:var(--mut);font-size:15px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{font-size:13px;color:var(--mut);font-weight:500}
+.tk{font-weight:600}.pill{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--sky2);white-space:nowrap}
+.empty{padding:24px;border:1px dashed var(--line);border-radius:12px;color:var(--mut)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1>Radar des baisses</h1>
+  <p>Les actions en forte baisse, jugées contre leur secteur ou leur pays. Mis à jour chaque soir de semaine par GitHub Actions.</p>
+  <nav><button data-v="releve" aria-pressed="true">Dernier relevé</button><button data-v="histo" aria-pressed="false">Historique</button></nav>
+</div></header>
+<main class="band"><div class="wrap">
+  <div class="bar">
+    <select id="marche" aria-label="Marché"><option>S&amp;P 500</option><option>Asie</option></select>
+    <select id="date" aria-label="Relevé"></select>
+    <span class="mut" id="maj">Chargement…</span>
+  </div>
+  <section id="v-releve"><div class="grid"><div><h2 style="font-size:20px;margin-bottom:8px" id="g-titre">Secteurs sur 12 mois</h2><div id="groupes"></div></div><div id="cats"></div></div></section>
+  <section id="v-histo" hidden>
+    <p class="mut" style="margin-top:0">Chaque action vue dans les relevés. Une action qui revient souvent reste sous pression ; l'évolution compare sa baisse au premier et au dernier relevé.</p>
+    <div class="scroll"><table class="stack"><thead><tr><th>Titre</th><th>Groupe</th><th class="n">Relevés</th><th>Vue la 1re fois</th><th class="n">Baisse alors</th><th class="n">Baisse récente</th><th class="n">Évolution</th></tr></thead><tbody id="h"></tbody></table></div>
+  </section>
+  <p class="mut" style="margin-top:36px">Source : Yahoo Finance via yfinance. Les actions asiatiques sont des ADR cotées à New York ; les tickers en Y ou F sont hors cote, à vérifier sur Wealthsimple. Pas un conseil financier.</p>
+</div></main>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct=v=>v==null||isNaN(v)?'—':(v>0?'+':'')+Number(v).toFixed(1).replace('.',',')+' %';
+const cls=v=>v<0?'neg':v>0?'pos':'';
+const fd=s=>{if(!s)return'';const[y,m,d]=String(s).split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('fr-CA',{day:'numeric',month:'short',year:'numeric'})};
+const CATS=[['isolee','Chute isolée dans un groupe qui monte','Le secteur ou le pays progresse, mais l\'action a plongé avec au moins une séance à −10 % : une annonce est probablement en cause.'],
+ ['delaisse','Baisse dans un groupe délaissé','Le secteur ou le pays fait au moins 5 points de moins que sa référence.'],
+ ['autre','Autres baisses','Le reste des actions en forte baisse.']];
+let D=null;
+const lab=()=>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i++;c.dataset.l=c.closest('table').querySelector('thead tr').cells[i]?.textContent||''}}).observe(document.body,{childList:true,subtree:true});
+lab();
+function releve(){const m=$('#marche').value,r=D.releves.find(x=>x.date===$('#date').value)||D.releves[0];if(!r)return;
+  $('#g-titre').textContent=(m==='Asie'?'Pays':'Secteurs')+' sur 12 mois';
+  const gs=r.groupes.filter(g=>g.marche===m&&g.perf!=null),ref=gs.find(g=>g.etat==='référence'),autres=gs.filter(g=>g.etat!=='référence').sort((a,b)=>b.perf-a.perf);
+  const vals=gs.map(g=>g.perf).concat(0),lo=Math.min(...vals),hi=Math.max(...vals),X=v=>(v-lo)/((hi-lo)||1)*100;
+  $('#groupes').innerHTML=autres.map(g=>{const a=X(Math.min(0,g.perf)),b=X(Math.max(0,g.perf));return`<div class="sec"><span>${esc(g.groupe)}</span><div class="trk"><i class="${g.perf<0?'neg':''}" style="left:${a}%;width:${b-a}%"></i>${ref?`<b style="left:${X(ref.perf)}%"></b>`:''}</div><span class="n ${cls(g.perf)}">${pct(g.perf)}</span></div>`}).join('')+(ref?`<p class="mut">Trait noir : ${esc(ref.groupe)} <span class="n">${pct(ref.perf)}</span></p>`:'');
+  const seuil=m==='Asie'?-20:-30,act=r.actions.filter(a=>a.marche===m&&a.baisse<=seuil);
+  $('#cats').innerHTML=CATS.map(([k,t,d])=>{const l=act.filter(a=>a.categorie===k).sort((a,b)=>a.ecart_groupe-b.ecart_groupe);if(!l.length)return'';
+    return`<div class="cat"><h2>${t}</h2><p>${d}</p><div class="scroll"><table class="stack"><thead><tr><th>Titre</th><th class="n">Baisse</th><th class="n">Groupe</th><th class="n">Pire séance</th><th class="n">Sous le sommet</th></tr></thead><tbody>${l.map(a=>`<tr><td><span class="tk">${esc(a.ticker)}</span><br><span class="mut">${esc(a.nom)}</span></td><td class="n neg">${pct(a.baisse)}</td><td class="n ${cls(a.groupe_perf)}">${pct(a.groupe_perf)}<br><span class="pill">${esc(a.groupe)}</span></td><td class="n">${pct(a.pire_seance)}<br><span class="mut">${fd(a.date_pire_seance)}</span></td><td class="n">${pct(a.sous_sommet)}</td></tr>`).join('')}</tbody></table></div></div>`}).join('')||`<div class="empty">Aucune action sous ${seuil} % dans ce relevé.</div>`}
+function histo(){const m=$('#marche').value,map=new Map(),seuil=m==='Asie'?-20:-30;
+  for(const r of [...D.releves].reverse())for(const a of r.actions)if(a.marche===m&&a.baisse<=seuil){const x=map.get(a.ticker)||{t:a.ticker,g:a.groupe,n:0,first:r.date,b0:a.baisse};x.n++;x.last=a.baisse;map.set(a.ticker,x)}
+  const rows=[...map.values()].sort((a,b)=>b.n-a.n||a.last-b.last);
+  $('#h').innerHTML=rows.length?rows.map(x=>{const ev=x.last-x.b0;return`<tr><td class="tk">${esc(x.t)}</td><td>${esc(x.g)}</td><td class="n">${x.n}</td><td>${fd(x.first)}</td><td class="n">${pct(x.b0)}</td><td class="n">${pct(x.last)}</td><td class="n ${cls(ev)}">${x.n>1?(ev>0?'+':'')+ev.toFixed(1).replace('.',',')+' pts':'—'}</td></tr>`}).join(''):'<tr><td colspan="7" class="mut">Rien encore.</td></tr>'}
+function tout(){if(D){releve();histo()}}
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#v-releve').hidden=b.dataset.v!=='releve';$('#v-histo').hidden=b.dataset.v!=='histo';$('#date').hidden=b.dataset.v!=='releve'}));
+$('#marche').addEventListener('change',tout);$('#date').addEventListener('change',releve);
+fetch('data.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{D=d;
+  if(!d.releves.length){$('#maj').textContent='Aucun relevé encore : lance le workflow une première fois.';return}
+  $('#date').innerHTML=d.releves.map(r=>`<option value="${esc(r.date)}">${fd(r.date)}</option>`).join('');
+  $('#maj').textContent='Mis à jour le '+d.maj;tout()}).catch(()=>{$('#maj').textContent='Pas encore de données : le premier relevé les créera.'});
+}
+</script>
+</body>
+</html>
