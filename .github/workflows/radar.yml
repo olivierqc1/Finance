@@ -1,0 +1,37 @@
+name: Radar des baisses
+
+on:
+  schedule:
+    - cron: "37 21 * * 1-5"   # 21:37 UTC, du lundi au vendredi (après la fermeture de New York)
+  workflow_dispatch:          # bouton « Run workflow » pour le lancer à la main
+
+permissions:
+  contents: write             # pour enregistrer l'historique dans le dépôt
+
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Relevé
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python radar.py
+
+      - name: Enregistrer l'historique
+        run: |
+          git config user.name "radar-bot"
+          git config user.email "radar-bot@users.noreply.github.com"
+          git add historique/
+          git diff --cached --quiet || git commit -m "Relevé $(date -u +%F)"
+          git push

@@ -1,0 +1,48 @@
+# Finance — notes pour Claude (lis ça en premier)
+
+Outils d'investissement personnels d'Olivier. Il est Québécois, vit à Barcelone, travaille en finance et vise la gestion d'actifs.
+Dépôt : `olivierqc1/Finance` (public). Projet principal pour l'instant : le **Radar des baisses** (`radar.py`).
+
+## Comment travailler avec Olivier
+- **Réponds en français**, court. Livre le résultat et dis en une ou deux phrases ce qui a changé. Pas de récapitulatif des étapes, pas de blabla.
+- Il travaille **uniquement depuis son téléphone**, avec l'éditeur web de GitHub (collage de 450 lignes au maximum). Il ne peut ni lancer de code ni déboguer.
+- **Workflow Git : tu crées une branche, tu fais le commit et le push toi-même, puis tu ouvres la PR.** Olivier n'a plus qu'à fusionner sur GitHub. Ne lui demande pas de copier-coller des fichiers. Ne pousse pas directement sur `main`, sauf s'il le demande explicitement.
+- Si le push est refusé (403), appelle `add_repo` avec `access: "push"`, puis repousse.
+- **Vérifie le dépôt avant de livrer** (clone, `git log`, grep) : ne renvoie pas un fichier déjà présent, ne crée pas de doublon, ne parle pas d'un fichier qui n'existe pas.
+- Quand il signale un bug, analyse tout le module concerné, pas seulement l'exemple, et corrige tout.
+- Ne réexplique pas un contexte déjà écrit ici : il ne veut pas se répéter.
+
+## Économiser les crédits
+- Lis ce fichier, puis seulement les fichiers utiles à la tâche. Pas d'exploration de tout le dépôt « pour voir ».
+- Modifie par petites éditions ciblées plutôt que de réécrire un fichier entier.
+- Ne relis pas un fichier que tu viens d'écrire. Ne recopie pas de longs extraits de code dans ta réponse : le diff de la PR suffit.
+- Une recherche web seulement si l'info change avec le temps (prix, règles fiscales, liste des bourses de Wealthsimple). Une ou deux recherches bien ciblées, pas dix.
+- Teste le code avec des données simulées (petit DataFrame fabriqué) : Yahoo Finance et Wikipédia sont souvent bloqués dans ton environnement, mais pas sur GitHub Actions.
+- Si une demande est floue **et** coûteuse à refaire, pose une seule question avant de coder. Sinon, prends l'option la plus raisonnable et dis-la en une ligne.
+
+## Le Radar des baisses
+- `radar.py` : télécharge les prix sur 12 mois (yfinance), puis compare chaque action à son groupe :
+  - **S&P 500** : secteur GICS, comparé aux ETF SPDR (XLK, XLV…) ; indice de référence SPY.
+  - **Asie** : actions asiatiques cotées à New York (ADR), regroupées par pays et comparées au FNB du pays (MCHI, EWJ, EWY, EWT, INDA, EWS, EIDO) ; référence AAXJ.
+- Catégories : `isolee` (le groupe monte, l'action plonge avec au moins une séance ≤ −10 % : annonce probable), `delaisse` (le groupe fait au moins 5 points de moins que la référence), `autre`.
+- Sorties : `historique/AAAA-MM-JJ.csv` et `historique/AAAA-MM-JJ-groupes.csv` (un fichier par jour, commités par le workflow), plus un message Telegram en HTML (limite de 4 096 caractères, découpé automatiquement).
+- `.github/workflows/radar.yml` : lancement du lundi au vendredi à 21 h 37 UTC, avec un bouton manuel. Secrets : `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID`. Le workflow a besoin de `contents: write`.
+- Ne jamais écrire de token ni de chat ID dans le code : le dépôt est public.
+- Les fichiers de `historique/` sont générés : ne pas les modifier à la main.
+
+## Contraintes d'investissement (à respecter dans les idées et les listes)
+- Courtier : **Wealthsimple**, qui donne accès seulement aux bourses canadiennes et américaines (TSX, TSXV, Cboe Canada, CSE, NYSE, NASDAQ, Cboe) et à quelques ADR hors cote. Les actions de Shanghai, Shenzhen ou Hong Kong ne sont pas achetables : pour l'Asie, passer par des ADR ou des FNB. AKShare ne sert donc à rien ici.
+- Les tickers ADR hors cote (finissant en Y ou F, comme TCEHY ou BYDDY) doivent être signalés comme « à vérifier sur Wealthsimple ».
+- Compte : CELIAPP (FHSA canadien). Pas de crypto directe, et le day trading fréquent dans un compte enregistré peut être imposé comme un revenu d'entreprise.
+- Toujours terminer les analyses par : pas un conseil financier.
+
+## Conventions de code
+- Python 3.12, pandas et numpy ; dépendances dans `requirements.txt`, rien d'autre à installer.
+- Un script autonome par outil, avec un docstring en tête qui explique l'usage, et des options `argparse` pour les seuils.
+- Noms de variables, messages et commentaires en français.
+- Gérer les données manquantes : un ticker radié ou sans prix ne doit pas faire planter le relevé. En cas d'échec complet, le script envoie un avertissement sur Telegram.
+- Avant de conclure : `python -c "import ast; ast.parse(open('radar.py').read())"` et un test sur des données simulées.
+
+## Liens
+- Site « Radar des baisses » (artifact claude.ai) : relevés quotidiens alimentés par une tâche planifiée de Claude, et journal de trades privé. Il est indépendant de ce dépôt.
+- Autres projets d'Olivier, avec les mêmes règles de travail : `olivierqc1/musicterra`, `olivierqc1/spanish-sprint`.
