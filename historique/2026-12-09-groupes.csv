@@ -1,0 +1,21 @@
+groupe,etf_groupe,perf,etat,marche
+Énergie,XLE,41.89,fort,S&P 500
+Santé,XLV,24.28,fort,S&P 500
+Conso. de base,XLP,21.46,fort,S&P 500
+Matériaux,XLB,19.72,fort,S&P 500
+Immobilier,XLRE,11.99,neutre,S&P 500
+Industrie,XLI,9.25,neutre,S&P 500
+Techno,XLK,8.63,neutre,S&P 500
+Financières,XLF,7.07,neutre,S&P 500
+Serv. publics,XLU,5.26,neutre,S&P 500
+Conso. discr.,XLY,0.14,délaissé,S&P 500
+Communication,XLC,-2.67,délaissé,S&P 500
+Corée du Sud,EWY,57.59,fort,Asie
+Taïwan,EWT,37.25,fort,Asie
+Japon,EWJ,12.4,neutre,Asie
+Singapour,EWS,6.36,neutre,Asie
+Inde,INDA,0.28,délaissé,Asie
+Chine,MCHI,-22.61,délaissé,Asie
+Indonésie,EIDO,-41.78,délaissé,Asie
+S&P 500 (SPY),SPY,7.1,référence,S&P 500
+Asie hors Japon (AAXJ),AAXJ,10.02,référence,Asie
