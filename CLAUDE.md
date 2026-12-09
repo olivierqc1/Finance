@@ -29,7 +29,8 @@ Dépôt : `olivierqc1/Finance` (public). Projet principal pour l'instant : le **
 - `.github/workflows/radar.yml` : lancement du lundi au vendredi à 21 h 37 UTC, avec un bouton manuel. Secrets : `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID`. Le workflow a besoin de `contents: write`.
 - Ne jamais écrire de token ni de chat ID dans le code : le dépôt est public.
 - Page web : `docs/index.html` (GitHub Pages, https://olivierqc1.github.io/Finance/) lit `docs/data.json`, que `radar.py` régénère à chaque relevé (90 derniers relevés). Le CSV `-groupes` contient aussi une ligne `etat = référence` par marché (SPY, AAXJ).
-- Les fichiers de `historique/` et `docs/data.json` sont générés : ne pas les modifier à la main.
+- `valorisation.py` (étape du workflow après le relevé, `continue-on-error`) : pour les actions du S&P 500 en baisse d'au moins 25 %, ratios Yahoo comparés à la médiane du secteur GICS, DCF indicatif sur 10 ans et CDR en CAD disponible (`CDR_CAD`, annuaire cdr.cibc.com à mettre à jour). Écrit `docs/valo.json`, affiché dans l'onglet « Valorisation ».
+- Les fichiers de `historique/`, `docs/data.json` et `docs/valo.json` sont générés : ne pas les modifier à la main.
 
 ## Contraintes d'investissement (à respecter dans les idées et les listes)
 - Courtier : **Wealthsimple**, qui donne accès seulement aux bourses canadiennes et américaines (TSX, TSXV, Cboe Canada, CSE, NYSE, NASDAQ, Cboe) et à quelques ADR hors cote. Les actions de Shanghai, Shenzhen ou Hong Kong ne sont pas achetables : pour l'Asie, passer par des ADR ou des FNB. AKShare ne sert donc à rien ici.
