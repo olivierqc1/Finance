@@ -11,7 +11,7 @@ permissions:
 jobs:
   radar:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -28,10 +28,14 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python radar.py
 
+      - name: Valorisation (ratios vs secteur + DCF)
+        continue-on-error: true   # un échec ici ne bloque pas le relevé
+        run: python valorisation.py
+
       - name: Enregistrer l'historique
         run: |
           git config user.name "radar-bot"
           git config user.email "radar-bot@users.noreply.github.com"
-          git add historique/ docs/data.json
+          git add historique/ docs/data.json docs/valo.json
           git diff --cached --quiet || git commit -m "Relevé $(date -u +%F)"
           git push
