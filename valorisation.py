@@ -34,6 +34,7 @@ import pandas as pd
 import yfinance as yf
 
 from radar import univers_europe, univers_sp500
+from yahoo import telecharger_robuste
 
 # Secteurs Yahoo (Europe) -> mêmes libellés que les secteurs GICS du S&P 500
 SECTEURS_YAHOO = {
@@ -193,6 +194,8 @@ def etats_financiers(tk: str) -> dict:
     sbc = ligne_etat(cf, "Stock Based Compensation")
     emprunt = ligne_etat(cf, "Net Issuance Payments Of Debt", "Net Long Term Debt Issuance")
     interets = ligne_etat(res, "Interest Expense", "Interest Expense Non Operating")
+    # IFRS (Europe) : les intérêts payés peuvent être classés en financement, donc absents du CFO
+    interets_cff = ligne_etat(cf, "Interest Paid Cff")
     impot = ligne_etat(res, "Tax Rate For Calcs")
     if cfo is None:
         return {}
@@ -201,8 +204,15 @@ def etats_financiers(tk: str) -> dict:
     c, k_, s_, e_, i_ = cfo.iloc[:n], aligne(capex), aligne(sbc), aligne(emprunt), aligne(interets).abs()
     t_ = float(np.clip(moyenne(impot) or 0.21, 0.0, 0.35))
     fcf_base = c + k_ - s_                                   # capex est négatif dans Yahoo
-    return {"fcff": float((fcf_base + i_ * (1 - t_)).mean()), "fcfe": float((fcf_base + e_).mean()),
-            "sbc": float(s_.iloc[0]) if len(s_) else None, "interets": float(i_.mean()), "impot": t_}
+    if interets_cff is not None and interets_cff.abs().sum() > 0:
+        # CFO avant intérêts : FCFF = CFO − intérêts × t − capex ; FCFE = CFO − intérêts − capex + emprunts nets
+        fcff, fcfe = fcf_base - i_ * t_, fcf_base - i_ + e_
+    else:
+        # CFO après intérêts (US GAAP, cas le plus courant) : FCFF = CFO + intérêts × (1 − t) − capex
+        fcff, fcfe = fcf_base + i_ * (1 - t_), fcf_base + e_
+    return {"fcff": float(fcff.mean()), "fcfe": float(fcfe.mean()),
+            "sbc": float(s_.iloc[0]) if len(s_) else None, "interets": float(i_.mean()), "impot": t_,
+            "interets_en_financement": bool(interets_cff is not None and interets_cff.abs().sum() > 0)}
 
 
 def modeles_valeur(d: dict, et: dict, rf: float, prime: float, g_terminal: float) -> dict:
@@ -320,13 +330,22 @@ def valoriser(marche: str, cibles: pd.DataFrame, univ: pd.DataFrame, hyp) -> lis
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--baisse-min", type=float, default=-25, help="baisse minimale sur 12 mois, en %%")
-    p.add_argument("--taux-sans-risque", type=float, default=4.3, help="en %%")
+    p.add_argument("--taux-sans-risque", type=float, default=None,
+                   help="en %%. Par défaut : taux américain à 10 ans du jour (^TNX), sinon 4,3 %%")
     p.add_argument("--prime-risque", type=float, default=5.0, help="prime de risque du marché, en %%")
     p.add_argument("--croissance-terminale", type=float, default=2.5, help="en %%")
     p.add_argument("--sortie", default="docs/valo.json")
     a = p.parse_args()
 
     date, releve = dernier_releve()
+    source_rf = "argument"
+    if a.taux_sans_risque is None:
+        try:
+            a.taux_sans_risque = round(float(telecharger_robuste(["^TNX"], period="10d")["Close"]["^TNX"].dropna().iloc[-1]), 2)
+            source_rf = "^TNX (taux américain à 10 ans, Yahoo)"
+        except Exception:
+            a.taux_sans_risque, source_rf = 4.3, "valeur par défaut (^TNX indisponible)"
+    print(f"Taux sans risque : {a.taux_sans_risque} % — {source_rf}")
     hyp = (a.taux_sans_risque / 100, a.prime_risque / 100, a.croissance_terminale / 100)
     lignes = []
     for marche, univ in (("S&P 500", univers_sp500), ("Europe", univers_europe)):
@@ -347,7 +366,7 @@ def main():
     os.makedirs(os.path.dirname(a.sortie), exist_ok=True)
     with open(a.sortie, "w", encoding="utf-8") as fh:
         json.dump({"maj": dt.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"), "releve": date,
-                   "hypotheses": {"taux_sans_risque": a.taux_sans_risque, "prime": a.prime_risque,
+                   "hypotheses": {"taux_sans_risque": a.taux_sans_risque, "source_rf": source_rf, "prime": a.prime_risque,
                                   "g_terminal": a.croissance_terminale, "baisse_min": a.baisse_min},
                    "secteurs_europe": SECTEURS_EUROPE,
                    "actions": json.loads(sortie.round(2).to_json(orient="records", force_ascii=False))},

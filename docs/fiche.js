@@ -92,7 +92,7 @@ function etatsHtml(e, devise) {
   const d = n - 1, cas = [['revenus'], ['ebitda'], ['ebit'], ['net'], ['cfo'], ['fcf'], ['fcf_sbc']].map(([k]) => [k, L[k] ? L[k][d] : null]).filter(([, v]) => v != null);
   const max = Math.max(...cas.map(([, v]) => Math.abs(v)), 1);
   const barres = cas.map(([k, v]) => `<div class="bar2"><span>${t('e_' + (k === 'fcf_sbc' ? 'fcf_sbc' : k === 'fcf' ? 'fcf' : k))}</span><div class="trk"><i class="${v < 0 ? 'neg' : ''}" style="left:0;width:${Math.abs(v) / max * 100}%"></i></div><span class="n">${mm(v)}</span></div>`).join('');
-  return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('e_titre')}</h2></div><p class="mut" style="margin-top:0">${t('e_d', { a: e.annees[d].slice(0, 4) })}</p>
+  return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('e_titre')}</h2></div><p class="mut" style="margin-top:0">${t('e_d', { a: e.annees[d].slice(0, 4) })}</p><p>${liensSources(F.ticker, F.nom, F.marche)}</p>
     <div class="rows" style="margin-bottom:16px">${barres}</div><div class="scroll"><table class="ptab">${tete}${corps}</table></div></div>`;
 }
 function pasApasHtml(v) {
@@ -111,6 +111,7 @@ function pasApasHtml(v) {
     <p class="mut">${[m.fcfe != null ? `FCFE ${pct(m.fcfe)}` : '', m.ddm != null ? `DDM ${pct(m.ddm)}` : '', v.potentiel_dcf != null ? `${t('pot_central')} ${pct(v.potentiel_dcf)}` : ''].filter(Boolean).join(' · ')}. ${t('p_note')}</p></div>`;
 }
 function afficher() {
+  const H = (V && V.hypotheses) || {};
   const f = F, pire = [...f.seances].sort((a, b) => a.variation - b.variation)[0];
   const exp = t('exp_intro', { n: esc(f.nom || f.ticker), b: nb(Math.abs(f.baisse)) + ' %', g: esc(tg(f.groupe)), gp: pct(f.groupe_perf), s: nb(Math.abs(f.sous_sommet)) + ' %' })
     + (pire ? ' ' + t('exp_pire', { v: pct(pire.variation), d: fd(pire.date), r: pire.resultats ? t('exp_pire_res') : '' }) : '')
@@ -135,6 +136,10 @@ function afficher() {
       <div><div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('signaux')}</h2></div>${signaux().map(x => `<p style="margin:6px 0">• ${esc(x)}</p>`).join('')}</div>
         <div class="panel"><div class="ph"><h2>${t('news_recentes')}</h2></div>${f.nouvelles.length ? f.nouvelles.map(art).join('') : `<p class="mut">${t('aucune_news')}</p>`}</div></div>
     </div>
+    <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('methode_titre')}</h2></div>
+      <p>${liensSources(f.ticker, f.nom, f.marche)}</p>
+      <p class="mut">${t('methode_t', { rf: nb(H.taux_sans_risque, 2), src: esc(H.source_rf || 'Yahoo'), p: nb(H.prime, 1), g: nb(H.g_terminal, 1) })}</p>
+      <p><a href="https://pages.stern.nyu.edu/~adamodar/" target="_blank" rel="noopener">${t('ref_damodaran')}</a> · <a href="https://finance.yahoo.com/quote/%5ETNX/" target="_blank" rel="noopener">${t('ref_tnx')}</a></p></div>
     <p class="mut">${t('maj')} ${esc(f.maj)}. ${t('source_yahoo')}</p>`;
   $('#f-plage').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.p === plageF));
   $('#f-opts').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', !!opts[b.dataset.o]));
