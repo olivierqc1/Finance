@@ -1,9 +1,10 @@
 """
 Vue d'ensemble du marché et nouvelles, pour les onglets « Marché » et « Nouvelles » de la page.
 
-- Indicateurs : S&P 500 (SPY), S&P 500 équipondéré (RSP), Nasdaq 100 (QQQ), VIX, taux US 10 ans, USD/CAD.
-- Historique sur 12 mois de SPY et RSP (graphique), performance des 11 secteurs sur 1 mois, depuis
-  le 1er janvier et sur 12 mois.
+- Indicateurs États-Unis : S&P 500 (SPY), S&P 500 équipondéré (RSP), Nasdaq 100 (QQQ), VIX, taux 10 ans, USD/CAD.
+- Indicateurs Europe : Stoxx 600, Euro Stoxx 50, IBEX 35, DAX, CAC 40, EUR/USD, EUR/CAD.
+- Historique sur 12 mois pour les graphiques (SPY, RSP, Stoxx 600, Euro Stoxx 50, IBEX 35), performance
+  des 11 secteurs américains et des pays européens (FNB pays) sur 1 mois, depuis le 1er janvier et sur 12 mois.
 - Nouvelles Yahoo Finance : marché (SPY) + actions du dernier relevé du Radar en plus forte baisse
   (S&P 500) et mieux classées dans l'onglet Valorisation.
 
@@ -24,6 +25,7 @@ import pandas as pd
 import yfinance as yf
 
 from radar import SECTEURS_SP500
+from univers_europe import PAYS_EUROPE
 
 INDICATEURS = {
     "SPY": "S&P 500 (SPY)",
@@ -33,6 +35,16 @@ INDICATEURS = {
     "^TNX": "Taux US 10 ans",
     "CAD=X": "USD/CAD",
 }
+INDICATEURS_EUROPE = {
+    "^STOXX": "Stoxx 600",
+    "^STOXX50E": "Euro Stoxx 50",
+    "^IBEX": "IBEX 35",
+    "^GDAXI": "DAX",
+    "^FCHI": "CAC 40",
+    "EURUSD=X": "EUR/USD",
+    "EURCAD=X": "EUR/CAD",
+}
+SERIES = ["SPY", "RSP", "^STOXX", "^STOXX50E", "^IBEX"]
 
 
 def perf(s: pd.Series, depuis) -> float | None:
@@ -86,6 +98,7 @@ def tickers_a_suivre(nb: int) -> list[str]:
     if f:
         r = pd.read_csv(f[-1])
         choix += r[r["marche"] == "S&P 500"].sort_values("baisse")["ticker"].head(nb).tolist()
+        choix += r[r["marche"] == "Europe"].sort_values("baisse")["ticker"].head(nb // 2).tolist()
     if os.path.exists("docs/valo.json"):
         with open("docs/valo.json", encoding="utf-8") as fh:
             choix += [a["ticker"] for a in json.load(fh).get("actions", [])[:nb]]
@@ -100,33 +113,39 @@ def main():
     a = p.parse_args()
 
     secteurs = {etf: nom for etf, nom in SECTEURS_SP500.values()}
-    prix = telecharger(list(INDICATEURS) + list(secteurs))
+    pays = {etf: nom for nom, (etf, _) in PAYS_EUROPE.items()}
+    prix = telecharger(list(INDICATEURS) + list(INDICATEURS_EUROPE) + list(secteurs) + list(pays))
     fin = prix.index[-1]
     reperes = {"m1": fin - pd.Timedelta(days=30), "ytd": pd.Timestamp(fin.year, 1, 1),
                "a1": fin - pd.Timedelta(days=365)}
 
-    indic = []
-    for tk, nom in INDICATEURS.items():
-        if tk not in prix:
-            continue
-        s = prix[tk].dropna()
-        if len(s) < 2:
-            continue
-        indic.append({"ticker": tk, "nom": nom, "dernier": round(float(s.iloc[-1]), 2),
-                      "j1": round((s.iloc[-1] / s.iloc[-2] - 1) * 100, 2),
-                      **{k: perf(s, d) for k, d in reperes.items()}})
+    def indicateurs(liste):
+        out = []
+        for tk, nom in liste.items():
+            if tk not in prix:
+                continue
+            s = prix[tk].dropna()
+            if len(s) < 2:
+                continue
+            out.append({"ticker": tk, "nom": nom, "dernier": round(float(s.iloc[-1]), 4 if "=X" in tk else 2),
+                        "j1": round((s.iloc[-1] / s.iloc[-2] - 1) * 100, 2),
+                        **{k: perf(s, d) for k, d in reperes.items()}})
+        return out
+    indic, indic_eu = indicateurs(INDICATEURS), indicateurs(INDICATEURS_EUROPE)
+    pays_eu = [{"etf": etf, "nom": nom, **{k: perf(prix[etf], d) for k, d in reperes.items()}}
+               for etf, nom in pays.items() if etf in prix]
 
     sect = [{"etf": etf, "nom": nom, **{k: perf(prix[etf], d) for k, d in reperes.items()}}
             for etf, nom in secteurs.items() if etf in prix]
 
-    serie = prix[[c for c in ("SPY", "RSP") if c in prix]]
+    serie = prix[[c for c in SERIES if c in prix]].ffill()
     serie = serie[serie.index >= reperes["a1"]].dropna(how="all").round(2)
     graph = {"dates": [d.date().isoformat() for d in serie.index],
              **{c: [None if pd.isna(v) else float(v) for v in serie[c]] for c in serie}}
 
     print("Nouvelles…")
     news, vus = [], set()
-    for tk in ["SPY"] + tickers_a_suivre(a.nb_actions):
+    for tk in ["SPY", "VGK"] + tickers_a_suivre(a.nb_actions):
         for n in nouvelles(tk):
             if n["lien"] not in vus:
                 vus.add(n["lien"])
@@ -137,6 +156,7 @@ def main():
     with open(a.sortie, "w", encoding="utf-8") as fh:
         json.dump({"maj": dt.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"),
                    "cloture": fin.date().isoformat(), "indicateurs": indic, "secteurs": sect,
+                   "indicateurs_europe": indic_eu, "pays_europe": pays_eu,
                    "graph": graph, "nouvelles": news}, fh, ensure_ascii=False, separators=(",", ":"))
     print(f"{len(indic)} indicateurs, {len(sect)} secteurs, {len(news)} nouvelles")
 

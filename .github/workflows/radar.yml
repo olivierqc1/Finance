@@ -11,7 +11,7 @@ permissions:
 jobs:
   radar:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -36,10 +36,14 @@ jobs:
         continue-on-error: true
         run: python marche.py
 
+      - name: Cours pour l'onglet Portefeuille
+        continue-on-error: true
+        run: python donnees_portefeuille.py
+
       - name: Enregistrer l'historique
         run: |
           git config user.name "radar-bot"
           git config user.email "radar-bot@users.noreply.github.com"
-          git add historique/ docs/data.json docs/valo.json docs/marche.json
+          git add historique/ docs/data.json docs/valo.json docs/marche.json docs/prix.json
           git diff --cached --quiet || git commit -m "Relevé $(date -u +%F)"
           git push

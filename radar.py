@@ -1,8 +1,8 @@
 """
-Radar des baisses : S&P 500 + actions asiatiques cotées aux États-Unis.
+Radar des baisses : S&P 500, Europe (IBEX 35, DAX, CAC 40, Euro Stoxx 50…) et actions asiatiques cotées aux États-Unis.
 
 Classe les actions en forte baisse selon la performance de leur groupe
-(secteur pour le S&P 500, pays pour l'Asie) :
+(secteur pour le S&P 500, pays pour l'Europe et l'Asie) :
   - "isolee"   : le groupe monte, l'action a plongé avec au moins une séance à -10 % (annonce probable)
   - "delaisse" : le groupe lui-même fait au moins 5 points de moins que l'indice de référence
   - "autre"    : le reste
@@ -28,6 +28,8 @@ import numpy as np
 import pandas as pd
 import requests
 import yfinance as yf
+
+from univers_europe import PAYS_EUROPE, REF_EUROPE, indices_du_titre
 
 # ---------------------------------------------------------------- univers
 
@@ -81,6 +83,12 @@ def univers_asie() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def univers_europe() -> pd.DataFrame:
+    rows = [{"ticker": tk, "nom": "", "groupe": pays, "etf_groupe": etf}
+            for pays, (etf, tks) in PAYS_EUROPE.items() for tk in tks]
+    return pd.DataFrame(rows)
+
+
 # ---------------------------------------------------------------- données
 
 def telecharger(tickers, jours: int) -> pd.DataFrame:
@@ -99,8 +107,12 @@ def telecharger(tickers, jours: int) -> pd.DataFrame:
     raise RuntimeError("Téléchargement des prix impossible")
 
 
-def noms_manquants(df: pd.DataFrame) -> pd.DataFrame:
-    for i, row in df[df["nom"] == ""].iterrows():
+def noms_manquants(df: pd.DataFrame, baisse_max: float | None = None) -> pd.DataFrame:
+    """Complète les noms vides via Yahoo ; avec baisse_max, seulement pour les titres sous ce seuil."""
+    a_completer = df["nom"] == ""
+    if baisse_max is not None:
+        a_completer &= df["baisse"] <= baisse_max
+    for i, row in df[a_completer].iterrows():
         try:
             df.at[i, "nom"] = yf.Ticker(row["ticker"]).info.get("shortName", "") or ""
         except Exception:
@@ -227,6 +239,7 @@ def main():
     p.add_argument("--jours", type=int, default=365)
     p.add_argument("--baisse-min-sp500", type=float, default=-30)
     p.add_argument("--baisse-min-asie", type=float, default=-20)
+    p.add_argument("--baisse-min-europe", type=float, default=-25)
     p.add_argument("--seance-min", type=float, default=-10)
     p.add_argument("--sans-telegram", action="store_true")
     a = p.parse_args()
@@ -234,33 +247,45 @@ def main():
     print("Univers S&P 500…")
     u_sp = univers_sp500()
     u_as = univers_asie()
-    tickers = (u_sp["ticker"].tolist() + u_as["ticker"].tolist()
+    u_eu = univers_europe()
+    tickers = (u_sp["ticker"].tolist() + u_as["ticker"].tolist() + u_eu["ticker"].tolist()
                + [e for e, _ in SECTEURS_SP500.values()]
-               + [e for e, _ in PAYS_ASIE.values()] + [REF_SP500, REF_ASIE])
+               + [e for e, _ in PAYS_ASIE.values()] + [e for e, _ in PAYS_EUROPE.values()]
+               + [REF_SP500, REF_ASIE, REF_EUROPE])
     print(f"Prix de {len(set(tickers))} titres…")
     prix = telecharger(tickers, a.jours)
 
     sp, g_sp, ref_sp = analyser(prix, u_sp, REF_SP500, a.jours, a.seance_min)
     asie, g_as, ref_as = analyser(prix, u_as, REF_ASIE, a.jours, a.seance_min)
     asie = noms_manquants(asie)
+    europe, g_eu, ref_eu = analyser(prix, u_eu, REF_EUROPE, a.jours, a.seance_min)
+    europe = noms_manquants(europe, baisse_max=-15)
+    europe["indices"] = europe["ticker"].map(indices_du_titre)
 
     aujourd_hui = dt.date.today().isoformat()
     os.makedirs("historique", exist_ok=True)
-    sortie = pd.concat([sp.assign(marche="S&P 500"), asie.assign(marche="Asie")])
+    sortie = pd.concat([sp.assign(marche="S&P 500"), europe.assign(marche="Europe"),
+                        asie.assign(marche="Asie")])
+    if "indices" not in sortie:
+        sortie["indices"] = ""
+    sortie["indices"] = sortie["indices"].fillna("")
     cols = ["marche", "ticker", "nom", "groupe", "categorie", "baisse", "groupe_perf",
-            "ecart_groupe", "pire_seance", "date_pire_seance", "sous_sommet"]
+            "ecart_groupe", "pire_seance", "date_pire_seance", "sous_sommet", "indices"]
     sortie = sortie[(sortie["marche"] == "Asie") | (sortie["baisse"] <= -15)]  # garde le fichier léger
     sortie[cols].round(2).sort_values(["marche", "baisse"]).to_csv(
         f"historique/{aujourd_hui}.csv", index=False)
     refs = pd.DataFrame([
         {"groupe": "S&P 500 (SPY)", "etf_groupe": REF_SP500, "perf": ref_sp, "etat": "référence", "marche": "S&P 500"},
-        {"groupe": "Asie hors Japon (AAXJ)", "etf_groupe": REF_ASIE, "perf": ref_as, "etat": "référence", "marche": "Asie"}])
-    pd.concat([g_sp.assign(marche="S&P 500"), g_as.assign(marche="Asie"), refs]).round(2).to_csv(
+        {"groupe": "Asie hors Japon (AAXJ)", "etf_groupe": REF_ASIE, "perf": ref_as, "etat": "référence", "marche": "Asie"},
+        {"groupe": "Europe (VGK)", "etf_groupe": REF_EUROPE, "perf": ref_eu, "etat": "référence", "marche": "Europe"}])
+    pd.concat([g_sp.assign(marche="S&P 500"), g_eu.assign(marche="Europe"), g_as.assign(marche="Asie"), refs]).round(2).to_csv(
         f"historique/{aujourd_hui}-groupes.csv", index=False)
     ecrire_donnees_page()
 
     texte = (f"📉 <b>Radar des baisses</b> — {aujourd_hui} (sur {a.jours} jours)\n\n"
              + bloc_telegram("S&P 500", sp, g_sp, ref_sp, "SPY", a.baisse_min_sp500)
+             + "\n\n"
+             + bloc_telegram("Europe", europe, g_eu, ref_eu, "VGK", a.baisse_min_europe)
              + "\n\n"
              + bloc_telegram("Asie (cotées à New York)", asie, g_as, ref_as, "Asie hors Japon",
                              a.baisse_min_asie)

@@ -44,141 +44,94 @@ label.chk{display:flex;gap:8px;align-items:center;min-height:44px}label.chk inpu
 #chart svg{display:block;width:100%;height:auto}#chart text{font:12px Inter,sans-serif;fill:var(--mut)}
 .nw{display:grid;gap:2px;padding:12px 0;border-bottom:1px solid var(--line)}.nw a{color:inherit;font-weight:600;text-decoration:none}.nw a:hover{text-decoration:underline}.nw .m{font-size:13px;color:var(--mut)}.nw p{margin:2px 0 0;font-size:14px;color:var(--mut)}
 .tb{display:grid;grid-template-columns:4.5em minmax(0,1fr) auto;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px;align-items:center}
+header .top{display:flex;justify-content:space-between;gap:12px;align-items:start}
+#langue{display:flex;gap:4px;flex:none}#langue button{font:inherit;font-weight:600;font-size:14px;border:1.5px solid #10223a;background:none;color:#10223a;border-radius:99px;padding:4px 12px;min-height:36px;cursor:pointer}#langue button[aria-pressed=true]{background:#10223a;color:var(--sky)}
+.form{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end}@media(max-width:700px){.form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.form .big{grid-column:1/-1}}
+.form label{display:grid;gap:4px;font-size:13px;color:var(--mut)}input[type=text],input[type=number],textarea{font:inherit;font-size:16px;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:inherit;width:100%}textarea{padding:10px;min-height:90px}
+.btn{font:inherit;font-weight:600;min-height:44px;padding:0 16px;border-radius:10px;border:0;background:var(--sky);color:#10223a;cursor:pointer}.btn.sec{background:none;border:1px solid var(--line);color:inherit}.btn.x{background:none;color:var(--mut);min-height:36px;padding:0 8px}
+.rows{display:grid;gap:8px}.bar2{display:grid;grid-template-columns:9em minmax(0,1fr) 4.2em;gap:8px;align-items:center;font-size:14px}.bar2 .trk{height:14px}.bar2 .trk i.or{background:var(--or)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:20px}
+.heat{border-collapse:collapse;font-size:12px}.heat td,.heat th{padding:4px 6px;text-align:center;border:1px solid var(--bg);font-variant-numeric:tabular-nums}.heat th{font-weight:600;color:var(--mut)}
+.alerte{padding:10px 12px;border-left:4px solid var(--or);background:var(--sky2);border-radius:6px;margin-bottom:8px;font-size:15px}
+.msg{font-size:14px;color:var(--mut);min-height:1.4em}
+.kpi b{white-space:nowrap;font-size:clamp(15px,4.4vw,18px)}
+.ptab{font-size:14px}.ptab td,.ptab th{padding:7px 6px}.ptab td .mut{font-size:12px}
 </style>
 </head>
 <body>
 <header class="band"><div class="wrap">
-  <h1>Radar des baisses</h1>
-  <p>Le S&amp;P 500 en un coup d'œil, les actions en forte baisse jugées contre leur secteur, leur valorisation et les nouvelles. Mis à jour chaque soir de semaine.</p>
-  <nav><button data-v="marche" aria-pressed="true">Marché</button><button data-v="releve" aria-pressed="false">Radar</button><button data-v="histo" aria-pressed="false">Historique</button><button data-v="valo" aria-pressed="false">Valorisation</button><button data-v="news" aria-pressed="false">Nouvelles</button></nav>
+  <div class="top"><h1 data-t="titre">Radar des baisses</h1><div id="langue"><button data-l="fr">FR</button><button data-l="es">ES</button></div></div>
+  <p data-t="sous_titre"></p>
+  <nav><button data-v="marche" aria-pressed="true" data-t="nav_marche"></button><button data-v="releve" data-t="nav_releve"></button><button data-v="histo" data-t="nav_histo"></button><button data-v="valo" data-t="nav_valo"></button><button data-v="port" data-t="nav_port"></button><button data-v="news" data-t="nav_news"></button></nav>
 </div></header>
 <main class="band"><div class="wrap">
   <div class="bar" id="filtres" hidden>
-    <select id="marche" aria-label="Marché"><option>S&amp;P 500</option><option>Asie</option></select>
-    <select id="date" aria-label="Relevé"></select>
-    <span class="mut" id="maj">Chargement…</span>
+    <select id="marche" data-ta="nav_marche"><option value="S&amp;P 500">S&amp;P 500</option><option value="Europe" data-t="europe"></option><option value="Asie" data-t="asie"></option></select>
+    <select id="date" data-ta="c_releves"></select>
+    <span class="mut" id="maj"></span>
   </div>
+
   <section id="v-marche">
+    <div class="seg wrapseg" id="region"><button data-r="us" aria-pressed="true" data-t="usa"></button><button data-r="eu" data-t="europe"></button></div>
     <div class="kpis" id="kpis"></div>
     <div class="grid2">
-      <div class="panel"><div class="ph"><h2>S&amp;P 500 sur 12 mois</h2><div class="seg" id="plage"><button data-p="21">1M</button><button data-p="63">3M</button><button data-p="126">6M</button><button data-p="9999" aria-pressed="true">1A</button></div></div>
+      <div class="panel"><div class="ph"><h2 id="graph-titre"></h2><div class="seg" id="plage"><button data-p="21">1M</button><button data-p="63">3M</button><button data-p="126">6M</button><button data-p="9999" aria-pressed="true">1A</button></div></div>
         <div id="chart"></div><p class="mut" id="chart-leg"></p></div>
-      <div class="panel"><div class="ph"><h2>Secteurs</h2><div class="seg" id="per"><button data-k="m1">1M</button><button data-k="ytd">Année</button><button data-k="a1" aria-pressed="true">12M</button></div></div><div id="secs"></div></div>
+      <div class="panel"><div class="ph"><h2 id="secs-titre"></h2><div class="seg" id="per"><button data-k="m1" data-t="m1"></button><button data-k="ytd" data-t="ytd"></button><button data-k="a1" aria-pressed="true" data-t="a1"></button></div></div><div id="secs"></div></div>
     </div>
     <div class="grid2">
-      <div class="panel"><div class="ph"><h2>Plus fortes baisses</h2><button class="lien" data-go="releve">Tout le radar →</button></div><div id="top-baisses"></div></div>
-      <div class="panel"><div class="ph"><h2>Dernières nouvelles</h2><button class="lien" data-go="news">Toutes →</button></div><div id="top-news"></div></div>
+      <div class="panel"><div class="ph"><h2 data-t="plus_baisses"></h2><button class="lien" data-go="releve" data-t="tout_radar"></button></div><div id="top-baisses"></div></div>
+      <div class="panel"><div class="ph"><h2 data-t="dernieres_news"></h2><button class="lien" data-go="news" data-t="toutes_fl"></button></div><div id="top-news"></div></div>
     </div>
     <p class="mut" id="marche-maj"></p>
   </section>
-  <section id="v-news" hidden>
-    <div class="seg wrapseg" id="news-f"></div>
-    <div id="news"></div>
-  </section>
-  <section id="v-releve" hidden><div class="grid"><div><h2 style="font-size:20px;margin-bottom:8px" id="g-titre">Secteurs sur 12 mois</h2><div id="groupes"></div></div><div id="cats"></div></div></section>
+
+  <section id="v-news" hidden><div class="seg wrapseg" id="news-f"></div><div id="news"></div></section>
+
+  <section id="v-releve" hidden><div class="grid"><div><h2 style="font-size:20px;margin-bottom:8px" id="g-titre"></h2><div id="groupes"></div></div><div id="cats"></div></div></section>
+
   <section id="v-histo" hidden>
-    <p class="mut" style="margin-top:0">Chaque action vue dans les relevés. Une action qui revient souvent reste sous pression ; l'évolution compare sa baisse au premier et au dernier relevé.</p>
-    <div class="scroll"><table class="stack"><thead><tr><th>Titre</th><th>Groupe</th><th class="n">Relevés</th><th>Vue la 1re fois</th><th class="n">Baisse alors</th><th class="n">Baisse récente</th><th class="n">Évolution</th></tr></thead><tbody id="h"></tbody></table></div>
+    <p class="mut" style="margin-top:0" data-t="histo_intro"></p>
+    <div class="scroll"><table class="stack"><thead><tr><th data-t="c_titre"></th><th data-t="c_groupe"></th><th class="n" data-t="c_releves"></th><th data-t="c_vue1"></th><th class="n" data-t="c_baisse_alors"></th><th class="n" data-t="c_baisse_rec"></th><th class="n" data-t="c_evol"></th></tr></thead><tbody id="h"></tbody></table></div>
   </section>
+
   <section id="v-valo" hidden>
-    <p class="mut" style="margin-top:0" id="valo-intro">Actions du S&amp;P 500 en forte baisse, comparées à la médiane de leur secteur, avec un DCF indicatif. Les CDR se paient en CAD, sans frais de change.</p>
-    <div class="bar"><label class="chk"><input type="checkbox" id="cdr-only"> CDR en CAD seulement</label>
-      <select id="tri" aria-label="Trier par"><option value="score">Tri : meilleur score</option><option value="decote">Tri : plus grosse décote vs secteur</option><option value="potentiel_dcf">Tri : potentiel DCF</option><option value="baisse">Tri : plus forte baisse</option></select>
-      <select id="secteur" aria-label="Secteur"><option value="">Tous les secteurs</option></select></div>
+    <p class="mut" style="margin-top:0" data-t="valo_intro"></p>
+    <div class="bar">
+      <select id="v-mkt" data-ta="nav_marche"><option value="" data-t="tous_marches"></option><option value="S&amp;P 500">S&amp;P 500</option><option value="Europe" data-t="europe"></option></select>
+      <select id="v-idx" data-ta="tous_indices"><option value="" data-t="tous_indices"></option><option>IBEX 35</option><option>Euro Stoxx 50</option><option>DAX</option><option>CAC 40</option></select>
+      <select id="secteur" data-ta="secteur"><option value="" data-t="tous_secteurs"></option></select>
+      <select id="tri" data-ta="tri_score"><option value="score" data-t="tri_score"></option><option value="decote" data-t="tri_decote"></option><option value="potentiel_dcf" data-t="tri_dcf"></option><option value="baisse" data-t="tri_baisse"></option></select>
+      <label class="chk"><input type="checkbox" id="cdr-only"> <span data-t="cdr_seul"></span></label>
+    </div>
     <div class="cards" id="valo"></div>
     <p class="mut" id="valo-hyp"></p>
   </section>
-  <p class="mut" style="margin-top:36px">Source : Yahoo Finance via yfinance. Les actions asiatiques sont des ADR cotées à New York ; les tickers en Y ou F sont hors cote, à vérifier sur Wealthsimple. Pas un conseil financier.</p>
+
+  <section id="v-port" hidden>
+    <p class="mut" style="margin-top:0" data-t="port_intro"></p>
+    <div class="panel" style="margin-bottom:20px">
+      <div class="ph"><h2 data-t="mes_positions"></h2>
+        <label class="chk" style="font-size:14px"><span data-t="devise_base"></span> <select id="p-base"><option>EUR</option><option>CAD</option><option>USD</option></select></label></div>
+      <form class="form" id="p-form" autocomplete="off">
+        <label class="big"><span data-t="c_titre"></span><input type="text" id="p-t" list="p-liste" data-tp="titre_ph"></label>
+        <label><span data-t="quantite"></span><input type="number" id="p-q" step="any" min="0" inputmode="decimal"></label>
+        <label><span data-t="prix_revient"></span><input type="number" id="p-pr" step="any" min="0" inputmode="decimal"></label>
+        <button class="btn" type="submit" data-t="ajouter"></button>
+      </form>
+      <datalist id="p-liste"></datalist>
+      <p class="msg" id="p-msg"></p>
+      <div class="scroll"><table class="ptab"><thead><tr><th data-t="c_titre"></th><th class="n" data-t="c_qte"></th><th class="n" data-t="c_prix"></th><th class="n" data-t="c_valeur"></th><th class="n" data-t="c_poids"></th><th class="n" data-t="c_gain"></th><th></th></tr></thead><tbody id="p-lignes"></tbody></table></div>
+      <div class="bar" style="margin:14px 0 0"><button class="btn sec" id="p-exp" data-t="exporter"></button><button class="btn sec" id="p-imp" data-t="importer"></button><button class="btn sec" id="p-ex" data-t="exemple"></button><button class="btn sec" id="p-vider" data-t="vider"></button></div>
+      <div id="p-zone" hidden><p class="mut" data-t="coller_json"></p><textarea id="p-json"></textarea><div class="bar" style="margin-top:8px"><button class="btn" id="p-ok" data-t="importer"></button></div></div>
+    </div>
+    <div id="p-risques"></div>
+  </section>
+
+  <p class="mut" style="margin-top:36px" data-t="pied"></p>
 </div></main>
-<script>
-{
-const $=s=>document.querySelector(s);
-const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const pct=v=>v==null||isNaN(v)?'—':(v>0?'+':'')+Number(v).toFixed(1).replace('.',',')+' %';
-const cls=v=>v<0?'neg':v>0?'pos':'';
-const fd=s=>{if(!s)return'';const[y,m,d]=String(s).split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('fr-CA',{day:'numeric',month:'short',year:'numeric'})};
-const CATS=[['isolee','Chute isolée dans un groupe qui monte','Le secteur ou le pays progresse, mais l\'action a plongé avec au moins une séance à −10 % : une annonce est probablement en cause.'],
- ['delaisse','Baisse dans un groupe délaissé','Le secteur ou le pays fait au moins 5 points de moins que sa référence.'],
- ['autre','Autres baisses','Le reste des actions en forte baisse.']];
-let D=null;
-const lab=()=>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i++;c.dataset.l=c.closest('table').querySelector('thead tr').cells[i]?.textContent||''}}).observe(document.body,{childList:true,subtree:true});
-lab();
-function releve(){const m=$('#marche').value,r=D.releves.find(x=>x.date===$('#date').value)||D.releves[0];if(!r)return;
-  $('#g-titre').textContent=(m==='Asie'?'Pays':'Secteurs')+' sur 12 mois';
-  const gs=r.groupes.filter(g=>g.marche===m&&g.perf!=null),ref=gs.find(g=>g.etat==='référence'),autres=gs.filter(g=>g.etat!=='référence').sort((a,b)=>b.perf-a.perf);
-  const vals=gs.map(g=>g.perf).concat(0),lo=Math.min(...vals),hi=Math.max(...vals),X=v=>(v-lo)/((hi-lo)||1)*100;
-  $('#groupes').innerHTML=autres.map(g=>{const a=X(Math.min(0,g.perf)),b=X(Math.max(0,g.perf));return`<div class="sec"><span>${esc(g.groupe)}</span><div class="trk"><i class="${g.perf<0?'neg':''}" style="left:${a}%;width:${b-a}%"></i>${ref?`<b style="left:${X(ref.perf)}%"></b>`:''}</div><span class="n ${cls(g.perf)}">${pct(g.perf)}</span></div>`}).join('')+(ref?`<p class="mut">Trait noir : ${esc(ref.groupe)} <span class="n">${pct(ref.perf)}</span></p>`:'');
-  const seuil=m==='Asie'?-20:-30,act=r.actions.filter(a=>a.marche===m&&a.baisse<=seuil);
-  $('#cats').innerHTML=CATS.map(([k,t,d])=>{const l=act.filter(a=>a.categorie===k).sort((a,b)=>a.ecart_groupe-b.ecart_groupe);if(!l.length)return'';
-    return`<div class="cat"><h2>${t}</h2><p>${d}</p><div class="scroll"><table class="stack"><thead><tr><th>Titre</th><th class="n">Baisse</th><th class="n">Groupe</th><th class="n">Pire séance</th><th class="n">Sous le sommet</th></tr></thead><tbody>${l.map(a=>`<tr><td><span class="tk">${esc(a.ticker)}</span><br><span class="mut">${esc(a.nom)}</span></td><td class="n neg">${pct(a.baisse)}</td><td class="n ${cls(a.groupe_perf)}">${pct(a.groupe_perf)}<br><span class="pill">${esc(a.groupe)}</span></td><td class="n">${pct(a.pire_seance)}<br><span class="mut">${fd(a.date_pire_seance)}</span></td><td class="n">${pct(a.sous_sommet)}</td></tr>`).join('')}</tbody></table></div></div>`}).join('')||`<div class="empty">Aucune action sous ${seuil} % dans ce relevé.</div>`}
-function histo(){const m=$('#marche').value,map=new Map(),seuil=m==='Asie'?-20:-30;
-  for(const r of [...D.releves].reverse())for(const a of r.actions)if(a.marche===m&&a.baisse<=seuil){const x=map.get(a.ticker)||{t:a.ticker,g:a.groupe,n:0,first:r.date,b0:a.baisse};x.n++;x.last=a.baisse;map.set(a.ticker,x)}
-  const rows=[...map.values()].sort((a,b)=>b.n-a.n||a.last-b.last);
-  $('#h').innerHTML=rows.length?rows.map(x=>{const ev=x.last-x.b0;return`<tr><td class="tk">${esc(x.t)}</td><td>${esc(x.g)}</td><td class="n">${x.n}</td><td>${fd(x.first)}</td><td class="n">${pct(x.b0)}</td><td class="n">${pct(x.last)}</td><td class="n ${cls(ev)}">${x.n>1?(ev>0?'+':'')+ev.toFixed(1).replace('.',',')+' pts':'—'}</td></tr>`}).join(''):'<tr><td colspan="7" class="mut">Rien encore.</td></tr>'}
-function tout(){if(D){releve();histo()}}
-let V=null;
-const nb=(v,d=1)=>v==null||isNaN(v)?'—':Number(v).toFixed(d).replace('.',',');
-const RAT=[['pe','P/E',1,'x'],['pe_prevu','P/E prévu',1,'x'],['ve_ebitda','VE/EBITDA',1,'x'],['p_ventes','P/ventes',1,'x'],['rdt_fcf','Rendement FCF',0,'%'],['croissance','Croissance revenus',0,'%'],['marge_op','Marge opér.',0,'%']];
-function valo(){if(!V)return;const only=$('#cdr-only').checked,t=$('#tri').value,sec=$('#secteur').value;
-  let l=V.actions.filter(a=>(!only||a.cdr)&&(!sec||a.secteur===sec));
-  const k={score:a=>-(a.score??-1e9),decote:a=>a.decote??1e9,potentiel_dcf:a=>-(a.potentiel_dcf??-1e9),baisse:a=>a.baisse}[t];l.sort((a,b)=>k(a)-k(b));
-  $('#valo').innerHTML=l.length?l.map((a,i)=>{
-    const rows=RAT.map(([c,n,basMieux,u])=>{const v=a[c],m=a[c+'_sect'];if(v==null&&m==null)return'';let e='';
-      if(v!=null&&m){const d=(v/m-1)*100;const bon=basMieux?d<0:d>0;e=`<span class="${bon?'pos':'neg'}">${u==='%'?(v-m>0?'+':'')+nb(v-m)+' pts':pct(d)}</span>`}
-      return`<tr><td>${n}</td><td>${nb(v)}${v!=null?(u==='x'?'×':' %'):''}</td><td>${nb(m)}${m!=null?(u==='x'?'×':' %'):''}</td><td>${e}</td></tr>`}).join('');
-    return`<article class="card"><div class="hd"><div><span class="rk">#${i+1} · ${esc(a.secteur)}</span><h3>${esc(a.ticker)}</h3><span class="mut">${esc(a.nom)}</span></div>
-      ${a.cdr?`<span class="pill cad">CDR ${esc(a.cdr)} · CAD</span>`:'<span class="pill usd">USD seulement</span>'}</div>
-      <div class="kpi"><div><b class="neg">${pct(a.baisse)}</b><span>sur 12 mois</span></div><div><b class="${cls(-(a.decote??0))}">${pct(a.decote)}</b><span>prix vs secteur</span></div><div><b class="${cls(a.potentiel_dcf)}">${pct(a.potentiel_dcf)}</b><span>potentiel DCF</span></div></div>
-      <table class="cmp"><thead><tr><th>Ratio</th><th>Action</th><th>Secteur</th><th>Écart</th></tr></thead><tbody>${rows}</tbody></table>
-      <p class="mut" style="margin:8px 0 0">Capi. ${nb(a.cap_g,0)} G$ · cible analystes ${pct(a.cible_analystes)}${a.recommandation?' ('+esc(a.recommandation)+')':''}${a.potentiel_dcf==null?' · DCF n.d. (FCF négatif ou absent)':''}</p></article>`}).join(''):'<div class="empty">Aucune action pour ces filtres.</div>';
-}
-fetch('valo.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{V=d;const h=d.hypotheses;
-  $('#secteur').innerHTML+=[...new Set(d.actions.map(a=>a.secteur))].sort().map(x=>`<option>${esc(x)}</option>`).join('');
-  $('#valo-hyp').textContent=`Relevé du ${fd(d.releve)}, ratios Yahoo du ${d.maj}. Écart vert = moins cher que la médiane du secteur (ou meilleure croissance/marge). DCF sur 10 ans à partir du FCF : croissance de départ = croissance des revenus bornée à −5/+20 %, puis convergence vers ${h.g_terminal} % ; actualisation ${h.taux_sans_risque} % + bêta × ${h.prime} %. Peu fiable pour les banques, assureurs et sociétés cycliques ; la rémunération en actions n'est pas déduite. Score = décote + potentiel DCF, bonus aux CDR. Pas un conseil financier.`;valo()})
-  .catch(()=>{$('#valo').innerHTML='<div class="empty">Pas encore de valorisation : elle sera créée au prochain relevé.</div>'});
-['#cdr-only','#tri','#secteur'].forEach(x=>$(x).addEventListener('change',valo));
-function vue(v){document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===v));
-  for(const k of ['marche','releve','histo','valo','news'])$('#v-'+k).hidden=k!==v;
-  $('#filtres').hidden=!['releve','histo'].includes(v);$('#date').hidden=v!=='releve';scrollTo({top:0})}
-document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>vue(b.dataset.v)));
-document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>vue(b.dataset.go)));
-let M=null,plage=9999,per='a1',nf='';
-const tps=s=>{const d=new Date(s);if(isNaN(d))return'';const h=(Date.now()-d)/36e5;return h<1?'il y a moins d’une heure':h<24?`il y a ${Math.round(h)} h`:d.toLocaleDateString('fr-CA',{day:'numeric',month:'short'})};
-const nouv=n=>`<div class="nw"><span class="m"><span class="pill">${esc(n.ticker)}</span> ${esc(n.source)} · ${tps(n.date)}</span><a href="${esc(n.lien)}" target="_blank" rel="noopener">${esc(n.titre)}</a>${n.resume?`<p>${esc(n.resume)}</p>`:''}</div>`;
-function graphe(){const g=M.graph,n=g.dates.length,i0=Math.max(0,n-plage-1),D=g.dates.slice(i0);
-  const base=k=>{const a=(g[k]||[]).slice(i0),b=a.find(v=>v!=null);return b?a.map(v=>v==null?null:v/b*100):[]};
-  const S=base('SPY'),R=base('RSP'),all=S.concat(R).filter(v=>v!=null);if(!all.length){$('#chart').innerHTML='<div class="empty">Pas de données.</div>';return}
-  const W=Math.max(300,$('#chart').clientWidth||640),H=Math.round(Math.min(280,Math.max(200,W*.45))),pl=8,pr=44,pt=10,pb=24,lo=Math.min(...all),hi=Math.max(...all),y=v=>pt+(hi-v)/((hi-lo)||1)*(H-pt-pb),x=i=>pl+i/((D.length-1)||1)*(W-pl-pr);
-  const path=a=>a.map((v,i)=>v==null?'':`${i&&a[i-1]!=null?'L':'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
-  const ticks=[lo,(lo+hi)/2,hi].map(v=>`<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${W-pr+6}" y="${y(v)+4}">${(v-100>0?'+':'')+(v-100).toFixed(0)} %</text>`).join('');
-  const mois=D.map((d,i)=>[d,i]).filter(([d,i])=>i===0||d.slice(5,7)!==D[i-1].slice(5,7)).filter((_,j,a)=>a.length<8||j%2===0)
-    .map(([d,i])=>`<text x="${x(i)}" y="${H-6}" text-anchor="middle">${new Date(d+'T12:00').toLocaleDateString('fr-CA',{month:'short'})}</text>`).join('');
-  const fS=S.at(-1)-100,fR=R.length?R.at(-1)-100:null;
-  $('#chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="S&P 500 sur la période">${ticks}${mois}<path d="${path(R)}" fill="none" stroke="var(--or)" stroke-width="1.6" stroke-dasharray="4 3"/><path d="${path(S)}" fill="none" stroke="var(--sky)" stroke-width="2.4"/></svg>`;
-  $('#chart-leg').innerHTML=`<b style="color:var(--sky)">━</b> S&amp;P 500 (SPY) <span class="${cls(fS)}">${pct(fS)}</span> &nbsp; <b style="color:var(--or)">┅</b> équipondéré (RSP) <span class="${cls(fR)}">${pct(fR)}</span>. Si l'équipondéré fait moins bien, la hausse repose sur quelques géantes.`}
-function secteurs(){const l=[...M.secteurs].filter(s=>s[per]!=null).sort((a,b)=>b[per]-a[per]),v=l.map(s=>s[per]).concat(0),lo=Math.min(...v),hi=Math.max(...v),X=t=>(t-lo)/((hi-lo)||1)*100;
-  $('#secs').innerHTML=l.map(s=>{const a=X(Math.min(0,s[per])),b=X(Math.max(0,s[per]));return`<div class="sec"><span>${esc(s.nom)}</span><div class="trk"><i class="${s[per]<0?'neg':''}" style="left:${a}%;width:${b-a}%"></i></div><span class="n ${cls(s[per])}">${pct(s[per])}</span></div>`}).join('')}
-function newsListe(){const t=[...new Set(M.nouvelles.map(n=>n.ticker))];
-  $('#news-f').innerHTML=['',...t].map(k=>`<button data-t="${esc(k)}" aria-pressed="${k===nf}">${k?esc(k):'Toutes'}</button>`).join('');
-  $('#news').innerHTML=M.nouvelles.filter(n=>!nf||n.ticker===nf).map(nouv).join('')||'<div class="empty">Aucune nouvelle.</div>'}
-function marche(){if(!M)return;
-  $('#kpis').innerHTML=M.indicateurs.map(k=>{const taux=k.ticker==='^TNX',vix=k.ticker==='^VIX';return`<div class="kpi1"><div class="l">${esc(k.nom)}</div><div class="v">${taux?nb(k.dernier,2)+' %':nb(k.dernier,k.dernier>100?0:2)}</div><div class="d"><span class="${vix?cls(-k.j1):cls(k.j1)}">${pct(k.j1)}</span> jour · <span class="${vix?cls(-k.ytd):cls(k.ytd)}">${pct(k.ytd)}</span> année</div></div>`}).join('');
-  graphe();secteurs();newsListe();$('#top-news').innerHTML=M.nouvelles.slice(0,5).map(nouv).join('')||'<div class="empty">Aucune nouvelle.</div>';
-  $('#marche-maj').textContent=`Clôture du ${fd(M.cloture)} · mis à jour le ${M.maj}. Source : Yahoo Finance. Pas un conseil financier.`}
-function topBaisses(){if(!D||!D.releves.length)return;const r=D.releves[0],l=r.actions.filter(a=>a.marche==='S&P 500').sort((a,b)=>a.baisse-b.baisse).slice(0,8);
-  $('#top-baisses').innerHTML=l.map(a=>`<div class="tb"><span class="tk">${esc(a.ticker)}</span><span class="mut">${esc(a.nom)} · ${esc(a.groupe)}</span><span class="n neg">${pct(a.baisse)}</span></div>`).join('')}
-$('#plage').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;plage=+b.dataset.p;$('#plage').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));graphe()});
-addEventListener('resize',()=>{if(M&&!$('#v-marche').hidden)graphe()});
-$('#per').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;per=b.dataset.k;$('#per').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));secteurs()});
-$('#news-f').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;nf=b.dataset.t;newsListe()});
-fetch('marche.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{M=d;marche()})
-  .catch(()=>{$('#kpis').innerHTML='<div class="empty">La vue Marché sera créée au prochain relevé.</div>';$('#news').innerHTML='<div class="empty">Les nouvelles arriveront au prochain relevé.</div>'});
-$('#marche').addEventListener('change',tout);$('#date').addEventListener('change',releve);
-fetch('data.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{D=d;
-  if(!d.releves.length){$('#maj').textContent='Aucun relevé encore : lance le workflow une première fois.';return}
-  $('#date').innerHTML=d.releves.map(r=>`<option value="${esc(r.date)}">${fd(r.date)}</option>`).join('');
-  $('#maj').textContent='Mis à jour le '+d.maj;tout();topBaisses()}).catch(()=>{$('#maj').textContent='Pas encore de données : le premier relevé les créera.'});
-}
-</script>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+<script src="portefeuille.js"></script>
 </body>
 </html>
