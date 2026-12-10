@@ -1,7 +1,7 @@
 # Finance — notes pour Claude (lis ça en premier)
 
 Outils d'investissement personnels d'Olivier. Il est Québécois, vit à Barcelone, travaille en finance et vise la gestion d'actifs.
-Dépôt : `olivierqc1/Finance` (public). Projet principal pour l'instant : le **Radar des baisses** (`radar.py`).
+Dépôt : `olivierqc1/Finance` (public). Projet principal pour l'instant : le **Radar des baisses** (`radar.py`) et son site (FR/ES), qui sert aussi à gérer son portefeuille.
 
 ## Comment travailler avec Olivier
 - **Réponds en français**, court. Livre le résultat et dis en une ou deux phrases ce qui a changé. Pas de récapitulatif des étapes, pas de blabla.
@@ -23,19 +23,23 @@ Dépôt : `olivierqc1/Finance` (public). Projet principal pour l'instant : le **
 ## Le Radar des baisses
 - `radar.py` : télécharge les prix sur 12 mois (yfinance), puis compare chaque action à son groupe :
   - **S&P 500** : secteur GICS, comparé aux ETF SPDR (XLK, XLV…) ; indice de référence SPY.
+  - **Europe** : `univers_europe.py` (IBEX 35 complet, DAX, CAC 40, Euro Stoxx 50 et grosses valeurs du Stoxx 600), regroupées par pays et comparées au FNB du pays (EWP, EWG, EWQ, EWI, EWN, EWL, EWU, EDEN) ; référence VGK ; colonne `indices`.
   - **Asie** : actions asiatiques cotées à New York (ADR), regroupées par pays et comparées au FNB du pays (MCHI, EWJ, EWY, EWT, INDA, EWS, EIDO) ; référence AAXJ.
 - Catégories : `isolee` (le groupe monte, l'action plonge avec au moins une séance ≤ −10 % : annonce probable), `delaisse` (le groupe fait au moins 5 points de moins que la référence), `autre`.
 - Sorties : `historique/AAAA-MM-JJ.csv` et `historique/AAAA-MM-JJ-groupes.csv` (un fichier par jour, commités par le workflow), plus un message Telegram en HTML (limite de 4 096 caractères, découpé automatiquement).
 - `.github/workflows/radar.yml` : lancement du lundi au vendredi à 21 h 37 UTC, avec un bouton manuel. Secrets : `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID`. Le workflow a besoin de `contents: write`.
 - Ne jamais écrire de token ni de chat ID dans le code : le dépôt est public.
 - Page web : `docs/index.html` (GitHub Pages, https://olivierqc1.github.io/Finance/) lit `docs/data.json`, que `radar.py` régénère à chaque relevé (90 derniers relevés). Le CSV `-groupes` contient aussi une ligne `etat = référence` par marché (SPY, AAXJ).
-- `valorisation.py` (étape du workflow après le relevé, `continue-on-error`) : pour les actions du S&P 500 en baisse d'au moins 25 %, ratios Yahoo comparés à la médiane du secteur GICS, DCF indicatif sur 10 ans et CDR en CAD disponible (`CDR_CAD`, annuaire cdr.cibc.com à mettre à jour). Écrit `docs/valo.json`, affiché dans l'onglet « Valorisation ».
+- `valorisation.py` (étape du workflow après le relevé, `continue-on-error`) : pour les actions du S&P 500 et d'Europe en baisse d'au moins 25 %, ratios Yahoo comparés à la médiane du secteur (GICS pour le S&P 500, secteur Yahoo pour l'Europe), DCF indicatif sur 10 ans et CDR en CAD disponible (`CDR_CAD`, annuaire cdr.cibc.com à mettre à jour). Écrit `docs/valo.json`, affiché dans l'onglet « Valorisation ».
 - `marche.py` (étape suivante, `continue-on-error`) : indicateurs (SPY, RSP, QQQ, VIX, 10 ans, USD/CAD), SPY et RSP sur 12 mois, secteurs sur 1 mois, l'année et 12 mois, nouvelles Yahoo (SPY + actions du relevé et de la valorisation). Écrit `docs/marche.json` pour les onglets « Marché » (par défaut) et « Nouvelles ».
+- `donnees_portefeuille.py` (dernière étape) : cours hebdomadaires sur 3 ans de tout l'univers + FNB courants (US, .TO, UCITS européens) + change → `docs/prix.json`. L'onglet « Portefeuille » (`docs/portefeuille.js`) calcule tout dans le navigateur : volatilité, VaR, bêta, corrélations, contribution au risque, alertes, suggestions de diversification. **Les positions d'Olivier restent dans le localStorage de son navigateur (export/import en JSON) : ne jamais les écrire dans le dépôt, qui est public.**
+- Site : `docs/index.html` + `docs/app.js` (onglets) + `docs/portefeuille.js` + `docs/i18n.js` (textes FR/ES : tout nouveau texte va dans les deux langues ; `tg()` traduit secteurs et pays).
 - Pages est publié depuis la racine de `main` : `index.html` à la racine redirige vers `docs/`.
-- Les fichiers de `historique/`, `docs/data.json`, `docs/valo.json` et `docs/marche.json` sont générés : ne pas les modifier à la main.
+- Les fichiers de `historique/`, `docs/data.json`, `docs/valo.json`, `docs/marche.json` et `docs/prix.json` sont générés : ne pas les modifier à la main.
 
 ## Contraintes d'investissement (à respecter dans les idées et les listes)
-- Courtier : **Wealthsimple**, qui donne accès seulement aux bourses canadiennes et américaines (TSX, TSXV, Cboe Canada, CSE, NYSE, NASDAQ, Cboe) et à quelques ADR hors cote. Les actions de Shanghai, Shenzhen ou Hong Kong ne sont pas achetables : pour l'Asie, passer par des ADR ou des FNB. AKShare ne sert donc à rien ici.
+- Courtiers : **Wealthsimple** (CELIAPP) et une **banque espagnole** pour les actions européennes et les FNB UCITS.
+- Wealthsimple : qui donne accès seulement aux bourses canadiennes et américaines (TSX, TSXV, Cboe Canada, CSE, NYSE, NASDAQ, Cboe) et à quelques ADR hors cote. Les actions de Shanghai, Shenzhen ou Hong Kong ne sont pas achetables : pour l'Asie, passer par des ADR ou des FNB. AKShare ne sert donc à rien ici.
 - Les tickers ADR hors cote (finissant en Y ou F, comme TCEHY ou BYDDY) doivent être signalés comme « à vérifier sur Wealthsimple ».
 - Compte : CELIAPP (FHSA canadien). Pas de crypto directe, et le day trading fréquent dans un compte enregistré peut être imposé comme un revenu d'entreprise.
 - Toujours terminer les analyses par : pas un conseil financier.

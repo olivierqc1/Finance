@@ -1,0 +1,155 @@
+"""
+Données pour l'onglet « Portefeuille » de la page : cours hebdomadaires sur 3 ans de tout l'univers
+(S&P 500, Europe, Asie, FNB courants) + taux de change, et une fiche par titre (nom, secteur, pays, devise).
+
+Le portefeuille lui-même n'est JAMAIS écrit ici : le dépôt est public. Olivier le saisit sur la page,
+qui le garde dans son navigateur et calcule les risques (volatilité, VaR, corrélations, bêta…).
+
+Sortie : docs/prix.json (≈ 1 Mo).
+Utilisation :  python donnees_portefeuille.py
+               python donnees_portefeuille.py --annees 5
+Pas un conseil financier.
+"""
+
+import argparse
+import datetime as dt
+import json
+import os
+import time
+
+import pandas as pd
+import yfinance as yf
+
+from radar import univers_asie, univers_europe, univers_sp500
+
+# FNB courants : (ticker Yahoo, nom, classe d'actif, région). Achetables sur Wealthsimple (US, .TO)
+# ou dans une banque espagnole (UCITS cotés à Amsterdam, Xetra, Paris).
+FNB = [
+    ("SPY", "SPDR S&P 500", "Actions", "États-Unis"), ("QQQ", "Invesco Nasdaq 100", "Actions", "États-Unis"),
+    ("VTI", "Vanguard Total US Market", "Actions", "États-Unis"), ("SCHD", "Schwab US Dividend", "Actions", "États-Unis"),
+    ("VEA", "Vanguard Developed Markets", "Actions", "Monde hors US"), ("VWO", "Vanguard Emerging Markets", "Actions", "Émergents"),
+    ("VGK", "Vanguard FTSE Europe", "Actions", "Europe"), ("AAXJ", "iShares Asia ex Japan", "Actions", "Asie"),
+    ("VNQ", "Vanguard Real Estate", "Immobilier", "États-Unis"), ("AGG", "iShares US Aggregate Bond", "Obligations", "États-Unis"),
+    ("TLT", "iShares 20+ Year Treasury", "Obligations", "États-Unis"), ("IEF", "iShares 7-10 Year Treasury", "Obligations", "États-Unis"),
+    ("GLD", "SPDR Gold", "Or", "Monde"),
+    ("VFV.TO", "Vanguard S&P 500 (CAD)", "Actions", "États-Unis"), ("XUS.TO", "iShares S&P 500 (CAD)", "Actions", "États-Unis"),
+    ("ZSP.TO", "BMO S&P 500 (CAD)", "Actions", "États-Unis"), ("VSP.TO", "Vanguard S&P 500 couvert (CAD)", "Actions", "États-Unis"),
+    ("XIC.TO", "iShares S&P/TSX Capped", "Actions", "Canada"), ("XEQT.TO", "iShares All-Equity (CAD)", "Actions", "Monde"),
+    ("VEQT.TO", "Vanguard All-Equity (CAD)", "Actions", "Monde"), ("VGRO.TO", "Vanguard Growth 80/20 (CAD)", "Mixte", "Monde"),
+    ("XEF.TO", "iShares EAFE (CAD)", "Actions", "Monde hors US"), ("ZAG.TO", "BMO Aggregate Bond (CAD)", "Obligations", "Canada"),
+    ("IWDA.AS", "iShares Core MSCI World (UCITS)", "Actions", "Monde"), ("VWCE.DE", "Vanguard FTSE All-World (UCITS)", "Actions", "Monde"),
+    ("SXR8.DE", "iShares Core S&P 500 (UCITS)", "Actions", "États-Unis"), ("EUNL.DE", "iShares Core MSCI World (UCITS, Xetra)", "Actions", "Monde"),
+    ("EXSA.DE", "iShares Stoxx Europe 600 (UCITS)", "Actions", "Europe"), ("MEUD.PA", "Amundi Stoxx Europe 600 (UCITS)", "Actions", "Europe"),
+    ("IS3N.DE", "iShares Core MSCI EM IMI (UCITS)", "Actions", "Émergents"),
+]
+REPERES = ["SPY", "^STOXX"]
+# Devise -> ticker Yahoo donnant le nombre d'USD pour 1 unité (inverse=True : le ticker donne l'inverse)
+CHANGE = {"EUR": ("EURUSD=X", False), "GBP": ("GBPUSD=X", False), "CHF": ("CHF=X", True),
+          "DKK": ("DKK=X", True), "SEK": ("SEK=X", True), "CAD": ("CAD=X", True)}
+SUFFIXES = {".MC": "EUR", ".DE": "EUR", ".PA": "EUR", ".AS": "EUR", ".MI": "EUR", ".BR": "EUR",
+            ".HE": "EUR", ".L": "GBp", ".SW": "CHF", ".CO": "DKK", ".ST": "SEK", ".TO": "CAD"}
+
+
+def devise(tk: str) -> str:
+    for suf, dev in SUFFIXES.items():
+        if tk.endswith(suf):
+            return dev
+    return "USD"
+
+
+def telecharger(tickers, annees: int) -> pd.DataFrame:
+    for essai in range(3):
+        try:
+            d = yf.download(sorted(set(tickers)), period=f"{annees}y", interval="1wk", auto_adjust=True,
+                            progress=False, threads=True, group_by="column")
+            prix = d["Close"] if isinstance(d.columns, pd.MultiIndex) else d
+            prix = prix.dropna(how="all")
+            if not prix.empty:
+                return prix
+        except Exception as e:
+            print(f"  essai {essai + 1} échoué : {e}")
+        time.sleep(20)
+    raise RuntimeError("Téléchargement des cours impossible")
+
+
+def fiches() -> list[dict]:
+    secteurs_eu = {}
+    if os.path.exists("docs/valo.json"):
+        with open("docs/valo.json", encoding="utf-8") as fh:
+            secteurs_eu = json.load(fh).get("secteurs_europe", {})
+    out = []
+    try:
+        for r in univers_sp500().itertuples():
+            out.append({"t": r.ticker, "n": r.nom, "s": r.groupe, "p": "États-Unis", "c": "Actions"})
+    except Exception as e:
+        print(f"S&P 500 indisponible : {e}")
+    for r in univers_europe().itertuples():
+        out.append({"t": r.ticker, "n": r.nom, "s": secteurs_eu.get(r.ticker, ""), "p": r.groupe, "c": "Actions"})
+    for r in univers_asie().itertuples():
+        out.append({"t": r.ticker, "n": r.nom, "s": "", "p": r.groupe, "c": "Actions"})
+    for tk, nom, classe, region in FNB:
+        out.append({"t": tk, "n": nom, "s": "FNB", "p": region, "c": classe})
+    vus, uniques = set(), []
+    for f in out:
+        if f["t"] not in vus:
+            vus.add(f["t"])
+            f["d"] = devise(f["t"])
+            uniques.append(f)
+    return uniques
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--annees", type=int, default=3)
+    p.add_argument("--sortie", default="docs/prix.json")
+    a = p.parse_args()
+
+    titres = fiches()
+    tickers = [f["t"] for f in titres] + REPERES + [x for x, _ in CHANGE.values()]
+    print(f"Cours hebdomadaires de {len(tickers)} titres…")
+    prix = telecharger(tickers, a.annees)
+    prix = prix[prix.index.dayofweek < 5] if len(prix) else prix
+    dates = [d.date().isoformat() for d in prix.index]
+
+    def serie(tk):
+        if tk not in prix:
+            return None
+        s = prix[tk]
+        if s.notna().sum() < 20:
+            return None
+        return [None if pd.isna(v) else float(f"{v:.5g}") for v in s]
+
+    change = {}
+    for dev, (tk, inverse) in CHANGE.items():
+        s = serie(tk)
+        if s:
+            change[dev] = [None if v is None else round(1 / v if inverse else v, 6) for v in s]
+
+    noms = {f["t"]: f for f in titres}
+    # Noms manquants (Asie, Europe) : complétés par le relevé du jour s'il les contient
+    f_rel = sorted(x for x in os.listdir("historique") if x.endswith(".csv") and "groupes" not in x) \
+        if os.path.isdir("historique") else []
+    if f_rel:
+        rel = pd.read_csv(os.path.join("historique", f_rel[-1]))
+        for r in rel.itertuples():
+            if r.ticker in noms and not noms[r.ticker]["n"] and isinstance(r.nom, str):
+                noms[r.ticker]["n"] = r.nom
+
+    cours, gardes = {}, []
+    for f in titres:
+        s = serie(f["t"])
+        if s:
+            cours[f["t"]] = s
+            gardes.append(f)
+    reperes = {tk: serie(tk) for tk in REPERES if serie(tk)}
+
+    os.makedirs(os.path.dirname(a.sortie), exist_ok=True)
+    with open(a.sortie, "w", encoding="utf-8") as fh:
+        json.dump({"maj": dt.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"), "dates": dates,
+                   "titres": gardes, "cours": cours, "reperes": reperes, "change_usd": change},
+                  fh, ensure_ascii=False, separators=(",", ":"))
+    print(f"{len(gardes)} titres, {len(dates)} semaines, {os.path.getsize(a.sortie) / 1e6:.1f} Mo")
+
+
+if __name__ == "__main__":
+    main()

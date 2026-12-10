@@ -1,14 +1,15 @@
 """
-Valorisation des actions du S&P 500 en forte baisse : ratios comparés au secteur + DCF indicatif.
+Valorisation des actions du S&P 500 et d'Europe en forte baisse : ratios comparés au secteur + DCF indicatif.
 
-Part du dernier relevé du Radar (historique/AAAA-MM-JJ.csv), garde les actions du S&P 500
-qui ont baissé d'au moins --baisse-min % sur 12 mois, puis pour chacune :
+Part du dernier relevé du Radar (historique/AAAA-MM-JJ.csv), garde les actions du S&P 500 et
+d'Europe qui ont baissé d'au moins --baisse-min % sur 12 mois, puis pour chacune :
   - ratios (P/E, P/E prévu, VE/EBITDA, P/ventes, rendement FCF, croissance, marge) ;
-  - médiane du même ratio pour tout son secteur GICS dans le S&P 500 (les comparables) ;
+  - médiane du même ratio pour son secteur (GICS dans le S&P 500 ; secteur Yahoo pour l'Europe) ;
   - un DCF indicatif sur 10 ans à partir du FCF (hypothèses simples, voir dcf()) ;
   - un CDR en CAD disponible ou non (achat sans frais de change sur Wealthsimple).
 Les actions sont classées par score : décote vs secteur + potentiel DCF, priorité aux CDR.
 
+Les montants (capitalisation, DCF) sont dans la devise de cotation (USD, EUR, GBP…).
 Sortie : docs/valo.json, lu par l'onglet « Valorisation » de la page.
 
 Utilisation :  python valorisation.py
@@ -28,7 +29,14 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 
-from radar import univers_sp500
+from radar import univers_europe, univers_sp500
+
+# Secteurs Yahoo (Europe) -> mêmes libellés que les secteurs GICS du S&P 500
+SECTEURS_YAHOO = {
+    "Technology": "Techno", "Healthcare": "Santé", "Financial Services": "Financières",
+    "Consumer Cyclical": "Conso. discr.", "Consumer Defensive": "Conso. de base", "Energy": "Énergie",
+    "Industrials": "Industrie", "Basic Materials": "Matériaux", "Utilities": "Serv. publics",
+    "Real Estate": "Immobilier", "Communication Services": "Communication"}
 
 # Ticker américain -> CDR CIBC en CAD (couvert contre le change).
 # Source : annuaire cdr.cibc.com, relevé le 8 déc. 2026. À mettre à jour quand CIBC en ajoute.
@@ -89,7 +97,9 @@ def ligne(tk: str, i: dict) -> dict:
          "beta": i.get("beta"), "fcf": fcf,
          "croissance": _pct(i.get("revenueGrowth")), "marge_op": _pct(i.get("operatingMargins")),
          "rdt_fcf": fcf / cap * 100 if fcf and cap else None,
-         "cible": i.get("targetMeanPrice"), "recommandation": i.get("recommendationKey")}
+         "cible": i.get("targetMeanPrice"), "recommandation": i.get("recommendationKey"),
+         "devise": i.get("currency"), "secteur_yahoo": SECTEURS_YAHOO.get(i.get("sector"), i.get("sector")),
+         "nom_yahoo": i.get("shortName") or i.get("longName")}
     for cle, (champ, _) in RATIOS.items():
         v = i.get(champ)
         r[cle] = v if isinstance(v, (int, float)) and 0 < v < 500 else None  # négatif = non significatif
@@ -108,10 +118,11 @@ def dcf(fcf, cap, croissance, beta, rf, prime, g_terminal):
     - Taux d'actualisation : rf + bêta × prime, borné entre 7 % et 14 %.
     Retourne (valeur, potentiel en % vs capitalisation) ou (None, None) si FCF ≤ 0.
     """
-    if not fcf or fcf <= 0 or not cap:
+    ok = lambda v: v is not None and not pd.isna(v)
+    if not ok(fcf) or fcf <= 0 or not ok(cap) or cap <= 0:
         return None, None
-    g0 = np.clip((croissance or 0) / 100, -0.05, 0.20)
-    k = float(np.clip(rf + (beta if beta and beta > 0 else 1.0) * prime, 0.07, 0.14))
+    g0 = np.clip((croissance if ok(croissance) else 0) / 100, -0.05, 0.20)
+    k = float(np.clip(rf + (beta if ok(beta) and beta > 0 else 1.0) * prime, 0.07, 0.14))
     v, f = 0.0, fcf
     for t in range(1, 11):
         g = g0 + (g_terminal - g0) * (t - 1) / 9
@@ -119,6 +130,53 @@ def dcf(fcf, cap, croissance, beta, rf, prime, g_terminal):
         v += f / (1 + k) ** t
     v += f * (1 + g_terminal) / (k - g_terminal) / (1 + k) ** 10
     return v, (v / cap - 1) * 100
+
+
+SECTEURS_EUROPE: dict[str, str] = {}   # ticker -> secteur, réutilisé par donnees_portefeuille.py
+
+
+def valoriser(marche: str, cibles: pd.DataFrame, univ: pd.DataFrame, hyp) -> list[dict]:
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        infos = dict(zip(univ["ticker"], ex.map(lire_info, univ["ticker"])))
+    tous = pd.DataFrame([ligne(tk, i) for tk, i in infos.items() if i])
+    if tous.empty:
+        return []
+    tous = tous.merge(univ[["ticker", "nom", "groupe"]], on="ticker", how="left")
+    if marche == "Europe":                     # comparables = même secteur, toute l'Europe
+        tous["pays"] = tous["groupe"]
+        tous["groupe"] = tous["secteur_yahoo"]
+        tous["nom"] = tous["nom"].where(tous["nom"].fillna("") != "", tous["nom_yahoo"])
+        SECTEURS_EUROPE.update({t: g for t, g in zip(tous["ticker"], tous["groupe"]) if isinstance(g, str)})
+    print(f"  {len(tous)} titres avec données")
+
+    comp = ["pe", "pe_prevu", "ve_ebitda", "p_ventes", "rdt_fcf", "croissance", "marge_op"]
+    med = tous.groupby("groupe")[comp].median()
+    lignes = []
+    for _, r in cibles.iterrows():
+        d = tous[tous["ticker"] == r["ticker"]]
+        if d.empty:
+            continue
+        d = d.iloc[0]
+        m = med.loc[d["groupe"]] if d["groupe"] in med.index else pd.Series(dtype=float)
+        val, pot = dcf(d["fcf"], d["cap"], d["croissance"], d["beta"], *hyp)
+        # Décote moyenne vs secteur sur les ratios de prix disponibles (négatif = moins cher).
+        ecarts = [(d[c] / m[c] - 1) * 100 for c in RATIOS if pd.notna(d[c]) and pd.notna(m.get(c))
+                  and m.get(c)]
+        decote = float(np.mean(ecarts)) if ecarts else None
+        score = (-(decote or 0) / 2) + (np.clip(pot, -100, 150) / 2 if pot is not None else -25)
+        cdr = CDR_CAD.get(r["ticker"]) if marche == "S&P 500" else None
+        lignes.append({
+            "marche": marche, "ticker": r["ticker"], "nom": d["nom"], "secteur": d["groupe"],
+            "pays": d.get("pays") if marche == "Europe" else "États-Unis", "devise": d["devise"],
+            "indices": r.get("indices", "") if isinstance(r.get("indices", ""), str) else "",
+            "categorie": r["categorie"], "baisse": r["baisse"], "ecart_groupe": r["ecart_groupe"],
+            "cdr": cdr, "prix": d["prix"], "cap_g": d["cap"] / 1e9 if pd.notna(d["cap"]) else None,
+            **{c: d[c] for c in comp}, **{f"{c}_sect": m.get(c) for c in comp},
+            "decote": decote, "dcf_g": val / 1e9 if val else None, "potentiel_dcf": pot,
+            "cible_analystes": (d["cible"] / d["prix"] - 1) * 100 if pd.notna(d["cible"]) and pd.notna(d["prix"]) and d["prix"] else None,
+            "recommandation": d["recommandation"], "score": score + (10 if cdr else 0),
+        })
+    return lignes
 
 
 def main():
@@ -131,46 +189,21 @@ def main():
     a = p.parse_args()
 
     date, releve = dernier_releve()
-    cibles = releve[(releve["marche"] == "S&P 500") & (releve["baisse"] <= a.baisse_min)]
-    univ = univers_sp500()
-    print(f"Relevé du {date} : {len(cibles)} actions en baisse ; ratios de {len(univ)} titres…")
-
-    with ThreadPoolExecutor(max_workers=6) as ex:
-        infos = dict(zip(univ["ticker"], ex.map(lire_info, univ["ticker"])))
-    tous = pd.DataFrame([ligne(tk, i) for tk, i in infos.items() if i]).merge(
-        univ[["ticker", "nom", "groupe"]], on="ticker", how="left")
-    if tous.empty:
-        raise RuntimeError("Aucune donnée de valorisation reçue de Yahoo")
-    print(f"  {len(tous)} titres avec données")
-
-    # Comparables : médiane de chaque ratio dans le secteur GICS (tout le S&P 500).
-    comp = ["pe", "pe_prevu", "ve_ebitda", "p_ventes", "rdt_fcf", "croissance", "marge_op"]
-    med = tous.groupby("groupe")[comp].median()
-
+    hyp = (a.taux_sans_risque / 100, a.prime_risque / 100, a.croissance_terminale / 100)
     lignes = []
-    for _, r in cibles.iterrows():
-        d = tous[tous["ticker"] == r["ticker"]]
-        if d.empty:
+    for marche, univ in (("S&P 500", univers_sp500), ("Europe", univers_europe)):
+        cibles = releve[(releve["marche"] == marche) & (releve["baisse"] <= a.baisse_min)]
+        if cibles.empty:
             continue
-        d = d.iloc[0]
-        m = med.loc[d["groupe"]] if d["groupe"] in med.index else pd.Series(dtype=float)
-        val, pot = dcf(d["fcf"], d["cap"], d["croissance"], d["beta"],
-                       a.taux_sans_risque / 100, a.prime_risque / 100, a.croissance_terminale / 100)
-        # Décote moyenne vs secteur sur les ratios de prix disponibles (négatif = moins cher).
-        ecarts = [(d[c] / m[c] - 1) * 100 for c in RATIOS if pd.notna(d[c]) and pd.notna(m.get(c))
-                  and m.get(c)]
-        decote = float(np.mean(ecarts)) if ecarts else None
-        score = (-(decote or 0) / 2) + (np.clip(pot, -100, 150) / 2 if pot is not None else -25)
-        cdr = CDR_CAD.get(r["ticker"])
-        lignes.append({
-            "ticker": r["ticker"], "nom": d["nom"], "secteur": d["groupe"],
-            "categorie": r["categorie"], "baisse": r["baisse"], "ecart_groupe": r["ecart_groupe"],
-            "cdr": cdr, "prix": d["prix"], "cap_g": d["cap"] / 1e9 if d["cap"] else None,
-            **{c: d[c] for c in comp}, **{f"{c}_sect": m.get(c) for c in comp},
-            "decote": decote, "dcf_g": val / 1e9 if val else None, "potentiel_dcf": pot,
-            "cible_analystes": (d["cible"] / d["prix"] - 1) * 100 if d["cible"] and d["prix"] else None,
-            "recommandation": d["recommandation"], "score": score + (10 if cdr else 0),
-        })
+        try:
+            u = univ()
+        except Exception as e:
+            print(f"{marche} : univers indisponible ({e})")
+            continue
+        print(f"{marche} : {len(cibles)} actions en baisse ; ratios de {len(u)} titres…")
+        lignes += valoriser(marche, cibles, u, hyp)
+    if not lignes:
+        raise RuntimeError("Aucune donnée de valorisation reçue de Yahoo")
 
     sortie = pd.DataFrame(lignes).sort_values("score", ascending=False)
     os.makedirs(os.path.dirname(a.sortie), exist_ok=True)
@@ -178,10 +211,10 @@ def main():
         json.dump({"maj": dt.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"), "releve": date,
                    "hypotheses": {"taux_sans_risque": a.taux_sans_risque, "prime": a.prime_risque,
                                   "g_terminal": a.croissance_terminale, "baisse_min": a.baisse_min},
-                   "secteurs": json.loads(med.round(2).reset_index().to_json(orient="records", force_ascii=False)),
+                   "secteurs_europe": SECTEURS_EUROPE,
                    "actions": json.loads(sortie.round(2).to_json(orient="records", force_ascii=False))},
                   fh, ensure_ascii=False, separators=(",", ":"))
-    print(sortie[["ticker", "cdr", "decote", "potentiel_dcf", "score"]].head(15).to_string(index=False))
+    print(sortie[["marche", "ticker", "cdr", "decote", "potentiel_dcf", "score"]].head(15).to_string(index=False))
 
 
 if __name__ == "__main__":
