@@ -56,6 +56,12 @@ header .top{display:flex;justify-content:space-between;gap:12px;align-items:star
 .msg{font-size:14px;color:var(--mut);min-height:1.4em}
 .kpi b{white-space:nowrap;font-size:clamp(15px,4.4vw,18px)}
 .ptab{font-size:14px}.ptab td,.ptab th{padding:7px 6px}.ptab td .mut{font-size:12px}
+details.aide{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:20px;font-size:15px}details.aide summary{font-weight:600;cursor:pointer;min-height:28px}details.aide p{margin:8px 0 0;color:var(--mut)}
+a.tk{color:inherit;text-decoration:underline;text-decoration-color:var(--sky);text-underline-offset:3px;text-decoration-thickness:2px}
+.fh{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:end;margin:16px 0 8px}.fh h2{font-size:clamp(26px,5vw,36px)}
+.ch{width:100%;position:relative}.chl{font-size:12px;color:var(--mut);margin:6px 0 2px}
+.sea{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}.sea h3{margin:0 0 6px;font:600 17px Outfit,Inter,sans-serif;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pill.res{background:var(--or);color:#10223a}.toggles{display:flex;gap:4px;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -88,7 +94,7 @@ header .top{display:flex;justify-content:space-between;gap:12px;align-items:star
 
   <section id="v-news" hidden><div class="seg wrapseg" id="news-f"></div><div id="news"></div></section>
 
-  <section id="v-releve" hidden><div class="grid"><div><h2 style="font-size:20px;margin-bottom:8px" id="g-titre"></h2><div id="groupes"></div></div><div id="cats"></div></div></section>
+  <section id="v-releve" hidden><details class="aide"><summary data-t="aide_radar"></summary><p data-th="aide_radar_t"></p></details><div class="grid"><div><h2 style="font-size:20px;margin-bottom:8px" id="g-titre"></h2><div id="groupes"></div></div><div id="cats"></div></div></section>
 
   <section id="v-histo" hidden>
     <p class="mut" style="margin-top:0" data-t="histo_intro"></p>
@@ -128,10 +134,17 @@ header .top{display:flex;justify-content:space-between;gap:12px;align-items:star
     <div id="p-risques"></div>
   </section>
 
+  <section id="v-fiche" hidden>
+    <button class="btn sec" id="f-retour" data-t="retour"></button>
+    <div id="fiche"></div>
+  </section>
+
   <p class="mut" style="margin-top:36px" data-t="pied"></p>
 </div></main>
+<script src="lib/lightweight-charts.standalone.production.js"></script>
 <script src="i18n.js"></script>
 <script src="app.js"></script>
 <script src="portefeuille.js"></script>
+<script src="fiche.js"></script>
 </body>
 </html>

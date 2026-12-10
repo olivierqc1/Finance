@@ -9,16 +9,20 @@ const SEUILS = { 'S&P 500': -30, 'Europe': -25, 'Asie': -20 };
 const barres = (l, cle, nom) => { const v = l.map(s => s[cle]).concat(0), lo = Math.min(...v), hi = Math.max(...v), X = x => (x - lo) / ((hi - lo) || 1) * 100;
   return l.map(s => { const a = X(Math.min(0, s[cle])), b = X(Math.max(0, s[cle])); return `<div class="sec"><span>${esc(nom(s))}</span><div class="trk"><i class="${s[cle] < 0 ? 'neg' : ''}" style="left:${a}%;width:${b - a}%"></i></div><span class="n ${cls(s[cle])}">${pct(s[cle])}</span></div>`; }).join(''); };
 
-let D = null, V = null, M = null, VUE = 'marche', region = 'us', plage = 9999, per = 'a1', nf = '';
+let FICHES = new Set();
+const lienTk = tk => FICHES.has(tk) ? `<a class="tk" href="#fiche/${encodeURIComponent(tk)}">${esc(tk)}</a>` : `<span class="tk">${esc(tk)}</span>`;
+let D = null, V = null, M = null, VUE = 'marche', AVANT = 'marche', region = 'us', plage = 9999, per = 'a1', nf = '';
 
 // Libellés des tableaux en vue mobile (cartes)
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while (p = p.previousElementSibling) i++; c.dataset.l = c.closest('table').querySelector('thead tr').cells[i]?.textContent || ''; } })
   .observe(document.body, { childList: true, subtree: true });
 
-function vue(v) {
+function vue(v, garderHash) {
+  if (v !== 'fiche') AVANT = v;
   VUE = v;
+  if (!garderHash && location.hash.startsWith('#fiche/')) history.replaceState(null, '', location.pathname);
   document.querySelectorAll('nav button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v));
-  for (const k of ['marche', 'releve', 'histo', 'valo', 'port', 'news']) $('#v-' + k).hidden = k !== v;
+  for (const k of ['marche', 'releve', 'histo', 'valo', 'port', 'news', 'fiche']) $('#v-' + k).hidden = k !== v;
   $('#filtres').hidden = !['releve', 'histo'].includes(v); $('#date').hidden = v !== 'releve';
   if (v === 'marche') graphe();
   document.dispatchEvent(new CustomEvent('vue', { detail: v }));
@@ -37,7 +41,7 @@ function releve() {
   const seuil = SEUILS[m] ?? -30, act = r.actions.filter(a => a.marche === m && a.baisse <= seuil);
   const CATS = [['isolee', 'cat_isolee'], ['delaisse', 'cat_delaisse'], ['autre', 'cat_autre']];
   $('#cats').innerHTML = CATS.map(([k, c]) => { const l = act.filter(a => a.categorie === k).sort((a, b) => a.ecart_groupe - b.ecart_groupe); if (!l.length) return '';
-    return `<div class="cat"><h2>${t(c)}</h2><p>${t(c + '_d')}</p><div class="scroll"><table class="stack"><thead><tr><th>${t('c_titre')}</th><th class="n">${t('c_baisse')}</th><th class="n">${t('c_groupe')}</th><th class="n">${t('c_pire')}</th><th class="n">${t('c_sommet')}</th></tr></thead><tbody>${l.map(a => `<tr><td><span class="tk">${esc(a.ticker)}</span><br><span class="mut">${esc(a.nom)}${a.indices ? ' · ' + esc(a.indices) : ''}</span></td><td class="n neg">${pct(a.baisse)}</td><td class="n ${cls(a.groupe_perf)}">${pct(a.groupe_perf)}<br><span class="pill">${esc(tg(a.groupe))}</span></td><td class="n">${pct(a.pire_seance)}<br><span class="mut">${fd(a.date_pire_seance)}</span></td><td class="n">${pct(a.sous_sommet)}</td></tr>`).join('')}</tbody></table></div></div>`; }).join('')
+    return `<div class="cat"><h2>${t(c)}</h2><p>${t(c + '_d')}</p><div class="scroll"><table class="stack"><thead><tr><th>${t('c_titre')}</th><th class="n">${t('c_baisse')}</th><th class="n">${t('c_groupe')}</th><th class="n">${t('c_pire')}</th><th class="n">${t('c_sommet')}</th></tr></thead><tbody>${l.map(a => `<tr><td>${lienTk(a.ticker)}<br><span class="mut">${esc(a.nom)}${a.indices ? ' · ' + esc(a.indices) : ''}</span></td><td class="n neg">${pct(a.baisse)}</td><td class="n ${cls(a.groupe_perf)}">${pct(a.groupe_perf)}<br><span class="pill">${esc(tg(a.groupe))}</span></td><td class="n">${pct(a.pire_seance)}<br><span class="mut">${fd(a.date_pire_seance)}</span></td><td class="n">${pct(a.sous_sommet)}</td></tr>`).join('')}</tbody></table></div></div>`; }).join('')
     || `<div class="empty">${t('aucune_sous', { s: seuil })}</div>`;
 }
 function histo() {
@@ -45,7 +49,7 @@ function histo() {
   const m = $('#marche').value, map = new Map(), seuil = SEUILS[m] ?? -30;
   for (const r of [...D.releves].reverse()) for (const a of r.actions) if (a.marche === m && a.baisse <= seuil) { const x = map.get(a.ticker) || { t: a.ticker, g: a.groupe, n: 0, first: r.date, b0: a.baisse }; x.n++; x.last = a.baisse; map.set(a.ticker, x); }
   const rows = [...map.values()].sort((a, b) => b.n - a.n || a.last - b.last);
-  $('#h').innerHTML = rows.length ? rows.map(x => { const ev = x.last - x.b0; return `<tr><td class="tk">${esc(x.t)}</td><td>${esc(tg(x.g))}</td><td class="n">${x.n}</td><td>${fd(x.first)}</td><td class="n">${pct(x.b0)}</td><td class="n">${pct(x.last)}</td><td class="n ${cls(ev)}">${x.n > 1 ? (ev > 0 ? '+' : '') + nb(ev) + ' pts' : '—'}</td></tr>`; }).join('') : `<tr><td colspan="7" class="mut">${t('rien')}</td></tr>`;
+  $('#h').innerHTML = rows.length ? rows.map(x => { const ev = x.last - x.b0; return `<tr><td>${lienTk(x.t)}</td><td>${esc(tg(x.g))}</td><td class="n">${x.n}</td><td>${fd(x.first)}</td><td class="n">${pct(x.b0)}</td><td class="n">${pct(x.last)}</td><td class="n ${cls(ev)}">${x.n > 1 ? (ev > 0 ? '+' : '') + nb(ev) + ' pts' : '—'}</td></tr>`; }).join('') : `<tr><td colspan="7" class="mut">${t('rien')}</td></tr>`;
 }
 
 // ------------------------------------------------------------ Valorisation
@@ -61,7 +65,7 @@ function valo() {
       return `<tr><td>${t(n)}</td><td>${nb(v)}${v != null ? (u === 'x' ? '×' : ' %') : ''}</td><td>${nb(m)}${m != null ? (u === 'x' ? '×' : ' %') : ''}</td><td>${e}</td></tr>`; }).join('');
     const eu = a.marche === 'Europe', dev = a.devise || (eu ? 'EUR' : 'USD');
     const badge = a.cdr ? `<span class="pill cad">CDR ${esc(a.cdr)} · CAD</span>` : eu ? `<span class="pill">${esc(dev)}${a.indices ? ' · ' + esc(a.indices) : ''}</span>` : `<span class="pill usd">${t('usd_seul')}</span>`;
-    return `<article class="card"><div class="hd"><div><span class="rk">#${i + 1} · ${esc(tg(a.secteur))}${eu && a.pays ? ' · ' + esc(tg(a.pays)) : ''}</span><h3>${esc(a.ticker)}</h3><span class="mut">${esc(a.nom)}</span></div>${badge}</div>
+    return `<article class="card"><div class="hd"><div><span class="rk">#${i + 1} · ${esc(tg(a.secteur))}${eu && a.pays ? ' · ' + esc(tg(a.pays)) : ''}</span><h3>${lienTk(a.ticker)}</h3><span class="mut">${esc(a.nom)}</span></div>${badge}</div>
       <div class="kpi"><div><b class="neg">${pct(a.baisse)}</b><span>${t('sur_12')}</span></div><div><b class="${cls(-(a.decote ?? 0))}">${pct(a.decote)}</b><span>${t('prix_vs')}</span></div><div><b class="${cls(a.potentiel_dcf)}">${pct(a.potentiel_dcf)}</b><span>${t('pot_dcf')}</span></div></div>
       <table class="cmp"><thead><tr><th>${t('ratio')}</th><th>${t('action')}</th><th>${t('secteur')}</th><th>${t('ecart')}</th></tr></thead><tbody>${rows}</tbody></table>
       <p class="mut" style="margin:8px 0 0">${t('capi')} ${nb(a.cap_g, 0)} G ${esc(dev === 'GBp' ? 'GBP' : dev)} · ${t('cible')} ${pct(a.cible_analystes)}${a.recommandation ? ' (' + esc(a.recommandation) + ')' : ''}${a.potentiel_dcf == null ? ' · ' + t('dcf_nd') : ''}</p></article>`; }).join('')
@@ -116,7 +120,7 @@ function topBaisses() {
   if (!D || !D.releves.length) return;
   const mk = region === 'us' ? 'S&P 500' : 'Europe';
   const l = D.releves[0].actions.filter(a => a.marche === mk).sort((a, b) => a.baisse - b.baisse).slice(0, 8);
-  $('#top-baisses').innerHTML = l.map(a => `<div class="tb"><span class="tk">${esc(a.ticker)}</span><span class="mut">${esc(a.nom)} · ${esc(tg(a.groupe))}</span><span class="n neg">${pct(a.baisse)}</span></div>`).join('') || `<div class="empty">${t('rien')}</div>`;
+  $('#top-baisses').innerHTML = l.map(a => `<div class="tb">${lienTk(a.ticker)}<span class="mut">${esc(a.nom)} · ${esc(tg(a.groupe))}</span><span class="n neg">${pct(a.baisse)}</span></div>`).join('') || `<div class="empty">${t('rien')}</div>`;
 }
 function marche() {
   $('#graph-titre').textContent = t(region === 'us' ? 'graph_us' : 'graph_eu');
@@ -147,6 +151,12 @@ addEventListener('resize', () => { if (VUE === 'marche') graphe(); });
 $('#marche').addEventListener('change', () => { releve(); histo(); }); $('#date').addEventListener('change', releve);
 ['#cdr-only', '#tri', '#secteur', '#v-mkt', '#v-idx'].forEach(x => $(x).addEventListener('change', valo));
 
+function route() {
+  const m = location.hash.match(/^#fiche\/(.+)$/);
+  if (m) { vue('fiche', true); ouvrirFiche(decodeURIComponent(m[1])); }
+  else if (VUE === 'fiche') vue(AVANT);
+}
+addEventListener('hashchange', route);
 const charger = f => fetch(f, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(); });
 appliquerTextes(); $('#maj').textContent = t('chargement'); marche(); valo();
 charger('data.json').then(d => { D = d; if (!d.releves.length) return;
@@ -154,3 +164,5 @@ charger('data.json').then(d => { D = d; if (!d.releves.length) return;
   $('#maj').textContent = t('maj') + ' ' + d.maj; releve(); histo(); topBaisses(); }).catch(() => { $('#maj').textContent = ''; });
 charger('valo.json').then(d => { V = d; secteursValo(); valo(); }).catch(() => valo());
 charger('marche.json').then(d => { M = d; marche(); }).catch(() => marche());
+charger('fiches/index.json').then(l => { FICHES = new Set(l); releve(); histo(); valo(); topBaisses(); document.dispatchEvent(new Event('fiches')); }).catch(() => {});
+addEventListener('load', route);
