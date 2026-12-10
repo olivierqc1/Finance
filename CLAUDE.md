@@ -30,7 +30,9 @@ Dépôt : `olivierqc1/Finance` (public). Projet principal pour l'instant : le **
 - Ne jamais écrire de token ni de chat ID dans le code : le dépôt est public.
 - Page web : `docs/index.html` (GitHub Pages, https://olivierqc1.github.io/Finance/) lit `docs/data.json`, que `radar.py` régénère à chaque relevé (90 derniers relevés). Le CSV `-groupes` contient aussi une ligne `etat = référence` par marché (SPY, AAXJ).
 - `valorisation.py` (étape du workflow après le relevé, `continue-on-error`) : pour les actions du S&P 500 en baisse d'au moins 25 %, ratios Yahoo comparés à la médiane du secteur GICS, DCF indicatif sur 10 ans et CDR en CAD disponible (`CDR_CAD`, annuaire cdr.cibc.com à mettre à jour). Écrit `docs/valo.json`, affiché dans l'onglet « Valorisation ».
-- Les fichiers de `historique/`, `docs/data.json` et `docs/valo.json` sont générés : ne pas les modifier à la main.
+- `marche.py` (étape suivante, `continue-on-error`) : indicateurs (SPY, RSP, QQQ, VIX, 10 ans, USD/CAD), SPY et RSP sur 12 mois, secteurs sur 1 mois, l'année et 12 mois, nouvelles Yahoo (SPY + actions du relevé et de la valorisation). Écrit `docs/marche.json` pour les onglets « Marché » (par défaut) et « Nouvelles ».
+- Pages est publié depuis la racine de `main` : `index.html` à la racine redirige vers `docs/`.
+- Les fichiers de `historique/`, `docs/data.json`, `docs/valo.json` et `docs/marche.json` sont générés : ne pas les modifier à la main.
 
 ## Contraintes d'investissement (à respecter dans les idées et les listes)
 - Courtier : **Wealthsimple**, qui donne accès seulement aux bourses canadiennes et américaines (TSX, TSXV, Cboe Canada, CSE, NYSE, NASDAQ, Cboe) et à quelques ADR hors cote. Les actions de Shanghai, Shenzhen ou Hong Kong ne sont pas achetables : pour l'Asie, passer par des ADR ou des FNB. AKShare ne sert donc à rien ici.
