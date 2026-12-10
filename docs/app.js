@@ -206,7 +206,7 @@ function fraicheur(nom, maj) {
   $('#alerte-donnees').hidden = !l.length;
   $('#alerte-donnees').textContent = l.length ? t('donnees_vieilles', { l: l.map(([k, v]) => `${t(k)} (${v.toLocaleDateString(locale(), { day: 'numeric', month: 'short' })})`).join(', ') }) : '';
 }
-const charger = f => fetch(f, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(); });
+const charger = chargerJSON;
 appliquerTextes(); $('#maj').textContent = t('chargement'); marche(); valo();
 charger('data.json').then(d => { D = d; fraicheur('nav_releve', d.maj); if (!d.releves.length) return;
   $('#date').innerHTML = d.releves.map(r => `<option value="${esc(r.date)}">${fd(r.date)}</option>`).join('');

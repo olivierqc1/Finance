@@ -107,7 +107,7 @@ function afficher() {
 function ouvrir(tk) {
   F = null; detruire();
   $('#fiche').innerHTML = `<p class="mut">${t('chargement')}</p>`;
-  fetch('fiches/' + encodeURIComponent(tk) + '.json', { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(); })
+  chargerJSON('fiches/' + encodeURIComponent(tk) + '.json')
     .then(d => { F = d; afficher(); }).catch(() => { $('#fiche').innerHTML = `<div class="empty" style="margin-top:16px">${t('fiche_absente')}</div>`; });
 }
 window.ouvrirFiche = ouvrir;
