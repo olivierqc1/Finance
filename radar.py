@@ -243,6 +243,7 @@ def main():
     p.add_argument("--baisse-min-europe", type=float, default=-25)
     p.add_argument("--seance-min", type=float, default=-10)
     p.add_argument("--sans-telegram", action="store_true")
+    p.add_argument("--message-fichier", help="écrit aussi le message Telegram dans ce fichier (secours si la synthèse échoue)")
     a = p.parse_args()
 
     print("Univers S&P 500…")
@@ -293,6 +294,9 @@ def main():
              + "\n\n<i>Pas un conseil financier.</i>")
     print("\n" + html.unescape(texte.replace("<b>", "").replace("</b>", "")
                                .replace("<i>", "").replace("</i>", "")))
+    if a.message_fichier:
+        with open(a.message_fichier, "w", encoding="utf-8") as fh:
+            fh.write(texte)
     if not a.sans_telegram:
         envoyer_telegram(texte)
 

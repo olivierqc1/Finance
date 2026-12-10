@@ -11,7 +11,7 @@ const barres = (l, cle, nom) => { const v = l.map(s => s[cle]).concat(0), lo = M
 
 let FICHES = new Set();
 const lienTk = tk => FICHES.has(tk) ? `<a class="tk" href="#fiche/${encodeURIComponent(tk)}">${esc(tk)}</a>` : `<span class="tk">${esc(tk)}</span>`;
-let D = null, V = null, M = null, B = null, CALE = null, tMkt = 'S&P 500', VUE = 'marche', AVANT = 'marche', region = 'us', plage = 9999, per = 'a1', nf = '';
+let D = null, V = null, M = null, B = null, CALE = null, SY = null, tMkt = 'S&P 500', VUE = 'marche', AVANT = 'marche', region = 'us', plage = 9999, per = 'a1', nf = '';
 
 // Libellés des tableaux en vue mobile (cartes)
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while (p = p.previousElementSibling) i++; c.dataset.l = c.closest('table').querySelector('thead tr').cells[i]?.textContent || ''; } })
@@ -161,7 +161,20 @@ function test() {
   $('#t-maj').textContent = `${t('maj')} ${B.maj}. ${t('non_avis')}`;
 }
 
-function toutRedessiner() { appliquerTextes(); marche(); calendrier(); test(); releve(); histo(); secteursValo(); valo(); if (D) $('#maj').textContent = t('maj') + ' ' + D.maj; }
+// ------------------------------------------------------------ « À creuser aujourd'hui » (synthese.json)
+function creuser() {
+  if (!SY) { $('#creuser').innerHTML = `<p class="mut">${t('creuser_bientot')}</p>`; return; }
+  const mk = region === 'us' ? 'S&P 500' : 'Europe', l = SY.actions.filter(a => a.marche === mk).slice(0, 5);
+  $('#creuser').innerHTML = l.map((a, i) => { const x = a.textes[LANGUE] || a.textes.fr;
+    const badge = a.cdr ? `<span class="pill cad">CDR ${esc(a.cdr)} · CAD</span>` : `<span class="pill">${esc(a.devise === 'GBp' ? 'GBP' : a.devise || '')}${a.indices ? ' · ' + esc(a.indices) : ''}</span>`;
+    return `<article class="card"><div class="hd"><div><span class="rk">#${i + 1} · ${esc(tg(a.groupe))} · ${t('score')} ${a.score}/100</span><h3>${lienTk(a.ticker)}</h3><span class="mut">${esc(a.nom)}</span></div>${badge}</div>
+      ${['chute', 'pourquoi'].filter(k => x[k]).map(k => `<p style="margin:8px 0 0">${esc(x[k])}</p>`).join('')}
+      ${a.article ? `<p style="margin:6px 0 0">📰 <a href="${esc(a.article.lien)}" target="_blank" rel="noopener">${esc(a.article.titre)}</a></p>` : ''}
+      ${['valo', 'qualite', 'technique'].filter(k => x[k]).map(k => `<p class="mut" style="margin:6px 0 0">${esc(x[k])}</p>`).join('')}
+      ${x.risques ? `<p style="margin:6px 0 0" class="neg">⚠️ ${esc(x.risques)}</p>` : ''}</article>`; }).join('') || `<p class="mut">${t('rien')}</p>`;
+}
+
+function toutRedessiner() { appliquerTextes(); marche(); creuser(); calendrier(); test(); releve(); histo(); secteursValo(); valo(); if (D) $('#maj').textContent = t('maj') + ' ' + D.maj; }
 
 // ------------------------------------------------------------ Événements et chargement
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => vue(b.dataset.v)));
@@ -169,7 +182,7 @@ document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', 
 document.querySelectorAll('#langue button').forEach(b => b.addEventListener('click', () => changerLangue(b.dataset.l)));
 document.addEventListener('langue', toutRedessiner);
 const seg = (id, f) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); f(b); });
-seg('#region', b => { region = b.dataset.r; marche(); });
+seg('#region', b => { region = b.dataset.r; marche(); creuser(); });
 seg('#t-mkt', b => { tMkt = b.dataset.m; test(); });
 seg('#plage', b => { plage = +b.dataset.p; graphe(); });
 seg('#per', b => { per = b.dataset.k; secteurs(); });
@@ -200,7 +213,8 @@ charger('data.json').then(d => { D = d; fraicheur('nav_releve', d.maj); if (!d.r
   $('#maj').textContent = t('maj') + ' ' + d.maj; releve(); histo(); topBaisses(); }).catch(() => { $('#maj').textContent = ''; });
 charger('valo.json').then(d => { V = d; fraicheur('nav_valo', d.maj); secteursValo(); valo(); }).catch(() => valo());
 charger('marche.json').then(d => { M = d; fraicheur('nav_marche', d.maj); marche(); }).catch(() => marche());
+charger('synthese.json').then(d => { SY = d; creuser(); }).catch(() => creuser());
 charger('calendrier.json').then(d => { CALE = d; calendrier(); }).catch(() => calendrier());
 charger('backtest.json').then(d => { B = d; test(); }).catch(() => test());
-charger('fiches/index.json').then(l => { FICHES = new Set(l); releve(); histo(); valo(); topBaisses(); document.dispatchEvent(new Event('fiches')); calendrier(); test(); }).catch(() => {});
+charger('fiches/index.json').then(l => { FICHES = new Set(l); releve(); histo(); valo(); topBaisses(); document.dispatchEvent(new Event('fiches')); calendrier(); test(); creuser(); }).catch(() => {});
 addEventListener('load', route);

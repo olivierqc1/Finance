@@ -46,7 +46,7 @@ jobs:
 
       - name: Relevé
         id: releve
-        run: python radar.py
+        run: python radar.py --sans-telegram --message-fichier /tmp/message_releve.html
 
       - name: Valorisation (ratios vs secteur + DCF)
         id: valo
@@ -73,11 +73,20 @@ jobs:
         continue-on-error: true
         run: python backtest.py
 
+      - name: Synthèse du soir (message Telegram)
+        id: synthese
+        continue-on-error: true
+        run: python synthese.py
+
+      - name: "Secours : envoyer le relevé brut si la synthèse a échoué"
+        if: always() && steps.releve.outcome == 'success' && steps.synthese.outcome != 'success'
+        run: python -c "from radar import envoyer_telegram; envoyer_telegram(open('/tmp/message_releve.html', encoding='utf-8').read())"
+
       - name: Bilan (alerte Telegram si une étape a échoué)
         if: always()
         env:
           ETAPES: >-
-            Relevé=${{ steps.releve.outcome }};Valorisation=${{ steps.valo.outcome }};Marché=${{ steps.marche.outcome }};Portefeuille=${{ steps.portefeuille.outcome }};Fiches=${{ steps.fiches.outcome }};Test historique=${{ steps.backtest.outcome }}
+            Relevé=${{ steps.releve.outcome }};Valorisation=${{ steps.valo.outcome }};Marché=${{ steps.marche.outcome }};Portefeuille=${{ steps.portefeuille.outcome }};Fiches=${{ steps.fiches.outcome }};Test historique=${{ steps.backtest.outcome }};Synthèse=${{ steps.synthese.outcome }}
           LIEN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python bilan.py
 
