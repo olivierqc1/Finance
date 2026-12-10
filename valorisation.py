@@ -23,6 +23,7 @@ import datetime as dt
 import glob
 import json
 import os
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -101,7 +102,7 @@ def ligne(tk: str, i: dict) -> dict:
          "rdt_fcf": fcf / cap * 100 if fcf and cap else None,
          "cible": i.get("targetMeanPrice"), "recommandation": i.get("recommendationKey"),
          "devise": i.get("currency"), "secteur_yahoo": SECTEURS_YAHOO.get(i.get("sector"), i.get("sector")),
-         "nom_yahoo": i.get("shortName") or i.get("longName"),
+         "nom_yahoo": i.get("shortName") or i.get("longName"), "industrie": i.get("industry") or "",
          "roe": _pct(i.get("returnOnEquity")), "rdt_div": _pct(i.get("dividendYield")) if (i.get("dividendYield") or 0) < 1
          else i.get("dividendYield")}
     for cle, (champ, _) in RATIOS.items():
@@ -187,7 +188,9 @@ def valoriser(marche: str, cibles: pd.DataFrame, univ: pd.DataFrame, hyp) -> lis
             continue
         d = d.iloc[0]
         m = med.loc[d["groupe"]] if d["groupe"] in med.index else pd.Series(dtype=float)
-        financiere = d["groupe"] == "Financières"
+        # P/B justifié seulement pour les banques et assureurs (pas pour les fintech comme FIS ou Visa)
+        financiere = d["groupe"] == "Financières" and bool(re.search(r"bank|insurance|banco|seguros|capital markets",
+                                                                       str(d.get("industrie") or ""), re.I))
         sbc = None if financiere else remuneration_actions(r["ticker"])
         fcf_ajuste = d["fcf"] - sbc if pd.notna(d["fcf"]) and sbc else d["fcf"]
         if financiere:
