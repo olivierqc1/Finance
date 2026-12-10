@@ -1,0 +1,3 @@
+# Titres à ajouter à l'univers du site (onglet Portefeuille, calendrier des résultats).
+# Un ticker Yahoo Finance par ligne : AAPL, SHOP.TO, SAN.MC, CSPX.L, 7203.T…
+# ATTENTION : ce fichier est PUBLIC. N'y mets que des tickers, jamais de quantités ni de montants.

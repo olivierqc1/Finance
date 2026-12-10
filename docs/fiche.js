@@ -65,6 +65,15 @@ function signaux() {
   return out;
 }
 const art = a => `<div class="nw"><span class="m">${esc(a.source)}${a.date ? ' · ' + fd(a.date.slice(0, 10)) : ''}</span><a href="${esc(a.lien)}" target="_blank" rel="noopener">${esc(a.titre)}</a></div>`;
+function infosHtml(i) {
+  const l = [];
+  if (i.rdt_div) l.push(t('f_div', { r: nb(i.rdt_div, 2) }) + (i.ex_div ? ' ' + t('f_exdiv', { d: fd(i.ex_div) }) : '') + (i.distribution ? ' ' + t('f_payout', { p: nb(i.distribution, 0) }) : ''));
+  else if (i.devise) l.push(t('f_nodiv'));
+  if (i.cap_g) l.push(`${t('capi')} ${nb(i.cap_g, 1)} G ${esc(i.devise === 'GBp' ? 'GBP' : i.devise || '')}`);
+  if (i.pe) l.push(`${t('r_pe')} ${nb(i.pe, 1)}×`); if (i.pe_prevu) l.push(`${t('r_pe_prevu')} ${nb(i.pe_prevu, 1)}×`);
+  return (l.length ? `<p class="mut" style="margin-top:-4px">${l.join(' · ')}</p>` : '')
+    + (i.description ? `<details class="aide"><summary>${t('f_activite')}</summary><p>${esc(i.description)}…</p></details>` : '');
+}
 function afficher() {
   const f = F, pire = [...f.seances].sort((a, b) => a.variation - b.variation)[0];
   const exp = t('exp_intro', { n: esc(f.nom || f.ticker), b: nb(Math.abs(f.baisse)) + ' %', g: esc(tg(f.groupe)), gp: pct(f.groupe_perf), s: nb(Math.abs(f.sous_sommet)) + ' %' })
@@ -74,6 +83,7 @@ function afficher() {
   $('#fiche').innerHTML = `<div class="fh"><div><span class="rk">${esc(tg(f.groupe))}${f.indices ? ' · ' + esc(f.indices) : ''}</span><h2>${esc(f.ticker)}</h2><span class="mut">${esc(f.nom)}</span></div>
       <div><span class="n neg" style="font:600 24px Outfit,Inter,sans-serif">${pct(f.baisse)}</span> <span class="mut">${t('sur_12m')}</span></div></div>
     <p style="font-size:16px;max-width:75ch">${exp}${f.prochains_resultats ? ' ' + t('prochains_res', { d: fd(f.prochains_resultats) }) : ''}</p>
+    ${infosHtml(f.infos || {})}
     <div class="panel" style="margin-bottom:20px">
       <div class="ph"><div class="seg" id="f-plage"><button data-p="21">1M</button><button data-p="63">3M</button><button data-p="126">6M</button><button data-p="9999">1A</button></div>
         <div class="seg toggles" id="f-opts"><button data-o="m20">${t('mme')} 20</button><button data-o="m50">${t('mme')} 50</button><button data-o="m200">${t('mme')} 200</button><button data-o="boll">${t('bollinger')}</button></div></div>

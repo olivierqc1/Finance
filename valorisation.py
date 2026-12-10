@@ -5,7 +5,8 @@ Part du dernier relevé du Radar (historique/AAAA-MM-JJ.csv), garde les actions 
 d'Europe qui ont baissé d'au moins --baisse-min % sur 12 mois, puis pour chacune :
   - ratios (P/E, P/E prévu, VE/EBITDA, P/ventes, rendement FCF, croissance, marge) ;
   - médiane du même ratio pour son secteur (GICS dans le S&P 500 ; secteur Yahoo pour l'Europe) ;
-  - un DCF indicatif sur 10 ans à partir du FCF (hypothèses simples, voir dcf()) ;
+  - un DCF indicatif sur 10 ans à partir du FCF diminué de la rémunération en actions (voir dcf()) ;
+    pour les financières (banques, assureurs), un P/B justifié par le ROE à la place (voir pb_justifie()) ;
   - un CDR en CAD disponible ou non (achat sans frais de change sur Wealthsimple).
 Les actions sont classées par score : décote vs secteur + potentiel DCF, priorité aux CDR.
 
@@ -69,6 +70,7 @@ RATIOS = {
     "pe_prevu": ("forwardPE", True),
     "ve_ebitda": ("enterpriseToEbitda", True),
     "p_ventes": ("priceToSalesTrailing12Months", True),
+    "p_b": ("priceToBook", True),
 }
 
 
@@ -99,7 +101,9 @@ def ligne(tk: str, i: dict) -> dict:
          "rdt_fcf": fcf / cap * 100 if fcf and cap else None,
          "cible": i.get("targetMeanPrice"), "recommandation": i.get("recommendationKey"),
          "devise": i.get("currency"), "secteur_yahoo": SECTEURS_YAHOO.get(i.get("sector"), i.get("sector")),
-         "nom_yahoo": i.get("shortName") or i.get("longName")}
+         "nom_yahoo": i.get("shortName") or i.get("longName"),
+         "roe": _pct(i.get("returnOnEquity")), "rdt_div": _pct(i.get("dividendYield")) if (i.get("dividendYield") or 0) < 1
+         else i.get("dividendYield")}
     for cle, (champ, _) in RATIOS.items():
         v = i.get(champ)
         r[cle] = v if isinstance(v, (int, float)) and 0 < v < 500 else None  # négatif = non significatif
@@ -108,6 +112,31 @@ def ligne(tk: str, i: dict) -> dict:
 
 def _pct(v):
     return v * 100 if isinstance(v, (int, float)) else None
+
+
+def remuneration_actions(tk: str):
+    """Rémunération en actions (SBC) du dernier exercice, dans la devise des états financiers."""
+    try:
+        cf = yf.Ticker(tk).cashflow
+        for ligne_cf in ("Stock Based Compensation", "StockBasedCompensation"):
+            if ligne_cf in cf.index:
+                v = cf.loc[ligne_cf].dropna()
+                return float(v.iloc[0]) if len(v) else None
+    except Exception:
+        pass
+    return None
+
+
+def pb_justifie(pb, roe, beta, rf, prime, g_terminal):
+    """
+    Banques et assureurs : le FCF n'a pas de sens. Valeur juste = P/B justifié × valeur comptable,
+    avec P/B justifié = (ROE − g) / (k − g). Retourne (P/B justifié, potentiel en %).
+    """
+    if pb is None or pd.isna(pb) or pb <= 0 or roe is None or pd.isna(roe):
+        return None, None
+    k = float(np.clip(rf + (beta if beta and not pd.isna(beta) and beta > 0 else 1.0) * prime, 0.07, 0.14))
+    juste = max((roe / 100 - g_terminal) / (k - g_terminal), 0.0)
+    return juste, (juste / pb - 1) * 100
 
 
 def dcf(fcf, cap, croissance, beta, rf, prime, g_terminal):
@@ -149,7 +178,7 @@ def valoriser(marche: str, cibles: pd.DataFrame, univ: pd.DataFrame, hyp) -> lis
         SECTEURS_EUROPE.update({t: g for t, g in zip(tous["ticker"], tous["groupe"]) if isinstance(g, str)})
     print(f"  {len(tous)} titres avec données")
 
-    comp = ["pe", "pe_prevu", "ve_ebitda", "p_ventes", "rdt_fcf", "croissance", "marge_op"]
+    comp = ["pe", "pe_prevu", "ve_ebitda", "p_ventes", "p_b", "roe", "rdt_fcf", "rdt_div", "croissance", "marge_op"]
     med = tous.groupby("groupe")[comp].median()
     lignes = []
     for _, r in cibles.iterrows():
@@ -158,7 +187,15 @@ def valoriser(marche: str, cibles: pd.DataFrame, univ: pd.DataFrame, hyp) -> lis
             continue
         d = d.iloc[0]
         m = med.loc[d["groupe"]] if d["groupe"] in med.index else pd.Series(dtype=float)
-        val, pot = dcf(d["fcf"], d["cap"], d["croissance"], d["beta"], *hyp)
+        financiere = d["groupe"] == "Financières"
+        sbc = None if financiere else remuneration_actions(r["ticker"])
+        fcf_ajuste = d["fcf"] - sbc if pd.notna(d["fcf"]) and sbc else d["fcf"]
+        if financiere:
+            methode, val = "pb", None
+            pbj, pot = pb_justifie(d["p_b"], d["roe"], d["beta"], *hyp)
+        else:
+            methode, pbj = "dcf", None
+            val, pot = dcf(fcf_ajuste, d["cap"], d["croissance"], d["beta"], *hyp)
         # Décote moyenne vs secteur sur les ratios de prix disponibles (négatif = moins cher).
         ecarts = [(d[c] / m[c] - 1) * 100 for c in RATIOS if pd.notna(d[c]) and pd.notna(m.get(c))
                   and m.get(c)]
@@ -172,7 +209,9 @@ def valoriser(marche: str, cibles: pd.DataFrame, univ: pd.DataFrame, hyp) -> lis
             "categorie": r["categorie"], "baisse": r["baisse"], "ecart_groupe": r["ecart_groupe"],
             "cdr": cdr, "prix": d["prix"], "cap_g": d["cap"] / 1e9 if pd.notna(d["cap"]) else None,
             **{c: d[c] for c in comp}, **{f"{c}_sect": m.get(c) for c in comp},
-            "decote": decote, "dcf_g": val / 1e9 if val else None, "potentiel_dcf": pot,
+            "decote": decote, "dcf_g": val / 1e9 if val else None, "potentiel_dcf": pot, "methode": methode,
+            "pb_justifie": pbj, "sbc_g": sbc / 1e9 if sbc else None,
+            "fcf_ajuste_g": fcf_ajuste / 1e9 if fcf_ajuste is not None and pd.notna(fcf_ajuste) else None,
             "cible_analystes": (d["cible"] / d["prix"] - 1) * 100 if pd.notna(d["cible"]) and pd.notna(d["prix"]) and d["prix"] else None,
             "recommandation": d["recommandation"], "score": score + (10 if cdr else 0),
         })

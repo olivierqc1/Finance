@@ -2,7 +2,7 @@
 // et suggestions de diversification à partir des cours hebdomadaires de prix.json.
 (() => {
 const CLE = 'radar-portefeuille';
-let P = null, etat = lire(), idx = new Map();
+let P = null, etat = lire(), idx = new Map(), CAL = new Map();
 
 function lire() { try { const e = JSON.parse(localStorage.getItem(CLE)); if (e && Array.isArray(e.lignes)) return e; } catch (e) {} return { base: 'EUR', lignes: [] }; }
 function ecrire() { try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch (e) {} }
@@ -77,7 +77,7 @@ function rendu() {
   $('#p-base').value = etat.base;
   const A = analyser(), b = etat.base;
   const fmtV = v => nb(v, 0) + ' ' + b;
-  $('#p-lignes').innerHTML = A.lignes.map(l => `<tr><td>${lienTk(l.t)}<br><span class="mut">${esc(l.f.n)}</span></td><td class="n">${nb(l.q, l.q % 1 ? 2 : 0)}</td><td class="n">${nb(l.natif, 2)} ${esc(l.f.d)}</td><td class="n">${fmtV(l.valeur)}</td><td class="n">${pc(l.w)}</td><td class="n ${cls(l.gain)}">${l.gain == null ? '—' : pct(l.gain * 100)}</td><td><button class="btn x" data-del="${esc(l.t)}" aria-label="${t('supprimer')}">✕</button></td></tr>`).join('');
+  $('#p-lignes').innerHTML = A.lignes.map(l => `<tr><td>${lienTk(l.t)}<br><span class="mut">${esc(l.f.n)}</span></td><td class="n">${nb(l.q, l.q % 1 ? 2 : 0)}</td><td class="n">${nb(l.natif, 2)} ${esc(l.f.d)}</td><td class="n">${fmtV(l.valeur)}</td><td class="n">${pc(l.w)}</td><td class="n ${cls(l.gain)}">${l.gain == null ? '—' : pct(l.gain * 100)}${resultatsProches(l.t)}</td><td><button class="btn x" data-del="${esc(l.t)}" aria-label="${t('supprimer')}">✕</button></td></tr>`).join('');
   if (A.lignes.length < 2 || !A.ok) { $('#p-risques').innerHTML = `<div class="empty">${A.trop_court ? t('court') + ' ' + esc((A.courts || []).join(', ')) : t('port_vide')}</div>`; return; }
 
   const K = (l, v, d = '', c = '') => `<div class="kpi1"><div class="l">${l}</div><div class="v ${c}">${v}</div>${d ? `<div class="d mut">${d}</div>` : ''}</div>`;
@@ -123,6 +123,9 @@ function rendu() {
   $('#p-leg').innerHTML = fin.map(s => `<b style="color:${s.couleur}">━</b> ${esc(s.nom)} <span class="${cls(s.perf)}">${pct(s.perf)}</span>`).join(' &nbsp; ') + ` (${b})`;
 }
 
+const resultatsProches = tk => { const d = CAL.get(tk); if (!d) return ''; const j = (new Date(d + 'T12:00') - Date.now()) / 864e5;
+  return j >= -1 && j <= 14 ? `<br><span class="pill res">${t('res_le', { d: fd(d) })}</span>` : ''; };
+
 // --------------------------------------------------- saisie
 function trouver(saisie) {
   const s = saisie.trim(); if (!s) return null;
@@ -133,7 +136,8 @@ function trouver(saisie) {
 $('#p-form').addEventListener('submit', e => {
   e.preventDefault(); if (!P) return;
   const tk = trouver($('#p-t').value), q = parseFloat($('#p-q').value), pr = parseFloat($('#p-pr').value);
-  if (!tk) return msg(t('inconnu'), true);
+  if (!tk) { const brut = $('#p-t').value.split(' — ')[0].trim().toUpperCase();
+    $('#p-msg').innerHTML = esc(t('inconnu')) + ' ' + t('ajout_extra', { t: esc(brut), lien: 'https://github.com/olivierqc1/Finance/edit/main/univers_extra.txt' }); $('#p-msg').className = 'msg neg'; return; }
   if (!(q > 0)) return msg(t('quantite') + ' ?', true);
   const ex = etat.lignes.find(l => l.t === tk);
   if (ex) { ex.q = q; if (pr > 0) ex.pr = pr; } else etat.lignes.push({ t: tk, q, ...(pr > 0 ? { pr } : {}) });
@@ -153,6 +157,7 @@ document.addEventListener('langue', rendu);
 document.addEventListener('fiches', rendu);
 addEventListener('resize', () => { if (!$('#v-port').hidden && P) rendu(); });
 
+fetch('calendrier.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(c => { if (c) { CAL = new Map(c.resultats.map(x => [x.ticker, x.date])); if (P) rendu(); } }).catch(() => {});
 fetch('prix.json', { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
   P = d; idx = new Map(d.titres.map(f => [f.t, f]));
   $('#p-liste').innerHTML = d.titres.map(f => `<option value="${esc(f.t)} — ${esc(f.n || '')}"></option>`).join('');

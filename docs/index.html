@@ -68,9 +68,10 @@ a.tk{color:inherit;text-decoration:underline;text-decoration-color:var(--sky);te
 <header class="band"><div class="wrap">
   <div class="top"><h1 data-t="titre">Radar des baisses</h1><div id="langue"><button data-l="fr">FR</button><button data-l="es">ES</button></div></div>
   <p data-t="sous_titre"></p>
-  <nav><button data-v="marche" aria-pressed="true" data-t="nav_marche"></button><button data-v="releve" data-t="nav_releve"></button><button data-v="histo" data-t="nav_histo"></button><button data-v="valo" data-t="nav_valo"></button><button data-v="port" data-t="nav_port"></button><button data-v="news" data-t="nav_news"></button></nav>
+  <nav><button data-v="marche" aria-pressed="true" data-t="nav_marche"></button><button data-v="releve" data-t="nav_releve"></button><button data-v="histo" data-t="nav_histo"></button><button data-v="valo" data-t="nav_valo"></button><button data-v="test" data-t="nav_test"></button><button data-v="port" data-t="nav_port"></button><button data-v="news" data-t="nav_news"></button></nav>
 </div></header>
 <main class="band"><div class="wrap">
+  <div class="alerte" id="alerte-donnees" hidden></div>
   <div class="bar" id="filtres" hidden>
     <select id="marche" data-ta="nav_marche"><option value="S&amp;P 500">S&amp;P 500</option><option value="Europe" data-t="europe"></option><option value="Asie" data-t="asie"></option></select>
     <select id="date" data-ta="c_releves"></select>
@@ -89,7 +90,18 @@ a.tk{color:inherit;text-decoration:underline;text-decoration-color:var(--sky);te
       <div class="panel"><div class="ph"><h2 data-t="plus_baisses"></h2><button class="lien" data-go="releve" data-t="tout_radar"></button></div><div id="top-baisses"></div></div>
       <div class="panel"><div class="ph"><h2 data-t="dernieres_news"></h2><button class="lien" data-go="news" data-t="toutes_fl"></button></div><div id="top-news"></div></div>
     </div>
+    <div class="panel" style="margin-bottom:20px"><div class="ph"><h2 data-t="cal_titre"></h2></div><p class="mut" style="margin-top:0" data-t="cal_d"></p><div id="calendrier"></div></div>
     <p class="mut" id="marche-maj"></p>
+  </section>
+
+  <section id="v-test" hidden>
+    <p class="mut" style="margin-top:0" data-t="test_intro"></p>
+    <div class="seg wrapseg" id="t-mkt"><button data-m="S&amp;P 500" aria-pressed="true">S&amp;P 500</button><button data-m="Europe" data-t="europe"></button></div>
+    <div class="panel" style="margin-bottom:20px"><div class="ph"><h2 data-t="test_courbe"></h2></div><div id="t-chart"></div><p class="mut" id="t-leg"></p></div>
+    <div class="panel" style="margin-bottom:20px"><div class="ph"><h2 data-t="test_stats"></h2></div><p class="mut" style="margin-top:0" data-t="test_stats_d"></p><div class="scroll" id="t-stats"></div></div>
+    <div class="panel" style="margin-bottom:20px"><div class="ph"><h2 data-t="test_derniers"></h2></div><div class="scroll" id="t-derniers"></div></div>
+    <details class="aide"><summary data-t="test_limites"></summary><p data-th="test_limites_t"></p></details>
+    <p class="mut" id="t-maj"></p>
   </section>
 
   <section id="v-news" hidden><div class="seg wrapseg" id="news-f"></div><div id="news"></div></section>
