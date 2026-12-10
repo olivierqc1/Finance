@@ -157,8 +157,8 @@ document.addEventListener('langue', rendu);
 document.addEventListener('fiches', rendu);
 addEventListener('resize', () => { if (!$('#v-port').hidden && P) rendu(); });
 
-fetch('calendrier.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(c => { if (c) { CAL = new Map(c.resultats.map(x => [x.ticker, x.date])); if (P) rendu(); } }).catch(() => {});
-fetch('prix.json', { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
+chargerJSON('calendrier.json').then(c => { if (c) { CAL = new Map(c.resultats.map(x => [x.ticker, x.date])); if (P) rendu(); } }).catch(() => {});
+chargerJSON('prix.json').then(d => {
   P = d; idx = new Map(d.titres.map(f => [f.t, f]));
   $('#p-liste').innerHTML = d.titres.map(f => `<option value="${esc(f.t)} — ${esc(f.n || '')}"></option>`).join('');
   rendu();

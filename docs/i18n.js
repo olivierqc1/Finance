@@ -211,3 +211,11 @@ function appliquerTextes() {
   document.querySelectorAll('#langue button').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === LANGUE));
 }
 function changerLangue(l) { LANGUE = l; try { localStorage.setItem('radar-langue', l); } catch (e) {} appliquerTextes(); document.dispatchEvent(new Event('langue')); }
+
+// Données : d'abord à côté de la page (publication par le workflow), sinon directement sur la branche
+// « donnees » du dépôt (si Pages publie encore depuis une branche, les données ne sont pas sur le site).
+const SOURCE_DONNEES = 'https://raw.githubusercontent.com/olivierqc1/Finance/donnees/';
+function chargerJSON(f) {
+  const lire = u => fetch(u, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(); });
+  return lire(f).catch(() => lire(SOURCE_DONNEES + f));
+}
