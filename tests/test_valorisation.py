@@ -21,3 +21,40 @@ def test_pb_justifie():
     assert pb_justifie(None, 15, 1, 0.04, 0.05, 0.025) == (None, None)
     juste, pot = pb_justifie(1.0, 1.0, 1.0, 0.04, 0.05, 0.025)     # ROE sous la croissance : valeur nulle
     assert juste == 0 and pot == -100
+
+
+def test_facteur_gordon():
+    from valorisation import facteur
+    # croissance constante = g terminal : la somme doit valoir 1 × (1 + g) / (k − g)
+    assert abs(facteur(0.03, 0.09, 0.03) - 1.03 / 0.06) < 1e-6
+
+
+def test_modeles_fcff_fcfe_ddm():
+    from valorisation import modeles_valeur
+    d = {"cap": 100e9, "beta": 1.0, "croissance": 5.0, "devise": "USD", "devise_fin": "USD",
+         "dette": 20e9, "tresorerie": 5e9, "rdt_div": 2.0, "roe": 20.0, "distribution": 0.4}
+    et = {"fcff": 7e9, "fcfe": 6e9, "interets": 1e9, "impot": 0.21}
+    m = modeles_valeur(d, et, 0.043, 0.05, 0.025)
+    assert {"fcff", "fcfe", "ddm", "wacc", "ke"} <= set(m)
+    assert m["wacc"] < m["ke"]                      # la dette coûte moins cher que les fonds propres
+    m2 = modeles_valeur({**d, "devise": "GBp", "devise_fin": "GBP"}, et, 0.043, 0.05, 0.025)
+    assert "fcff" not in m2 and "ddm" in m2         # Londres : pas de comparaison pence / livres
+
+
+def test_etats_financiers(monkeypatch):
+    import pandas as pd
+    import valorisation as v
+
+    cols = pd.to_datetime(["2025-12-31", "2024-12-31", "2023-12-31"])
+    cf = pd.DataFrame({c: [10.0, -3.0, 1.0, -2.0] for c in cols},
+                      index=["Operating Cash Flow", "Capital Expenditure", "Stock Based Compensation",
+                             "Net Issuance Payments Of Debt"])
+    res = pd.DataFrame({c: [1.0, 0.2] for c in cols}, index=["Interest Expense", "Tax Rate For Calcs"])
+
+    class T:
+        def __init__(self, tk):
+            self.cashflow, self.income_stmt = cf, res
+    monkeypatch.setattr(v.yf, "Ticker", T)
+    et = v.etats_financiers("X")
+    assert et["fcfe"] == 4.0                        # 10 − 3 − 1 − 2
+    assert abs(et["fcff"] - 6.8) < 1e-9             # 10 − 3 − 1 + 1 × (1 − 0,2)

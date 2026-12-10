@@ -21,11 +21,11 @@ import argparse
 import datetime as dt
 import json
 import os
-import time
 
 import numpy as np
 import pandas as pd
-import yfinance as yf
+
+from yahoo import telecharger_robuste
 
 from radar import (PAYS_EUROPE, REF_EUROPE, REF_SP500, SECTEURS_SP500, analyser, univers_europe,
                    univers_sp500)
@@ -44,18 +44,7 @@ def a_jour(sortie: str, jours: int) -> bool:
 
 
 def telecharger(tickers, annees: int) -> pd.DataFrame:
-    for essai in range(3):
-        try:
-            d = yf.download(sorted(set(tickers)), period=f"{annees}y", auto_adjust=True, progress=False,
-                            threads=True, group_by="column")
-            prix = d["Close"] if isinstance(d.columns, pd.MultiIndex) else d
-            prix = prix.dropna(how="all")
-            if not prix.empty:
-                return prix
-        except Exception as e:
-            print(f"  essai {essai + 1} échoué : {e}")
-        time.sleep(30)
-    raise RuntimeError("Téléchargement des cours impossible")
+    return telecharger_robuste(tickers, period=f"{annees}y")["Close"]
 
 
 def signaux(prix: pd.DataFrame, univ: pd.DataFrame, ref: str, marche: str, pas: int,

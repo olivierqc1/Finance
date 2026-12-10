@@ -95,9 +95,17 @@ jobs:
         run: |
           git config user.name "radar-bot"
           git config user.email "radar-bot@users.noreply.github.com"
-          git add historique/
-          git diff --cached --quiet || git commit -m "Relevé $(date -u +%F)"
-          git pull --rebase -q origin main && git push
+          # Deux relevés le même jour (relance manuelle, cron en retard) : le dernier remplace l'autre
+          cp -r historique /tmp/historique_jour
+          for essai in 1 2 3; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            cp /tmp/historique_jour/*.csv historique/
+            git add historique/
+            if git diff --cached --quiet; then echo "Historique déjà à jour"; break; fi
+            git commit -qm "Relevé $(date -u +%F)"
+            git push -q origin HEAD:main && break
+            sleep 10
+          done
 
       - name: Enregistrer les données sur la branche donnees
         if: always()

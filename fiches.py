@@ -34,6 +34,7 @@ import requests
 import yfinance as yf
 
 from univers_europe import EURO_STOXX_50, PAYS_EUROPE
+from yahoo import telecharger_robuste
 
 SEUILS = {"S&P 500": -30, "Europe": -25, "Asie": -20}
 # Langue de Google News selon la place de cotation (les articles locaux expliquent mieux les chutes)
@@ -60,26 +61,13 @@ def cibles() -> pd.DataFrame:
 
 
 def telecharger(tickers) -> dict[str, pd.DataFrame]:
-    for essai in range(3):
-        try:
-            d = yf.download(sorted(tickers), period="550d", auto_adjust=True, progress=False,
-                            threads=True, group_by="column")
-            if d.empty:
-                raise RuntimeError("vide")
-            out = {}
-            for tk in tickers:
-                try:
-                    o = pd.DataFrame({c: d[c][tk] for c in ("Open", "High", "Low", "Close", "Volume")}).dropna(
-                        subset=["Close"])
-                except KeyError:
-                    continue
-                if len(o) > 30:
-                    out[tk] = o
-            return out
-        except Exception as e:
-            print(f"  essai {essai + 1} échoué : {e}")
-            time.sleep(20)
-    raise RuntimeError("Téléchargement des cours impossible")
+    d = telecharger_robuste(tickers, champs=("Open", "High", "Low", "Close", "Volume"), period="550d")
+    out = {}
+    for tk in d["Close"].columns:
+        o = pd.DataFrame({c: d[c][tk] if tk in d[c] else float("nan") for c in d}).dropna(subset=["Close"])
+        if len(o) > 30:
+            out[tk] = o
+    return out
 
 
 def dates_resultats(tk: str) -> list[pd.Timestamp]:
@@ -132,6 +120,49 @@ def infos(tk: str) -> dict:
             "pe": i.get("trailingPE"), "pe_prevu": i.get("forwardPE"), "devise": i.get("currency"),
             "cap_g": round(i["marketCap"] / 1e9, 1) if i.get("marketCap") else None,
             "description": (i.get("longBusinessSummary") or "")[:500]}
+
+
+# Lignes des états financiers Yahoo, des revenus jusqu'au cash-flow libre (noms possibles par ligne)
+LIGNES_ETATS = [
+    ("revenus", "res", ("Total Revenue", "Operating Revenue")),
+    ("ebitda", "res", ("EBITDA", "Normalized EBITDA")),
+    ("ebit", "res", ("EBIT", "Operating Income")),
+    ("interets", "res", ("Interest Expense", "Interest Expense Non Operating")),
+    ("impots", "res", ("Tax Provision",)),
+    ("net", "res", ("Net Income", "Net Income Common Stockholders")),
+    ("cfo", "cf", ("Operating Cash Flow", "Cash Flow From Continuing Operating Activities")),
+    ("capex", "cf", ("Capital Expenditure",)),
+    ("sbc", "cf", ("Stock Based Compensation",)),
+    ("fcf", "cf", ("Free Cash Flow",)),
+    ("emprunts_nets", "cf", ("Net Issuance Payments Of Debt", "Net Long Term Debt Issuance")),
+    ("dividendes", "cf", ("Cash Dividends Paid", "Common Stock Dividend Paid")),
+    ("rachats", "cf", ("Repurchase Of Capital Stock", "Common Stock Payments")),
+]
+
+
+def etats_annuels(tk: str) -> dict:
+    """Comptes annuels (4 exercices, en millions, devise des comptes) : des revenus jusqu'au cash-flow."""
+    try:
+        t = yf.Ticker(tk)
+        tables = {"res": t.income_stmt, "cf": t.cashflow}
+    except Exception:
+        return {}
+    cols = None
+    for df in tables.values():
+        if df is not None and not df.empty:
+            cols = sorted(df.columns)[-4:]
+            break
+    if cols is None:
+        return {}
+    lignes = {}
+    for cle, table, noms in LIGNES_ETATS:
+        df = tables[table]
+        nom = next((n for n in noms if df is not None and n in df.index), None)
+        if nom is None:
+            continue
+        lignes[cle] = [None if c not in df.columns or pd.isna(df.at[nom, c]) else round(float(df.at[nom, c]) / 1e6, 1)
+                       for c in cols]
+    return {"annees": [pd.Timestamp(c).date().isoformat() for c in cols], "lignes": lignes} if lignes else {}
 
 
 def tickers_calendrier(fiches: list[str]) -> dict[str, str]:
@@ -216,7 +247,7 @@ def main():
             "cours": {"t": [d.date().isoformat() for d in o.index], "o": [num(v) for v in o["Open"]],
                       "h": [num(v) for v in o["High"]], "l": [num(v) for v in o["Low"]],
                       "c": [num(v) for v in o["Close"]], "v": [num(v, 3) for v in o["Volume"]]},
-            "seances": seances, "nouvelles": nouvelles_yahoo(r.ticker), "infos": infos(r.ticker),
+            "seances": seances, "nouvelles": nouvelles_yahoo(r.ticker), "infos": infos(r.ticker), "etats": etats_annuels(r.ticker),
         }
         resultats[r.ticker] = (nom, res)
         with open(f"{a.dossier}/{r.ticker}.json", "w", encoding="utf-8") as fh:

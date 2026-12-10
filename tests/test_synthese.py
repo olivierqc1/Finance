@@ -34,3 +34,10 @@ def test_textes_fr_es_sans_erreur():
          "drapeaux": ["croissance_negative"], "prochains_resultats": "2027-02-25"}
     fr, es = s.texte(e, "fr"), s.texte(e, "es")
     assert "> +150 %" in fr["valo"] and "Tecnología" in es["chute"] and fr["risques"].endswith(".")
+
+
+def test_texte_modeles():
+    e = {"groupe": "Techno", "baisse": -50, "groupe_perf": 8, "pire": None, "cause": "inconnue",
+         "valo": {"decote": -30, "potentiel_dcf": 40, "methode": "multi", "modeles": {"fcff": 50, "fcfe": 40, "ddm": -10}},
+         "tech": {}, "drapeaux": [], "prochains_resultats": None}
+    assert "FCFF +50 %, FCFE +40 %, DDM −10 % → médiane +40 %" in s.texte(e, "fr")["valo"]

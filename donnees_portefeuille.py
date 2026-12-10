@@ -16,12 +16,12 @@ import argparse
 import datetime as dt
 import json
 import os
-import time
 
 import pandas as pd
 import yfinance as yf
 
 from radar import univers_asie, univers_europe, univers_sp500
+from yahoo import telecharger_robuste
 
 # FNB courants : (ticker Yahoo, nom, classe d'actif, région). Achetables sur Wealthsimple (US, .TO)
 # ou dans une banque espagnole (UCITS cotés à Amsterdam, Xetra, Paris).
@@ -60,18 +60,7 @@ def devise(tk: str) -> str:
 
 
 def telecharger(tickers, annees: int) -> pd.DataFrame:
-    for essai in range(3):
-        try:
-            d = yf.download(sorted(set(tickers)), period=f"{annees}y", interval="1wk", auto_adjust=True,
-                            progress=False, threads=True, group_by="column")
-            prix = d["Close"] if isinstance(d.columns, pd.MultiIndex) else d
-            prix = prix.dropna(how="all")
-            if not prix.empty:
-                return prix
-        except Exception as e:
-            print(f"  essai {essai + 1} échoué : {e}")
-        time.sleep(20)
-    raise RuntimeError("Téléchargement des cours impossible")
+    return telecharger_robuste(tickers, period=f"{annees}y", interval="1wk")["Close"]
 
 
 def extras() -> list[str]:

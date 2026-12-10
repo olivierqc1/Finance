@@ -10,6 +10,7 @@ Croise tout ce que le workflow a produit :
     des articles (classés par cause : prévisions abaissées, dégradation, enquête…), cours quotidiens
     pour le RSI, le MACD, la moyenne 200 jours et l'élan sur 1 mois ;
   - le calendrier des résultats (docs/calendrier.json).
+Valeur = médiane des modèles FCFF, FCFE et DDM (P/B justifié pour les banques).
 Score sur 100 = valorisation (45) + qualité (15) + cause identifiée (10) + technique (15)
 + analystes (10), moins 8 points par signal de piège (croissance négative, marge sous le secteur,
 analystes sous le cours, chute qui continue, potentiel négatif).
@@ -22,10 +23,8 @@ Pas un conseil financier.
 
 import argparse
 import datetime as dt
-import glob
 import html
 import json
-import os
 import re
 
 import numpy as np
@@ -210,7 +209,11 @@ def texte(e: dict, langue: str) -> dict:
                          f"un {pc(v['decote'], False)} {'más barata' if moins else 'más cara'} que su sector")
                         + (f" (P/E prévu {v['pe_prevu']:.0f}× contre {v['pe_prevu_sect']:.0f}×)" if fr and v.get("pe_prevu") and v.get("pe_prevu_sect") else
                            f" (PER previsto {v['pe_prevu']:.0f}× frente a {v['pe_prevu_sect']:.0f}×)" if v.get("pe_prevu") and v.get("pe_prevu_sect") else ""))
-    if v.get("potentiel_dcf") is not None:
+    mods = v.get("modeles") or {}
+    detail = [f"{n} {pc(mods[k])}" for k, n in (("fcff", "FCFF"), ("fcfe", "FCFE"), ("ddm", "DDM"), ("pb", "P/B")) if mods.get(k) is not None]
+    if detail and v.get("potentiel_dcf") is not None:
+        morceaux.append(", ".join(detail) + (f" → médiane {pc(v['potentiel_dcf'])}" if fr else f" → mediana {pc(v['potentiel_dcf'])}"))
+    elif v.get("potentiel_dcf") is not None:
         m = ("P/B justifié par le ROE" if fr else "P/VC justificado por el ROE") if v.get("methode") == "pb" else \
             ("DCF après rémunération en actions" if fr else "DCF tras la remuneración en acciones")
         morceaux.append(f"{m} {pc(v['potentiel_dcf'])}")

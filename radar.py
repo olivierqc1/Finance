@@ -21,8 +21,6 @@ import argparse
 import datetime as dt
 import html
 import os
-import sys
-import time
 
 import numpy as np
 import pandas as pd
@@ -30,6 +28,7 @@ import requests
 import yfinance as yf
 
 from univers_europe import PAYS_EUROPE, REF_EUROPE, indices_du_titre
+from yahoo import telecharger_robuste
 
 # ---------------------------------------------------------------- univers
 
@@ -92,19 +91,7 @@ def univers_europe() -> pd.DataFrame:
 # ---------------------------------------------------------------- données
 
 def telecharger(tickers, jours: int) -> pd.DataFrame:
-    tickers = sorted(set(t for t in tickers if t))
-    for essai in range(3):
-        try:
-            data = yf.download(tickers, period=f"{jours + 10}d", auto_adjust=True,
-                               progress=False, threads=True, group_by="column")
-            prix = data["Close"] if isinstance(data.columns, pd.MultiIndex) else data
-            prix = prix.dropna(how="all")
-            if not prix.empty:
-                return prix
-        except Exception as e:  # réseau, limite de requêtes
-            print(f"  essai {essai + 1} échoué : {e}")
-        time.sleep(20)
-    raise RuntimeError("Téléchargement des prix impossible")
+    return telecharger_robuste(tickers, period=f"{jours + 10}d")["Close"]
 
 
 def noms_manquants(df: pd.DataFrame, baisse_max: float | None = None) -> pd.DataFrame:

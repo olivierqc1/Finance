@@ -74,6 +74,42 @@ function infosHtml(i) {
   return (l.length ? `<p class="mut" style="margin-top:-4px">${l.join(' · ')}</p>` : '')
     + (i.description ? `<details class="aide"><summary>${t('f_activite')}</summary><p>${esc(i.description)}…</p></details>` : '');
 }
+// --------------------------------------------------- des revenus au cash-flow, puis valorisation pas à pas
+const mm = v => v == null ? '—' : Math.abs(v) >= 1000 ? nb(v / 1000, 1) + ' G' : nb(v, 0) + ' M';
+const ETATS = [['revenus', 'e_revenus'], ['ebitda', 'e_ebitda'], ['ebit', 'e_ebit'], ['interets', 'e_interets'], ['impots', 'e_impots'], ['net', 'e_net'],
+  ['cfo', 'e_cfo'], ['capex', 'e_capex'], ['fcf', 'e_fcf'], ['sbc', 'e_sbc'], ['fcf_sbc', 'e_fcf_sbc'], ['emprunts_nets', 'e_emprunts'], ['dividendes', 'e_dividendes'], ['rachats', 'e_rachats']];
+function etatsHtml(e, devise) {
+  if (!e || !e.annees) return '';
+  const L = { ...e.lignes }, n = e.annees.length;
+  if (L.cfo && L.capex) L.fcf = L.fcf || L.cfo.map((v, i) => v == null || L.capex[i] == null ? null : v + L.capex[i]);
+  if (L.fcf && L.sbc) L.fcf_sbc = L.fcf.map((v, i) => v == null || L.sbc[i] == null ? null : v - L.sbc[i]);
+  const marge = (a, b) => (L[a] && L[b]) ? L[a].map((v, i) => v == null || !L[b][i] ? null : v / L[b][i] * 100) : null;
+  const ratios = [['m_ebitda', marge('ebitda', 'revenus')], ['m_ebit', marge('ebit', 'revenus')], ['m_fcf', marge('fcf_sbc', 'revenus')], ['m_conv', marge('fcf_sbc', 'net')]].filter(([, v]) => v);
+  const tete = `<tr><th>${t('e_poste')} (${esc(devise || '')})</th>${e.annees.map(a => `<th class="n">${a.slice(0, 4)}</th>`).join('')}</tr>`;
+  const corps = ETATS.filter(([k]) => L[k]).map(([k, lib]) => `<tr${['fcf', 'fcf_sbc', 'net'].includes(k) ? ' style="font-weight:600"' : ''}><td>${t(lib)}</td>${L[k].map(v => `<td class="n ${v < 0 ? 'neg' : ''}">${mm(v)}</td>`).join('')}</tr>`).join('')
+    + ratios.map(([lib, v]) => `<tr><td class="mut">${t(lib)}</td>${v.map(x => `<td class="n mut">${x == null ? '—' : nb(x, 1) + ' %'}</td>`).join('')}</tr>`).join('');
+  // cascade de la dernière année : revenus → EBITDA → EBIT → résultat net → CFO → FCF → FCF après SBC
+  const d = n - 1, cas = [['revenus'], ['ebitda'], ['ebit'], ['net'], ['cfo'], ['fcf'], ['fcf_sbc']].map(([k]) => [k, L[k] ? L[k][d] : null]).filter(([, v]) => v != null);
+  const max = Math.max(...cas.map(([, v]) => Math.abs(v)), 1);
+  const barres = cas.map(([k, v]) => `<div class="bar2"><span>${t('e_' + (k === 'fcf_sbc' ? 'fcf_sbc' : k === 'fcf' ? 'fcf' : k))}</span><div class="trk"><i class="${v < 0 ? 'neg' : ''}" style="left:0;width:${Math.abs(v) / max * 100}%"></i></div><span class="n">${mm(v)}</span></div>`).join('');
+  return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('e_titre')}</h2></div><p class="mut" style="margin-top:0">${t('e_d', { a: e.annees[d].slice(0, 4) })}</p>
+    <div class="rows" style="margin-bottom:16px">${barres}</div><div class="scroll"><table class="ptab">${tete}${corps}</table></div></div>`;
+}
+function pasApasHtml(v) {
+  const m = v && v.modeles; if (!m || m.fcff_base == null || m.wacc == null) return '';
+  const k = m.wacc / 100, gt = (m.g_term ?? 2.5) / 100, g0 = m.g0 / 100, l = []; let f = m.fcff_base, somme = 0;
+  for (let i = 1; i <= 10; i++) { const g = g0 + (gt - g0) * (i - 1) / 9; f *= 1 + g; const fa = 1 / (1 + k) ** i; somme += f * fa; l.push([i, g, f, fa, f * fa]); }
+  const vt = f * (1 + gt) / (k - gt), vta = vt / (1 + k) ** 10, ve = somme + vta, fp = ve - (m.dette || 0) + (m.treso || 0), M = x => mm(x / 1e6);
+  const lignes = l.map(([i, g, f, fa, va]) => `<tr><td>${t('annee_n', { n: i })}</td><td class="n">${nb(g * 100, 1)} %</td><td class="n">${M(f)}</td><td class="n">${nb(fa, 3)}</td><td class="n">${M(va)}</td></tr>`).join('');
+  const pont = [[t('p_somme'), somme], [t('p_vt', { g: nb(gt * 100, 1) }), vta], [t('p_ve'), ve], [t('p_dette'), -(m.dette || 0)], [t('p_treso'), m.treso || 0], [t('p_fp'), fp], [t('p_cap'), m.cap]]
+    .map(([lib, x], i) => `<tr${i === 2 || i === 5 ? ' style="font-weight:600"' : ''}><td>${lib}</td><td class="n">${M(x)}</td></tr>`).join('');
+  const pot = (fp / m.cap - 1) * 100;
+  return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('p_titre')}</h2></div>
+    <p class="mut" style="margin-top:0">${t('p_d', { f: M(m.fcff_base), w: nb(m.wacc, 1), ke: nb(m.ke, 1), g0: nb(m.g0, 1), gt: nb(gt * 100, 1) })}</p>
+    <div class="scroll"><table class="ptab"><tr><th></th><th class="n">${t('p_g')}</th><th class="n">FCFF</th><th class="n">${t('p_fa')}</th><th class="n">${t('p_va')}</th></tr>${lignes}</table></div>
+    <div class="scroll" style="margin-top:12px"><table class="ptab">${pont}<tr style="font-weight:600"><td>${t('p_pot')}</td><td class="n ${cls(pot)}">${pct(pot)}</td></tr></table></div>
+    <p class="mut">${[m.fcfe != null ? `FCFE ${pct(m.fcfe)}` : '', m.ddm != null ? `DDM ${pct(m.ddm)}` : '', v.potentiel_dcf != null ? `${t('pot_central')} ${pct(v.potentiel_dcf)}` : ''].filter(Boolean).join(' · ')}. ${t('p_note')}</p></div>`;
+}
 function afficher() {
   const f = F, pire = [...f.seances].sort((a, b) => a.variation - b.variation)[0];
   const exp = t('exp_intro', { n: esc(f.nom || f.ticker), b: nb(Math.abs(f.baisse)) + ' %', g: esc(tg(f.groupe)), gp: pct(f.groupe_perf), s: nb(Math.abs(f.sous_sommet)) + ' %' })
@@ -90,6 +126,8 @@ function afficher() {
       <div class="ch" id="f-prix"></div><div class="chl">MACD (12, 26, 9)</div><div class="ch" id="f-macd"></div><div class="chl">RSI (14)</div><div class="ch" id="f-rsi"></div>
       <details class="aide" style="margin:14px 0 0"><summary>${t('aide_graph')}</summary><p>${t('aide_graph_t')}</p></details>
     </div>
+    ${etatsHtml(f.etats, (f.infos || {}).devise)}
+    ${pasApasHtml(V && V.actions ? V.actions.find(a => a.ticker === f.ticker) : null)}
     <div class="grid2">
       <div class="panel"><div class="ph"><h2>${t('pourquoi')}</h2></div><p class="mut" style="margin-top:0">${t('pourquoi_d')}</p>
         ${f.seances.map(s => `<div class="sea"><h3><span class="neg">${pct(s.variation)}</span> ${fd(s.date)} ${s.resultats ? `<span class="pill res">${t('resultats_badge', { d: fd(s.resultats) })}</span>` : ''}</h3>
@@ -108,7 +146,8 @@ function ouvrir(tk) {
   F = null; detruire();
   $('#fiche').innerHTML = `<p class="mut">${t('chargement')}</p>`;
   chargerJSON('fiches/' + encodeURIComponent(tk) + '.json')
-    .then(d => { F = d; afficher(); }).catch(() => { $('#fiche').innerHTML = `<div class="empty" style="margin-top:16px">${t('fiche_absente')}</div>`; });
+    .then(d => { F = d; return V ? null : chargerJSON('valo.json').then(v => { V = v; }).catch(() => {}); })
+    .then(() => { if (F) afficher(); }).catch(() => { $('#fiche').innerHTML = `<div class="empty" style="margin-top:16px">${t('fiche_absente')}</div>`; });
 }
 window.ouvrirFiche = ouvrir;
 $('#f-retour').addEventListener('click', () => history.length > 1 ? history.back() : (location.hash = ''));

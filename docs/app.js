@@ -5,6 +5,7 @@ const pct = v => v == null || isNaN(v) ? '—' : (v > 0 ? '+' : '') + Number(v).
 const cls = v => v < 0 ? 'neg' : v > 0 ? 'pos' : '';
 const nb = (v, d = 1) => v == null || isNaN(v) ? '—' : Number(v).toLocaleString(locale(), { minimumFractionDigits: d, maximumFractionDigits: d });
 const fd = s => { if (!s) return ''; const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }); };
+const pbs = v => v == null ? '—' : (v > 0 ? '+' : '') + v + ' ' + t('pb');
 const SEUILS = { 'S&P 500': -30, 'Europe': -25, 'Asie': -20 };
 const barres = (l, cle, nom) => { const v = l.map(s => s[cle]).concat(0), lo = Math.min(...v), hi = Math.max(...v), X = x => (x - lo) / ((hi - lo) || 1) * 100;
   return l.map(s => { const a = X(Math.min(0, s[cle])), b = X(Math.max(0, s[cle])); return `<div class="sec"><span>${esc(nom(s))}</span><div class="trk"><i class="${s[cle] < 0 ? 'neg' : ''}" style="left:${a}%;width:${b - a}%"></i></div><span class="n ${cls(s[cle])}">${pct(s[cle])}</span></div>`; }).join(''); };
@@ -55,6 +56,14 @@ function histo() {
 
 // ------------------------------------------------------------ Valorisation
 const RAT = [['pe', 'r_pe', 1, 'x'], ['pe_prevu', 'r_pe_prevu', 1, 'x'], ['ve_ebitda', 'r_ve', 1, 'x'], ['p_ventes', 'r_pv', 1, 'x'], ['p_b', 'r_pb', 1, 'x'], ['roe', 'r_roe', 0, '%'], ['rdt_fcf', 'r_fcf', 0, '%'], ['rdt_div', 'r_div', 0, '%'], ['croissance', 'r_croiss', 0, '%'], ['marge_op', 'r_marge', 0, '%']];
+function modelesHtml(a) {
+  const m = a.modeles || {}, l = [];
+  if (m.fcff != null) l.push(`FCFF ${pct(m.fcff)} (${t('cmpc')} ${nb(m.wacc, 1)} %)`);
+  if (m.fcfe != null) l.push(`FCFE ${pct(m.fcfe)} (Ke ${nb(m.ke, 1)} %)`);
+  if (m.ddm != null) l.push(`DDM ${pct(m.ddm)} (g ${nb(m.g_div, 1)} %)`);
+  if (m.pb != null) l.push(`P/B ${pct(m.pb)}`);
+  return l.length ? `<br>${t('modeles')} : ${l.join(' · ')}${m.g0 != null ? ` · ${t('croiss_depart')} ${nb(m.g0, 1)} %` : ''}` : '';
+}
 function valo() {
   if (!V) { $('#valo').innerHTML = `<div class="empty">${t('valo_bientot')}</div>`; return; }
   const only = $('#cdr-only').checked, tri = $('#tri').value, sec = $('#secteur').value, mk = $('#v-mkt').value, ix = $('#v-idx').value;
@@ -67,9 +76,9 @@ function valo() {
     const eu = a.marche === 'Europe', dev = a.devise || (eu ? 'EUR' : 'USD');
     const badge = a.cdr ? `<span class="pill cad">CDR ${esc(a.cdr)} · CAD</span>` : eu ? `<span class="pill">${esc(dev)}${a.indices ? ' · ' + esc(a.indices) : ''}</span>` : `<span class="pill usd">${t('usd_seul')}</span>`;
     return `<article class="card"><div class="hd"><div><span class="rk">#${i + 1} · ${esc(tg(a.secteur))}${eu && a.pays ? ' · ' + esc(tg(a.pays)) : ''}</span><h3>${lienTk(a.ticker)}</h3><span class="mut">${esc(a.nom)}</span></div>${badge}</div>
-      <div class="kpi"><div><b class="neg">${pct(a.baisse)}</b><span>${t('sur_12')}</span></div><div><b class="${cls(-(a.decote ?? 0))}">${pct(a.decote)}</b><span>${t('prix_vs')}</span></div><div><b class="${cls(a.potentiel_dcf)}">${pct(a.potentiel_dcf)}</b><span>${t(a.methode === 'pb' ? 'pot_pb' : 'pot_dcf')}</span></div></div>
+      <div class="kpi"><div><b class="neg">${pct(a.baisse)}</b><span>${t('sur_12')}</span></div><div><b class="${cls(-(a.decote ?? 0))}">${pct(a.decote)}</b><span>${t('prix_vs')}</span></div><div><b class="${cls(a.potentiel_dcf)}">${pct(a.potentiel_dcf)}</b><span>${t(a.methode === 'pb' ? 'pot_pb' : a.methode === 'multi' ? 'pot_central' : 'pot_dcf')}</span></div></div>
       <table class="cmp"><thead><tr><th>${t('ratio')}</th><th>${t('action')}</th><th>${t('secteur')}</th><th>${t('ecart')}</th></tr></thead><tbody>${rows}</tbody></table>
-      <p class="mut" style="margin:8px 0 0">${t('capi')} ${nb(a.cap_g, 0)} G ${esc(dev === 'GBp' ? 'GBP' : dev)} · ${t('cible')} ${pct(a.cible_analystes)}${a.recommandation ? ' (' + esc(a.recommandation) + ')' : ''}${a.potentiel_dcf == null ? ' · ' + t('dcf_nd') : ''}${a.sbc_g ? '<br>' + t('sbc_txt', { f: nb(a.fcf_ajuste_g, 2), s: nb(a.sbc_g, 2) }) : ''}${a.methode === 'pb' && a.pb_justifie != null ? '<br>' + t('pb_txt', { j: nb(a.pb_justifie, 2), p: nb(a.p_b, 2) }) : ''}</p></article>`; }).join('')
+      <p class="mut" style="margin:8px 0 0">${t('capi')} ${nb(a.cap_g, 0)} G ${esc(dev === 'GBp' ? 'GBP' : dev)} · ${t('cible')} ${pct(a.cible_analystes)}${a.recommandation ? ' (' + esc(a.recommandation) + ')' : ''}${a.potentiel_dcf == null ? ' · ' + t('dcf_nd') : ''}${modelesHtml(a)}${a.sbc_g ? '<br>' + t('sbc_txt', { f: nb(a.fcf_ajuste_g, 2), s: nb(a.sbc_g, 2) }) : ''}${a.methode === 'pb' && a.pb_justifie != null ? '<br>' + t('pb_txt', { j: nb(a.pb_justifie, 2), p: nb(a.p_b, 2) }) : ''}</p></article>`; }).join('')
     : `<div class="empty">${t('aucune_filtre')}</div>`;
   const h = V.hypotheses || {};
   $('#valo-hyp').textContent = t('valo_hyp', { r: fd(V.releve), m: V.maj, g: h.g_terminal, rf: h.taux_sans_risque, p: h.prime });
@@ -130,7 +139,7 @@ function marche() {
   if (!M) { $('#kpis').innerHTML = `<div class="empty">${t('marche_bientot')}</div>`; $('#news').innerHTML = `<div class="empty">${t('news_bientot')}</div>`; return; }
   const ind = region === 'us' ? M.indicateurs : (M.indicateurs_europe || []);
   $('#kpis').innerHTML = ind.map(k => { const taux = k.ticker === '^TNX', inv = k.ticker === '^VIX', fx = k.ticker.includes('=X');
-    return `<div class="kpi1"><div class="l">${esc(tg(k.nom))}</div><div class="v">${taux ? nb(k.dernier, 2) + ' %' : nb(k.dernier, fx ? 4 : k.dernier > 100 ? 0 : 2)}</div><div class="d"><span class="${inv ? cls(-k.j1) : cls(k.j1)}">${pct(k.j1)}</span> ${t('jour')} · <span class="${inv ? cls(-k.ytd) : cls(k.ytd)}">${pct(k.ytd)}</span> ${t('annee')}</div></div>`; }).join('');
+    return `<div class="kpi1"><div class="l">${esc(tg(k.nom))}</div><div class="v">${taux ? nb(k.dernier, 2) + ' %' : nb(k.dernier, fx ? 4 : k.dernier > 100 ? 0 : 2)}</div><div class="d">${taux && k.pb_j1 != null ? `${pbs(k.pb_j1)} ${t('jour')} · ${pbs(k.pb_ytd)} ${t('annee')}` : `<span class="${inv ? cls(-k.j1) : cls(k.j1)}">${pct(k.j1)}</span> ${t('jour')} · <span class="${inv ? cls(-k.ytd) : cls(k.ytd)}">${pct(k.ytd)}</span> ${t('annee')}`}</div></div>`; }).join('');
   graphe(); secteurs(); newsListe();
   $('#top-news').innerHTML = M.nouvelles.slice(0, 5).map(nouv).join('') || `<div class="empty">${t('aucune_news')}</div>`;
   $('#marche-maj').textContent = `${t('cloture')} ${fd(M.cloture)} · ${t('maj')} ${M.maj}. ${t('source_yahoo')}`;

@@ -19,13 +19,13 @@ import datetime as dt
 import glob
 import json
 import os
-import time
 
 import pandas as pd
 import yfinance as yf
 
 from radar import SECTEURS_SP500
 from univers_europe import PAYS_EUROPE
+from yahoo import telecharger_robuste
 
 INDICATEURS = {
     "SPY": "S&P 500 (SPY)",
@@ -56,18 +56,7 @@ def perf(s: pd.Series, depuis) -> float | None:
 
 
 def telecharger(tickers) -> pd.DataFrame:
-    for essai in range(3):
-        try:
-            d = yf.download(tickers, period="400d", auto_adjust=True, progress=False,
-                            threads=True, group_by="column")
-            prix = d["Close"] if isinstance(d.columns, pd.MultiIndex) else d
-            prix = prix.dropna(how="all")
-            if not prix.empty:
-                return prix
-        except Exception as e:
-            print(f"  essai {essai + 1} échoué : {e}")
-        time.sleep(15)
-    raise RuntimeError("Téléchargement des cours impossible")
+    return telecharger_robuste(tickers, period="400d")["Close"]
 
 
 def nouvelles(tk: str, n: int = 8) -> list[dict]:
@@ -130,6 +119,10 @@ def main():
             out.append({"ticker": tk, "nom": nom, "dernier": round(float(s.iloc[-1]), 4 if "=X" in tk else 2),
                         "j1": round((s.iloc[-1] / s.iloc[-2] - 1) * 100, 2),
                         **{k: perf(s, d) for k, d in reperes.items()}})
+            if tk == "^TNX":                     # un taux se compare en points de base, pas en %
+                s0 = {k: s[s.index >= d] for k, d in reperes.items()}
+                out[-1]["pb_j1"] = round((s.iloc[-1] - s.iloc[-2]) * 100)
+                out[-1]["pb_ytd"] = round((s.iloc[-1] - s0["ytd"].iloc[0]) * 100) if len(s0["ytd"]) else None
         return out
     indic, indic_eu = indicateurs(INDICATEURS), indicateurs(INDICATEURS_EUROPE)
     pays_eu = [{"etf": etf, "nom": nom, **{k: perf(prix[etf], d) for k, d in reperes.items()}}
