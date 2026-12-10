@@ -40,10 +40,14 @@ jobs:
         continue-on-error: true
         run: python donnees_portefeuille.py
 
+      - name: Fiches des titres (graphiques et nouvelles des chutes)
+        continue-on-error: true
+        run: python fiches.py
+
       - name: Enregistrer l'historique
         run: |
           git config user.name "radar-bot"
           git config user.email "radar-bot@users.noreply.github.com"
-          git add historique/ docs/data.json docs/valo.json docs/marche.json docs/prix.json
+          git add historique/ docs/data.json docs/valo.json docs/marche.json docs/prix.json docs/fiches/
           git diff --cached --quiet || git commit -m "Relevé $(date -u +%F)"
           git push

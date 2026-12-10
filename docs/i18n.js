@@ -56,7 +56,30 @@ fr: {
   diversifier: 'Pour diversifier', diversifier_d: "Titres de l'univers qui baisseraient le plus la volatilité si tu y mettais 10 % du portefeuille (calcul sur 3 ans).",
   fnb: 'FNB', actions_l: 'Actions', nouv_vol: 'nouvelle volatilité', corr_port: 'corrélation', fenetre: 'Calcul sur {n} semaines (du {d} au {f}), cours convertis en {b}.',
   port_bientot: 'Les cours de l’univers arriveront au prochain relevé.', court: 'Historique trop court pour ces titres :', non_avis: 'Pas un conseil financier.',
-},
+
+  // Fiche d'un titre et aide
+  aide_radar: 'Comment lire le radar',
+  aide_radar_t: "<b>Baisse</b> : variation du cours sur 12 mois. <b>Groupe</b> : variation du secteur (S&P 500) ou du pays (Europe, Asie) sur la même période, mesurée par son FNB ; si le groupe monte pendant que l'action chute, le problème vient de l'entreprise. <b>Pire séance</b> : la plus forte baisse en une journée, souvent le jour d'une annonce (résultats, prévisions revues, procès, départ d'un dirigeant). <b>Sous le sommet</b> : écart entre le cours actuel et le plus haut des 12 derniers mois. Touche un ticker pour ouvrir sa fiche : graphique en chandelles, MACD, RSI et la nouvelle qui explique la chute.",
+  retour: '← Retour', fiche_absente: "Pas de fiche pour ce titre : seules les actions en forte baisse du radar et de l'onglet Valorisation en ont une.",
+  pourquoi: 'Pourquoi la chute ?', pourquoi_d: 'Les 3 pires séances des 12 derniers mois et les articles publiés autour de chacune.',
+  resultats_badge: 'Résultats trimestriels le {d}', aucun_article: "Aucun article trouvé pour cette date : cherche « {q} » sur ton moteur de recherche.",
+  news_recentes: 'Nouvelles récentes', prochains_res: 'Prochains résultats : {d}.',
+  exp_intro: "{n} a perdu {b} sur 12 mois, alors que son groupe ({g}) a fait {gp}. Le cours est {s} sous son plus haut de l'année.",
+  exp_pire: 'Sa pire séance : {v} le {d}{r}.', exp_pire_res: ', au moment de ses résultats trimestriels',
+  exp_isolee: "Comme son groupe monte, la chute vient sans doute d'une nouvelle propre à l'entreprise : regarde les articles ci-dessous.",
+  exp_delaisse: "Tout son groupe est boudé par le marché : la baisse tient en partie au contexte, pas seulement à l'entreprise.",
+  exp_autre: "Le groupe ne monte pas franchement : la baisse mêle contexte et problèmes propres à l'entreprise.",
+  signaux: 'Ce que disent les indicateurs aujourd’hui',
+  s_rsi_bas: 'RSI à {v} : zone de survente (sous 30). La baisse a été très rapide ; un rebond technique est fréquent, sans être garanti.',
+  s_rsi_haut: 'RSI à {v} : zone de surachat (au-dessus de 70).', s_rsi: 'RSI à {v} : zone neutre (entre 30 et 70).',
+  s_macd_h: 'MACD au-dessus de sa ligne de signal depuis le {d} : la dynamique redevient haussière.',
+  s_macd_b: 'MACD sous sa ligne de signal depuis le {d} : la dynamique reste baissière.',
+  s_mme200: 'Cours {p} par rapport à la moyenne mobile 200 jours ({c}).', s_sous: 'sous la tendance de long terme', s_sur: 'au-dessus de la tendance de long terme',
+  s_croix_m: 'Croisement baissier (MME 50 sous MME 200) le {d}.', s_croix_d: 'Croisement haussier (MME 50 au-dessus de MME 200) le {d}.',
+  s_bas: 'À {p} au-dessus du plus bas des 12 mois.',
+  aide_graph: 'Comment lire le graphique',
+  aide_graph_t: "<b>Chandelles</b> : chaque bougie montre une séance. Le corps va de l'ouverture à la clôture (vert si la clôture est plus haute, orange sinon), les mèches montrent le plus haut et le plus bas. Les flèches marquent les pires séances. <b>MME 20 / 50 / 200</b> : moyennes mobiles exponentielles ; la 200 jours donne la tendance de fond. <b>Bollinger</b> : bande à ±2 écarts-types autour de la moyenne 20 jours ; un cours qui sort par le bas signale un excès. <b>MACD</b> : écart entre les moyennes 12 et 26 jours (ligne bleue) et sa moyenne 9 jours (ligne orange) ; quand la bleue repasse au-dessus, la dynamique s'améliore. L'histogramme montre l'écart entre les deux. <b>RSI</b> : force relative sur 14 jours, de 0 à 100 ; sous 30 = survendu, au-dessus de 70 = suracheté. Ces outils décrivent le passé du cours : ils ne prédisent rien seuls.",
+  volume: 'Volume', mme: 'MME', bollinger: 'Bollinger',},
 es: {
   titre: 'Radar de caídas',
   sous_titre: 'El S&P 500 y Europa de un vistazo, las acciones con fuertes caídas comparadas con su grupo, su valoración, las noticias y tu cartera. Se actualiza cada noche entre semana.',
@@ -111,7 +134,29 @@ es: {
   diversifier: 'Para diversificar', diversifier_d: 'Valores del universo que más reducirían la volatilidad si les dedicaras el 10 % de la cartera (cálculo a 3 años).',
   fnb: 'ETF', actions_l: 'Acciones', nouv_vol: 'nueva volatilidad', corr_port: 'correlación', fenetre: 'Cálculo sobre {n} semanas (del {d} al {f}), cotizaciones convertidas a {b}.',
   port_bientot: 'Las cotizaciones del universo llegarán con el próximo informe.', court: 'Historial demasiado corto para estos valores:', non_avis: 'No es un consejo financiero.',
-}};
+
+  aide_radar: 'Cómo leer el radar',
+  aide_radar_t: '<b>Caída</b>: variación de la cotización en 12 meses. <b>Grupo</b>: variación del sector (S&P 500) o del país (Europa, Asia) en el mismo periodo, medida con su ETF; si el grupo sube mientras la acción cae, el problema es de la empresa. <b>Peor sesión</b>: la mayor caída en un día, a menudo el día de un anuncio (resultados, previsiones rebajadas, juicio, salida de un directivo). <b>Bajo el máximo</b>: distancia entre la cotización actual y el máximo de los últimos 12 meses. Toca un ticker para abrir su ficha: gráfico de velas, MACD, RSI y la noticia que explica la caída.',
+  retour: '← Volver', fiche_absente: 'No hay ficha para este valor: solo la tienen las acciones con fuertes caídas del radar y de la pestaña Valoración.',
+  pourquoi: '¿Por qué cayó?', pourquoi_d: 'Las 3 peores sesiones de los últimos 12 meses y los artículos publicados alrededor de cada una.',
+  resultats_badge: 'Resultados trimestrales el {d}', aucun_article: 'No se encontró ningún artículo para esa fecha: busca «{q}» en tu buscador.',
+  news_recentes: 'Noticias recientes', prochains_res: 'Próximos resultados: {d}.',
+  exp_intro: '{n} ha perdido un {b} en 12 meses, mientras que su grupo ({g}) ha hecho {gp}. La cotización está un {s} por debajo de su máximo del año.',
+  exp_pire: 'Su peor sesión: {v} el {d}{r}.', exp_pire_res: ', coincidiendo con sus resultados trimestrales',
+  exp_isolee: 'Como su grupo sube, la caída se debe probablemente a una noticia propia de la empresa: mira los artículos de abajo.',
+  exp_delaisse: 'Todo su grupo está castigado por el mercado: la caída se explica en parte por el contexto, no solo por la empresa.',
+  exp_autre: 'El grupo no sube con claridad: la caída mezcla contexto y problemas propios de la empresa.',
+  signaux: 'Lo que dicen hoy los indicadores',
+  s_rsi_bas: 'RSI en {v}: zona de sobreventa (por debajo de 30). La caída ha sido muy rápida; un rebote técnico es frecuente, pero no está garantizado.',
+  s_rsi_haut: 'RSI en {v}: zona de sobrecompra (por encima de 70).', s_rsi: 'RSI en {v}: zona neutra (entre 30 y 70).',
+  s_macd_h: 'MACD por encima de su línea de señal desde el {d}: el impulso vuelve a ser alcista.',
+  s_macd_b: 'MACD por debajo de su línea de señal desde el {d}: el impulso sigue siendo bajista.',
+  s_mme200: 'Cotización {p} respecto a la media móvil de 200 días ({c}).', s_sous: 'por debajo de la tendencia de largo plazo', s_sur: 'por encima de la tendencia de largo plazo',
+  s_croix_m: 'Cruce bajista (MME 50 por debajo de MME 200) el {d}.', s_croix_d: 'Cruce alcista (MME 50 por encima de MME 200) el {d}.',
+  s_bas: 'A un {p} por encima del mínimo de 12 meses.',
+  aide_graph: 'Cómo leer el gráfico',
+  aide_graph_t: '<b>Velas</b>: cada vela es una sesión. El cuerpo va de la apertura al cierre (verde si cierra más alto, naranja si no) y las mechas marcan el máximo y el mínimo. Las flechas señalan las peores sesiones. <b>MME 20 / 50 / 200</b>: medias móviles exponenciales; la de 200 días marca la tendencia de fondo. <b>Bollinger</b>: banda de ±2 desviaciones típicas alrededor de la media de 20 días; si la cotización sale por abajo, señala un exceso. <b>MACD</b>: diferencia entre las medias de 12 y 26 días (línea azul) y su media de 9 días (línea naranja); cuando la azul vuelve a cruzar por encima, el impulso mejora. El histograma muestra la diferencia entre ambas. <b>RSI</b>: fuerza relativa a 14 días, de 0 a 100; por debajo de 30 = sobrevendido, por encima de 70 = sobrecomprado. Estas herramientas describen el pasado de la cotización: por sí solas no predicen nada.',
+  volume: 'Volumen', mme: 'MME', bollinger: 'Bollinger',}};
 const LIBELLES_ES = {
   'Techno': 'Tecnología', 'Santé': 'Salud', 'Financières': 'Financieras', 'Conso. discr.': 'Consumo discr.',
   'Conso. de base': 'Consumo básico', 'Énergie': 'Energía', 'Industrie': 'Industria', 'Matériaux': 'Materiales',
@@ -134,6 +179,7 @@ function appliquerTextes() {
   document.documentElement.lang = LANGUE;
   document.title = t('titre');
   document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); });
+  document.querySelectorAll('[data-th]').forEach(e => { e.innerHTML = t(e.dataset.th); });
   document.querySelectorAll('[data-tp]').forEach(e => { e.placeholder = t(e.dataset.tp); });
   document.querySelectorAll('[data-ta]').forEach(e => { e.setAttribute('aria-label', t(e.dataset.ta)); });
   document.querySelectorAll('#langue button').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === LANGUE));

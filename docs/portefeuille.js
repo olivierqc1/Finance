@@ -77,7 +77,7 @@ function rendu() {
   $('#p-base').value = etat.base;
   const A = analyser(), b = etat.base;
   const fmtV = v => nb(v, 0) + ' ' + b;
-  $('#p-lignes').innerHTML = A.lignes.map(l => `<tr><td><span class="tk">${esc(l.t)}</span><br><span class="mut">${esc(l.f.n)}</span></td><td class="n">${nb(l.q, l.q % 1 ? 2 : 0)}</td><td class="n">${nb(l.natif, 2)} ${esc(l.f.d)}</td><td class="n">${fmtV(l.valeur)}</td><td class="n">${pc(l.w)}</td><td class="n ${cls(l.gain)}">${l.gain == null ? '—' : pct(l.gain * 100)}</td><td><button class="btn x" data-del="${esc(l.t)}" aria-label="${t('supprimer')}">✕</button></td></tr>`).join('');
+  $('#p-lignes').innerHTML = A.lignes.map(l => `<tr><td>${lienTk(l.t)}<br><span class="mut">${esc(l.f.n)}</span></td><td class="n">${nb(l.q, l.q % 1 ? 2 : 0)}</td><td class="n">${nb(l.natif, 2)} ${esc(l.f.d)}</td><td class="n">${fmtV(l.valeur)}</td><td class="n">${pc(l.w)}</td><td class="n ${cls(l.gain)}">${l.gain == null ? '—' : pct(l.gain * 100)}</td><td><button class="btn x" data-del="${esc(l.t)}" aria-label="${t('supprimer')}">✕</button></td></tr>`).join('');
   if (A.lignes.length < 2 || !A.ok) { $('#p-risques').innerHTML = `<div class="empty">${A.trop_court ? t('court') + ' ' + esc((A.courts || []).join(', ')) : t('port_vide')}</div>`; return; }
 
   const K = (l, v, d = '', c = '') => `<div class="kpi1"><div class="l">${l}</div><div class="v ${c}">${v}</div>${d ? `<div class="d mut">${d}</div>` : ''}</div>`;
@@ -150,6 +150,7 @@ $('#p-ok').addEventListener('click', () => { try { const e = JSON.parse($('#p-js
 $('#p-ex').addEventListener('click', () => { etat = { base: 'EUR', lignes: [{ t: 'VFV.TO', q: 40 }, { t: 'SAN.MC', q: 300 }, { t: 'ITX.MC', q: 40 }, { t: 'IBE.MC', q: 100 }, { t: 'ASML.AS', q: 3 }, { t: 'INTU', q: 4 }, { t: 'LULU', q: 10 }, { t: 'IWDA.AS', q: 30 }].filter(l => P && P.cours[l.t]) }; ecrire(); rendu(); });
 $('#p-vider').addEventListener('click', () => { if (confirm(t('confirmer_vider'))) { etat = { base: etat.base, lignes: [] }; ecrire(); rendu(); } });
 document.addEventListener('langue', rendu);
+document.addEventListener('fiches', rendu);
 addEventListener('resize', () => { if (!$('#v-port').hidden && P) rendu(); });
 
 fetch('prix.json', { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
