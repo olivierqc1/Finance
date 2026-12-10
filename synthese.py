@@ -292,6 +292,15 @@ def analyser(dossier="docs") -> list[dict]:
     return sorted(sortie, key=lambda e: -e["score"])
 
 
+def sources(tk: str) -> list[tuple[str, str]]:
+    """Liens vérifiables pour chaque chiffre : Yahoo (cours, ratios, flux) et rapport officiel."""
+    y = f"https://finance.yahoo.com/quote/{tk}/"
+    l = [("cours", y), ("ratios", y + "key-statistics/"), ("flux de trésorerie", y + "cash-flow/")]
+    if "." not in tk:
+        l.append(("10-K", f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&type=10-K&CIK={tk}"))
+    return l
+
+
 def message(classes: list[dict], data: dict, top: int) -> str:
     esc = lambda x: html.escape(str(x), quote=False)
     r = data["releves"][0] if data and data.get("releves") else {"date": "", "groupes": []}
@@ -319,10 +328,15 @@ def message(classes: list[dict], data: dict, top: int) -> str:
                 lignes.append(esc(t[k]))
         if t.get("risques"):
             lignes.append("⚠️ " + esc(t["risques"][len("À surveiller : "):]))
+        lignes.append("🔗 " + " · ".join(f'<a href="{u}">{n}</a>' for n, u in sources(e["ticker"])))
     pieges = [e for e in classes if len(e["drapeaux"]) >= 3][:4]
     if pieges:
         lignes.append("\n🚩 <b>Pièges probables</b> (grosse baisse, mais les chiffres continuent de se dégrader)")
         lignes.append(" · ".join(f"<a href=\"{SITE}#fiche/{esc(e['ticker'])}\">{esc(e['ticker'])}</a> {pc(e['baisse'])}" for e in pieges))
+    h = (lire("docs/valo.json", {}) or {}).get("hypotheses", {})
+    if h:
+        lignes.append(f"\n<i>Hypothèses : taux sans risque {h.get('taux_sans_risque')} % ({esc(h.get('source_rf', 'Yahoo'))}), "
+                      f"prime de risque {h.get('prime')} %, croissance terminale {h.get('g_terminal')} %. Données : Yahoo Finance.</i>")
     lignes.append(f"\nTout le détail, les graphiques et ton portefeuille : {SITE}")
     lignes.append("<i>Pas un conseil financier.</i>")
     return "\n".join(lignes)

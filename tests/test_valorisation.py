@@ -58,3 +58,23 @@ def test_etats_financiers(monkeypatch):
     et = v.etats_financiers("X")
     assert et["fcfe"] == 4.0                        # 10 − 3 − 1 − 2
     assert abs(et["fcff"] - 6.8) < 1e-9             # 10 − 3 − 1 + 1 × (1 − 0,2)
+
+
+def test_etats_financiers_ifrs_interets_en_financement(monkeypatch):
+    import pandas as pd
+    import valorisation as v
+
+    cols = pd.to_datetime(["2025-12-31", "2024-12-31", "2023-12-31"])
+    cf = pd.DataFrame({c: [10.0, -3.0, 1.0, -2.0, -1.0] for c in cols},
+                      index=["Operating Cash Flow", "Capital Expenditure", "Stock Based Compensation",
+                             "Net Issuance Payments Of Debt", "Interest Paid Cff"])
+    res = pd.DataFrame({c: [1.0, 0.2] for c in cols}, index=["Interest Expense", "Tax Rate For Calcs"])
+
+    class T:
+        def __init__(self, tk):
+            self.cashflow, self.income_stmt = cf, res
+    monkeypatch.setattr(v.yf, "Ticker", T)
+    et = v.etats_financiers("X")
+    assert et["interets_en_financement"]
+    assert abs(et["fcff"] - 5.8) < 1e-9             # 10 − 3 − 1 − 1 × 0,2
+    assert et["fcfe"] == 3.0                        # 10 − 3 − 1 − 1 − 2

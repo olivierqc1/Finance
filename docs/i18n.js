@@ -82,6 +82,10 @@ fr: {
   aide_graph: 'Comment lire le graphique',
   aide_graph_t: "<b>Chandelles</b> : chaque bougie montre une séance. Le corps va de l'ouverture à la clôture (vert si la clôture est plus haute, orange sinon), les mèches montrent le plus haut et le plus bas. Les flèches marquent les pires séances. <b>MME 20 / 50 / 200</b> : moyennes mobiles exponentielles ; la 200 jours donne la tendance de fond. <b>Bollinger</b> : bande à ±2 écarts-types autour de la moyenne 20 jours ; un cours qui sort par le bas signale un excès. <b>MACD</b> : écart entre les moyennes 12 et 26 jours (ligne bleue) et sa moyenne 9 jours (ligne orange) ; quand la bleue repasse au-dessus, la dynamique s'améliore. L'histogramme montre l'écart entre les deux. <b>RSI</b> : force relative sur 14 jours, de 0 à 100 ; sous 30 = survendu, au-dessus de 70 = suracheté. Ces outils décrivent le passé du cours : ils ne prédisent rien seuls.",
   volume: 'Volume', mme: 'MME', bollinger: 'Bollinger',
+  sources: 'Sources', src_cours: 'cours', src_ratios: 'ratios', src_comptes: 'compte de résultat', src_cf: 'flux de trésorerie', src_bilan: 'bilan', src_analystes: 'analystes', src_10k: 'rapport 10-K (SEC)', src_rapport: 'rapport annuel',
+  methode_titre: 'Méthode et références',
+  methode_t: "<b>Données</b> : cours, ratios et états financiers de Yahoo Finance (liens ci-dessus, vérifie-les dans le rapport officiel). <b>FCFF</b> = flux d’exploitation (CFO) − capex − rémunération en actions + intérêts × (1 − t), moyenne de 3 exercices ; si les intérêts sont classés en financement (IFRS), FCFF = CFO − capex − rémunération en actions − intérêts × t. Actualisé au <b>CMPC</b> = E/(D+E) × Ke + D/(D+E) × Kd × (1 − t), puis − dette + trésorerie. <b>FCFE</b> = CFO − capex − rémunération en actions + emprunts nets, actualisé à <b>Ke</b> = taux sans risque + β × prime de risque (CAPM). <b>DDM</b> : dividende × croissance soutenable ROE × (1 − taux de distribution), actualisé à Ke. Valeur terminale de Gordon : flux × (1 + g) / (k − g). Taux sans risque : {rf} % ({src}) ; prime de risque : {p} % (ordre de grandeur des estimations publiées par A. Damodaran) ; croissance terminale : {g} %.",
+  ref_damodaran: 'Primes de risque et méthodes de valorisation (A. Damodaran, NYU)', ref_tnx: 'Taux américain à 10 ans (^TNX)',
   e_titre: 'Des revenus au cash-flow', e_d: 'Comptes annuels publiés (Yahoo), en millions (M) ou milliards (G). Les barres montrent {a} : ce qui reste à chaque étage, des ventes jusqu’au cash-flow libre après rémunération en actions.',
   e_poste: 'Poste', e_revenus: 'Revenus', e_ebitda: 'EBITDA', e_ebit: 'EBIT (résultat d’exploitation)', e_interets: 'Intérêts payés', e_impots: 'Impôts', e_net: 'Résultat net',
   e_cfo: 'Flux de trésorerie d’exploitation (CFO)', e_capex: 'Investissements (capex)', e_fcf: 'Cash-flow libre (CFO − capex)', e_sbc: 'Rémunération en actions', e_fcf_sbc: 'Cash-flow libre après rémunération en actions',
@@ -181,6 +185,10 @@ es: {
   aide_graph: 'Cómo leer el gráfico',
   aide_graph_t: '<b>Velas</b>: cada vela es una sesión. El cuerpo va de la apertura al cierre (verde si cierra más alto, naranja si no) y las mechas marcan el máximo y el mínimo. Las flechas señalan las peores sesiones. <b>MME 20 / 50 / 200</b>: medias móviles exponenciales; la de 200 días marca la tendencia de fondo. <b>Bollinger</b>: banda de ±2 desviaciones típicas alrededor de la media de 20 días; si la cotización sale por abajo, señala un exceso. <b>MACD</b>: diferencia entre las medias de 12 y 26 días (línea azul) y su media de 9 días (línea naranja); cuando la azul vuelve a cruzar por encima, el impulso mejora. El histograma muestra la diferencia entre ambas. <b>RSI</b>: fuerza relativa a 14 días, de 0 a 100; por debajo de 30 = sobrevendido, por encima de 70 = sobrecomprado. Estas herramientas describen el pasado de la cotización: por sí solas no predicen nada.',
   volume: 'Volumen', mme: 'MME', bollinger: 'Bollinger',
+  sources: 'Fuentes', src_cours: 'cotización', src_ratios: 'ratios', src_comptes: 'cuenta de resultados', src_cf: 'flujos de caja', src_bilan: 'balance', src_analystes: 'analistas', src_10k: 'informe 10-K (SEC)', src_rapport: 'informe anual',
+  methode_titre: 'Método y referencias',
+  methode_t: '<b>Datos</b>: cotizaciones, ratios y estados financieros de Yahoo Finance (enlaces arriba; compruébalos en el informe oficial). <b>FCFF</b> = flujo de caja operativo (CFO) − capex − remuneración en acciones + intereses × (1 − t), media de 3 ejercicios; si los intereses se clasifican en financiación (NIIF), FCFF = CFO − capex − remuneración en acciones − intereses × t. Descontado al <b>WACC</b> = E/(D+E) × Ke + D/(D+E) × Kd × (1 − t), y después − deuda + caja. <b>FCFE</b> = CFO − capex − remuneración en acciones + endeudamiento neto, descontado a <b>Ke</b> = tipo sin riesgo + β × prima de riesgo (CAPM). <b>DDM</b>: dividendo × crecimiento sostenible ROE × (1 − tasa de reparto), descontado a Ke. Valor terminal de Gordon: flujo × (1 + g) / (k − g). Tipo sin riesgo: {rf} % ({src}); prima de riesgo: {p} % (orden de magnitud de las estimaciones publicadas por A. Damodaran); crecimiento terminal: {g} %.',
+  ref_damodaran: 'Primas de riesgo y métodos de valoración (A. Damodaran, NYU)', ref_tnx: 'Bono de EE. UU. a 10 años (^TNX)',
   e_titre: 'De los ingresos al flujo de caja', e_d: 'Cuentas anuales publicadas (Yahoo), en millones (M) o miles de millones (G). Las barras muestran {a}: lo que queda en cada nivel, de las ventas al flujo de caja libre tras la remuneración en acciones.',
   e_poste: 'Partida', e_revenus: 'Ingresos', e_ebitda: 'EBITDA', e_ebit: 'EBIT (resultado de explotación)', e_interets: 'Intereses pagados', e_impots: 'Impuestos', e_net: 'Beneficio neto',
   e_cfo: 'Flujo de caja operativo (CFO)', e_capex: 'Inversiones (capex)', e_fcf: 'Flujo de caja libre (CFO − capex)', e_sbc: 'Remuneración en acciones', e_fcf_sbc: 'Flujo de caja libre tras remuneración en acciones',
@@ -236,4 +244,14 @@ const SOURCE_DONNEES = 'https://raw.githubusercontent.com/olivierqc1/Finance/don
 function chargerJSON(f) {
   const lire = u => fetch(u, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(); });
   return lire(f).catch(() => lire(SOURCE_DONNEES + f));
+}
+
+// Liens vers les sources de chaque chiffre (cours, ratios, comptes, rapports officiels)
+function liensSources(tk, nom, marche) {
+  const y = 'https://finance.yahoo.com/quote/' + encodeURIComponent(tk) + '/';
+  const l = [[t('src_cours'), y], [t('src_ratios'), y + 'key-statistics/'], [t('src_comptes'), y + 'financials/'],
+    [t('src_cf'), y + 'cash-flow/'], [t('src_bilan'), y + 'balance-sheet/'], [t('src_analystes'), y + 'analysis/']];
+  if (!tk.includes('.') && marche !== 'Asie') l.push([t('src_10k'), 'https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&type=10-K&CIK=' + encodeURIComponent(tk)]);
+  else l.push([t('src_rapport'), 'https://www.google.com/search?q=' + encodeURIComponent((nom || tk) + ' annual report investor relations')]);
+  return `<span class="src">${t('sources')} : ${l.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`).join(' · ')}</span>`;
 }
