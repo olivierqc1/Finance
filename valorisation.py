@@ -5,7 +5,9 @@ Part du dernier relevé du Radar (historique/AAAA-MM-JJ.csv), garde les actions 
 d'Europe qui ont baissé d'au moins --baisse-min % sur 12 mois, puis pour chacune :
   - ratios (P/E, P/E prévu, VE/EBITDA, P/ventes, rendement FCF, croissance, marge) ;
   - médiane du même ratio pour son secteur (GICS dans le S&P 500 ; secteur Yahoo pour l'Europe) ;
-  - un DCF indicatif sur 10 ans à partir du FCF diminué de la rémunération en actions (voir dcf()) ;
+  - trois modèles de valeur (voir modeles_valeur()) : FCFF actualisé au CMPC, FCFE au coût des fonds
+    propres et DDM (dividendes), sur des flux moyens de 3 ans diminués de la rémunération en actions ;
+    la valeur centrale est la médiane des modèles disponibles ;
     pour les financières (banques, assureurs), un P/B justifié par le ROE à la place (voir pb_justifie()) ;
   - un CDR en CAD disponible ou non (achat sans frais de change sur Wealthsimple).
 Les actions sont classées par score : décote vs secteur + potentiel DCF, priorité aux CDR.
@@ -103,6 +105,8 @@ def ligne(tk: str, i: dict) -> dict:
          "cible": i.get("targetMeanPrice"), "recommandation": i.get("recommendationKey"),
          "devise": i.get("currency"), "secteur_yahoo": SECTEURS_YAHOO.get(i.get("sector"), i.get("sector")),
          "nom_yahoo": i.get("shortName") or i.get("longName"), "industrie": i.get("industry") or "",
+         "dette": i.get("totalDebt"), "tresorerie": i.get("totalCash"), "devise_fin": i.get("financialCurrency"),
+         "distribution": i.get("payoutRatio"),
          "roe": _pct(i.get("returnOnEquity")), "rdt_div": _pct(i.get("dividendYield")) if (i.get("dividendYield") or 0) < 1
          else i.get("dividendYield")}
     for cle, (champ, _) in RATIOS.items():
@@ -113,19 +117,6 @@ def ligne(tk: str, i: dict) -> dict:
 
 def _pct(v):
     return v * 100 if isinstance(v, (int, float)) else None
-
-
-def remuneration_actions(tk: str):
-    """Rémunération en actions (SBC) du dernier exercice, dans la devise des états financiers."""
-    try:
-        cf = yf.Ticker(tk).cashflow
-        for ligne_cf in ("Stock Based Compensation", "StockBasedCompensation"):
-            if ligne_cf in cf.index:
-                v = cf.loc[ligne_cf].dropna()
-                return float(v.iloc[0]) if len(v) else None
-    except Exception:
-        pass
-    return None
 
 
 def pb_justifie(pb, roe, beta, rf, prime, g_terminal):
@@ -162,6 +153,100 @@ def dcf(fcf, cap, croissance, beta, rf, prime, g_terminal):
     return v, (v / cap - 1) * 100
 
 
+def facteur(g0: float, k: float, g_terminal: float, annees: int = 10) -> float:
+    """
+    Valeur actuelle d'un flux de 1 aujourd'hui : croissance g0 en année 1, qui converge linéairement
+    vers g_terminal en année `annees`, puis valeur terminale de Gordon. Valeur = flux × facteur.
+    """
+    v, f = 0.0, 1.0
+    for t in range(1, annees + 1):
+        g = g0 + (g_terminal - g0) * (t - 1) / (annees - 1)
+        f *= 1 + g
+        v += f / (1 + k) ** t
+    return v + f * (1 + g_terminal) / (k - g_terminal) / (1 + k) ** annees
+
+
+def ligne_etat(df, *noms):
+    """Première ligne trouvée d'un état financier Yahoo (colonnes = exercices, le plus récent d'abord)."""
+    if df is None or getattr(df, "empty", True):
+        return None
+    for n in noms:
+        if n in df.index:
+            return df.loc[n].dropna()
+    return None
+
+
+def moyenne(serie, n=3):
+    """Moyenne des n derniers exercices : lisse un FCF exceptionnel (impôts reportés, gros contrat…)."""
+    return float(serie.iloc[:n].mean()) if serie is not None and len(serie) else None
+
+
+def etats_financiers(tk: str) -> dict:
+    """FCFF, FCFE et coût de la dette moyens sur 3 ans, rémunération en actions déduite."""
+    try:
+        t = yf.Ticker(tk)
+        cf, res = t.cashflow, t.income_stmt
+    except Exception:
+        return {}
+    cfo = ligne_etat(cf, "Operating Cash Flow", "Cash Flow From Continuing Operating Activities")
+    capex = ligne_etat(cf, "Capital Expenditure")
+    sbc = ligne_etat(cf, "Stock Based Compensation")
+    emprunt = ligne_etat(cf, "Net Issuance Payments Of Debt", "Net Long Term Debt Issuance")
+    interets = ligne_etat(res, "Interest Expense", "Interest Expense Non Operating")
+    impot = ligne_etat(res, "Tax Rate For Calcs")
+    if cfo is None:
+        return {}
+    n = min(3, len(cfo))
+    aligne = lambda x: x.reindex(cfo.index[:n]).fillna(0) if x is not None else pd.Series(0.0, index=cfo.index[:n])
+    c, k_, s_, e_, i_ = cfo.iloc[:n], aligne(capex), aligne(sbc), aligne(emprunt), aligne(interets).abs()
+    t_ = float(np.clip(moyenne(impot) or 0.21, 0.0, 0.35))
+    fcf_base = c + k_ - s_                                   # capex est négatif dans Yahoo
+    return {"fcff": float((fcf_base + i_ * (1 - t_)).mean()), "fcfe": float((fcf_base + e_).mean()),
+            "sbc": float(s_.iloc[0]) if len(s_) else None, "interets": float(i_.mean()), "impot": t_}
+
+
+def modeles_valeur(d: dict, et: dict, rf: float, prime: float, g_terminal: float) -> dict:
+    """
+    Trois modèles, chacun donnant un potentiel en % par rapport à la capitalisation :
+      - FCFF actualisé au CMPC (WACC) → valeur d'entreprise − dette + trésorerie ;
+      - FCFE actualisé au coût des fonds propres → valeur des fonds propres ;
+      - DDM (dividendes actualisés au coût des fonds propres), si l'entreprise verse un dividende.
+    Hypothèses : Ke = rf + β × prime (6–14 %) ; Kd = intérêts / dette (3–10 %) ; croissance de départ =
+    croissance des revenus bornée à −5/+15 %, qui converge vers g_terminal en 10 ans.
+    """
+    ok = lambda v: v is not None and not pd.isna(v)
+    cap = d.get("cap")
+    if not ok(cap) or cap <= 0:
+        return {}
+    beta = d.get("beta") if ok(d.get("beta")) and d.get("beta") > 0 else 1.0
+    ke = float(np.clip(rf + beta * prime, 0.06, 0.14))
+    g0 = float(np.clip((d.get("croissance") if ok(d.get("croissance")) else 0) / 100, -0.05, 0.15))
+    out = {"ke": round(ke * 100, 1), "g0": round(g0 * 100, 1)}
+    # Les flux sont dans la devise des comptes : on ne compare à la capitalisation que si c'est la même
+    dev = (d.get("devise") or "").replace("GBp", "GBP")
+    meme_devise = not d.get("devise_fin") or d.get("devise_fin") == dev
+    if et and meme_devise and dev != "GBP":                  # Londres : capitalisation en pence, comptes en livres
+        dette = d.get("dette") if ok(d.get("dette")) else 0.0
+        treso = d.get("tresorerie") if ok(d.get("tresorerie")) else 0.0
+        kd = float(np.clip((et.get("interets") or 0) / dette, 0.03, 0.10)) if dette > 0 else 0.05
+        wacc = max(cap / (cap + dette) * ke + dette / (cap + dette) * kd * (1 - et.get("impot", 0.21)), g_terminal + 0.02)
+        out["wacc"] = round(wacc * 100, 1)
+        if et.get("fcff") and et["fcff"] > 0:
+            fp = et["fcff"] * facteur(g0, wacc, g_terminal) - dette + treso
+            out["fcff"] = round((fp / cap - 1) * 100, 1)
+        if et.get("fcfe") and et["fcfe"] > 0:
+            out["fcfe"] = round((et["fcfe"] * facteur(g0, ke, g_terminal) / cap - 1) * 100, 1)
+    rdt = d.get("rdt_div")
+    if ok(rdt) and rdt > 0:
+        # croissance soutenable du dividende = ROE × (1 − taux de distribution), plafonnée
+        roe, dist = d.get("roe"), d.get("distribution")
+        gd = (roe / 100) * (1 - dist) if ok(roe) and ok(dist) and 0 < dist < 1 else g0
+        gd = float(np.clip(gd, 0.0, 0.10))
+        out["ddm"] = round((rdt / 100 * facteur(gd, ke, g_terminal) - 1) * 100, 1)
+        out["g_div"] = round(gd * 100, 1)
+    return out
+
+
 SECTEURS_EUROPE: dict[str, str] = {}   # ticker -> secteur, réutilisé par donnees_portefeuille.py
 
 
@@ -191,14 +276,21 @@ def valoriser(marche: str, cibles: pd.DataFrame, univ: pd.DataFrame, hyp) -> lis
         # P/B justifié seulement pour les banques et assureurs (pas pour les fintech comme FIS ou Visa)
         financiere = d["groupe"] == "Financières" and bool(re.search(r"bank|insurance|banco|seguros|capital markets",
                                                                        str(d.get("industrie") or ""), re.I))
-        sbc = None if financiere else remuneration_actions(r["ticker"])
+        et = {} if financiere else etats_financiers(r["ticker"])
+        sbc = et.get("sbc")
         fcf_ajuste = d["fcf"] - sbc if pd.notna(d["fcf"]) and sbc else d["fcf"]
-        if financiere:
-            methode, val = "pb", None
-            pbj, pot = pb_justifie(d["p_b"], d["roe"], d["beta"], *hyp)
+        mod = modeles_valeur(d.to_dict(), et, *hyp)
+        val = None
+        if financiere:                       # banques, assureurs : P/B justifié + dividendes
+            methode = "pb"
+            pbj, pot_pb = pb_justifie(d["p_b"], d["roe"], d["beta"], *hyp)
+            mod.pop("fcff", None), mod.pop("fcfe", None)
+            if pot_pb is not None:
+                mod["pb"] = round(pot_pb, 1)
         else:
-            methode, pbj = "dcf", None
-            val, pot = dcf(fcf_ajuste, d["cap"], d["croissance"], d["beta"], *hyp)
+            methode, pbj = "multi", None
+        pots = [mod[m] for m in ("fcff", "fcfe", "ddm", "pb") if m in mod]
+        pot = float(np.median(pots)) if pots else None       # valeur centrale = médiane des modèles
         # Décote moyenne vs secteur sur les ratios de prix disponibles (négatif = moins cher).
         ecarts = [(d[c] / m[c] - 1) * 100 for c in RATIOS if pd.notna(d[c]) and pd.notna(m.get(c))
                   and m.get(c)]
@@ -213,6 +305,7 @@ def valoriser(marche: str, cibles: pd.DataFrame, univ: pd.DataFrame, hyp) -> lis
             "cdr": cdr, "prix": d["prix"], "cap_g": d["cap"] / 1e9 if pd.notna(d["cap"]) else None,
             **{c: d[c] for c in comp}, **{f"{c}_sect": m.get(c) for c in comp},
             "decote": decote, "dcf_g": val / 1e9 if val else None, "potentiel_dcf": pot, "methode": methode,
+            "modeles": mod,
             "pb_justifie": pbj, "sbc_g": sbc / 1e9 if sbc else None,
             "fcf_ajuste_g": fcf_ajuste / 1e9 if fcf_ajuste is not None and pd.notna(fcf_ajuste) else None,
             "cible_analystes": (d["cible"] / d["prix"] - 1) * 100 if pd.notna(d["cible"]) and pd.notna(d["prix"]) and d["prix"] else None,

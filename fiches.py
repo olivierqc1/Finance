@@ -34,6 +34,7 @@ import requests
 import yfinance as yf
 
 from univers_europe import EURO_STOXX_50, PAYS_EUROPE
+from yahoo import telecharger_robuste
 
 SEUILS = {"S&P 500": -30, "Europe": -25, "Asie": -20}
 # Langue de Google News selon la place de cotation (les articles locaux expliquent mieux les chutes)
@@ -60,26 +61,13 @@ def cibles() -> pd.DataFrame:
 
 
 def telecharger(tickers) -> dict[str, pd.DataFrame]:
-    for essai in range(3):
-        try:
-            d = yf.download(sorted(tickers), period="550d", auto_adjust=True, progress=False,
-                            threads=True, group_by="column")
-            if d.empty:
-                raise RuntimeError("vide")
-            out = {}
-            for tk in tickers:
-                try:
-                    o = pd.DataFrame({c: d[c][tk] for c in ("Open", "High", "Low", "Close", "Volume")}).dropna(
-                        subset=["Close"])
-                except KeyError:
-                    continue
-                if len(o) > 30:
-                    out[tk] = o
-            return out
-        except Exception as e:
-            print(f"  essai {essai + 1} échoué : {e}")
-            time.sleep(20)
-    raise RuntimeError("Téléchargement des cours impossible")
+    d = telecharger_robuste(tickers, champs=("Open", "High", "Low", "Close", "Volume"), period="550d")
+    out = {}
+    for tk in d["Close"].columns:
+        o = pd.DataFrame({c: d[c][tk] if tk in d[c] else float("nan") for c in d}).dropna(subset=["Close"])
+        if len(o) > 30:
+            out[tk] = o
+    return out
 
 
 def dates_resultats(tk: str) -> list[pd.Timestamp]:
