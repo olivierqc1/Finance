@@ -231,6 +231,9 @@ def modeles_valeur(d: dict, et: dict, rf: float, prime: float, g_terminal: float
         kd = float(np.clip((et.get("interets") or 0) / dette, 0.03, 0.10)) if dette > 0 else 0.05
         wacc = max(cap / (cap + dette) * ke + dette / (cap + dette) * kd * (1 - et.get("impot", 0.21)), g_terminal + 0.02)
         out["wacc"] = round(wacc * 100, 1)
+        # éléments du calcul, affichés pas à pas dans la fiche (pont VE → fonds propres)
+        out.update({"fcff_base": et.get("fcff"), "fcfe_base": et.get("fcfe"), "dette": dette, "treso": treso,
+                    "cap": cap, "g_term": round(g_terminal * 100, 2), "devise": d.get("devise_fin") or dev})
         if et.get("fcff") and et["fcff"] > 0:
             fp = et["fcff"] * facteur(g0, wacc, g_terminal) - dette + treso
             out["fcff"] = round((fp / cap - 1) * 100, 1)

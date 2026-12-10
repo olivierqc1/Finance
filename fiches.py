@@ -122,6 +122,49 @@ def infos(tk: str) -> dict:
             "description": (i.get("longBusinessSummary") or "")[:500]}
 
 
+# Lignes des états financiers Yahoo, des revenus jusqu'au cash-flow libre (noms possibles par ligne)
+LIGNES_ETATS = [
+    ("revenus", "res", ("Total Revenue", "Operating Revenue")),
+    ("ebitda", "res", ("EBITDA", "Normalized EBITDA")),
+    ("ebit", "res", ("EBIT", "Operating Income")),
+    ("interets", "res", ("Interest Expense", "Interest Expense Non Operating")),
+    ("impots", "res", ("Tax Provision",)),
+    ("net", "res", ("Net Income", "Net Income Common Stockholders")),
+    ("cfo", "cf", ("Operating Cash Flow", "Cash Flow From Continuing Operating Activities")),
+    ("capex", "cf", ("Capital Expenditure",)),
+    ("sbc", "cf", ("Stock Based Compensation",)),
+    ("fcf", "cf", ("Free Cash Flow",)),
+    ("emprunts_nets", "cf", ("Net Issuance Payments Of Debt", "Net Long Term Debt Issuance")),
+    ("dividendes", "cf", ("Cash Dividends Paid", "Common Stock Dividend Paid")),
+    ("rachats", "cf", ("Repurchase Of Capital Stock", "Common Stock Payments")),
+]
+
+
+def etats_annuels(tk: str) -> dict:
+    """Comptes annuels (4 exercices, en millions, devise des comptes) : des revenus jusqu'au cash-flow."""
+    try:
+        t = yf.Ticker(tk)
+        tables = {"res": t.income_stmt, "cf": t.cashflow}
+    except Exception:
+        return {}
+    cols = None
+    for df in tables.values():
+        if df is not None and not df.empty:
+            cols = sorted(df.columns)[-4:]
+            break
+    if cols is None:
+        return {}
+    lignes = {}
+    for cle, table, noms in LIGNES_ETATS:
+        df = tables[table]
+        nom = next((n for n in noms if df is not None and n in df.index), None)
+        if nom is None:
+            continue
+        lignes[cle] = [None if c not in df.columns or pd.isna(df.at[nom, c]) else round(float(df.at[nom, c]) / 1e6, 1)
+                       for c in cols]
+    return {"annees": [pd.Timestamp(c).date().isoformat() for c in cols], "lignes": lignes} if lignes else {}
+
+
 def tickers_calendrier(fiches: list[str]) -> dict[str, str]:
     """Ticker -> nom, pour le calendrier des résultats."""
     from valorisation import CDR_CAD
@@ -204,7 +247,7 @@ def main():
             "cours": {"t": [d.date().isoformat() for d in o.index], "o": [num(v) for v in o["Open"]],
                       "h": [num(v) for v in o["High"]], "l": [num(v) for v in o["Low"]],
                       "c": [num(v) for v in o["Close"]], "v": [num(v, 3) for v in o["Volume"]]},
-            "seances": seances, "nouvelles": nouvelles_yahoo(r.ticker), "infos": infos(r.ticker),
+            "seances": seances, "nouvelles": nouvelles_yahoo(r.ticker), "infos": infos(r.ticker), "etats": etats_annuels(r.ticker),
         }
         resultats[r.ticker] = (nom, res)
         with open(f"{a.dossier}/{r.ticker}.json", "w", encoding="utf-8") as fh:
