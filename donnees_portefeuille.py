@@ -5,6 +5,7 @@ Données pour l'onglet « Portefeuille » de la page : cours hebdomadaires sur 3
 Le portefeuille lui-même n'est JAMAIS écrit ici : le dépôt est public. Olivier le saisit sur la page,
 qui le garde dans son navigateur et calcule les risques (volatilité, VaR, corrélations, bêta…).
 
+Titres ajoutés à la main : univers_extra.txt (public : tickers seulement).
 Sortie : docs/prix.json (≈ 1 Mo).
 Utilisation :  python donnees_portefeuille.py
                python donnees_portefeuille.py --annees 5
@@ -45,7 +46,8 @@ FNB = [
 REPERES = ["SPY", "^STOXX"]
 # Devise -> ticker Yahoo donnant le nombre d'USD pour 1 unité (inverse=True : le ticker donne l'inverse)
 CHANGE = {"EUR": ("EURUSD=X", False), "GBP": ("GBPUSD=X", False), "CHF": ("CHF=X", True),
-          "DKK": ("DKK=X", True), "SEK": ("SEK=X", True), "CAD": ("CAD=X", True)}
+          "DKK": ("DKK=X", True), "SEK": ("SEK=X", True), "CAD": ("CAD=X", True),
+          "NOK": ("NOK=X", True), "JPY": ("JPY=X", True), "HKD": ("HKD=X", True), "AUD": ("AUDUSD=X", False)}
 SUFFIXES = {".MC": "EUR", ".DE": "EUR", ".PA": "EUR", ".AS": "EUR", ".MI": "EUR", ".BR": "EUR",
             ".HE": "EUR", ".L": "GBp", ".SW": "CHF", ".CO": "DKK", ".ST": "SEK", ".TO": "CAD"}
 
@@ -72,6 +74,30 @@ def telecharger(tickers, annees: int) -> pd.DataFrame:
     raise RuntimeError("Téléchargement des cours impossible")
 
 
+def extras() -> list[str]:
+    """Tickers ajoutés par Olivier dans univers_extra.txt (une ligne par ticker, # = commentaire)."""
+    if not os.path.exists("univers_extra.txt"):
+        return []
+    with open("univers_extra.txt", encoding="utf-8") as fh:
+        return [l.split("#")[0].strip().upper() for l in fh if l.split("#")[0].strip()]
+
+
+def completer_extras(titres: list[dict]) -> None:
+    """Nom, secteur, pays et devise des titres ajoutés à la main (quelques appels Yahoo)."""
+    for f in titres:
+        if not f.pop("extra", False):
+            continue
+        try:
+            i = yf.Ticker(f["t"]).info or {}
+        except Exception:
+            continue
+        f["n"] = i.get("shortName") or i.get("longName") or ""
+        f["s"] = i.get("sector") or ("FNB" if i.get("quoteType") == "ETF" else "")
+        f["p"] = i.get("country") or ""
+        if i.get("currency"):
+            f["d"] = i["currency"]
+
+
 def fiches() -> list[dict]:
     secteurs_eu = {}
     if os.path.exists("docs/valo.json"):
@@ -89,6 +115,8 @@ def fiches() -> list[dict]:
         out.append({"t": r.ticker, "n": r.nom, "s": "", "p": r.groupe, "c": "Actions"})
     for tk, nom, classe, region in FNB:
         out.append({"t": tk, "n": nom, "s": "FNB", "p": region, "c": classe})
+    for tk in extras():
+        out.append({"t": tk, "n": "", "s": "", "p": "", "c": "Actions", "extra": True})
     vus, uniques = set(), []
     for f in out:
         if f["t"] not in vus:
@@ -105,6 +133,7 @@ def main():
     a = p.parse_args()
 
     titres = fiches()
+    completer_extras(titres)
     tickers = [f["t"] for f in titres] + REPERES + [x for x, _ in CHANGE.values()]
     print(f"Cours hebdomadaires de {len(tickers)} titres…")
     prix = telecharger(tickers, a.annees)

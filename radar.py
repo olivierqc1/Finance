@@ -126,6 +126,7 @@ def analyser(prix: pd.DataFrame, univers: pd.DataFrame, ref: str, jours: int,
              seance_min: float) -> tuple[pd.DataFrame, pd.DataFrame, float]:
     fin = prix.index[-1]
     prix = prix[prix.index >= fin - pd.Timedelta(days=jours)]
+    prix = prix.dropna(axis=1, how="all")      # titre radié ou sans aucun cours : ignoré
     rend = (prix.ffill().iloc[-1] / prix.bfill().iloc[0] - 1) * 100
     rj = prix.pct_change(fill_method=None) * 100
     pire, date_pire = rj.min(), rj.idxmin()

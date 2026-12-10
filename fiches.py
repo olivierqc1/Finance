@@ -8,10 +8,12 @@ Asie −20 %) et pour celles de l'onglet Valorisation :
   - les 3 pires séances sur 12 mois ;
   - pour chacune : date de résultats trimestriels proche (Yahoo) et articles Google News publiés
     autour de la séance (flux RSS public, sans clé) ;
-  - les nouvelles récentes Yahoo.
+  - les nouvelles récentes Yahoo, le dividende et une courte description de l'entreprise.
+Écrit aussi le calendrier des résultats des 60 prochains jours (titres des fiches, IBEX 35, Euro Stoxx 50,
+actions américaines avec CDR en CAD et titres de univers_extra.txt).
 Les indicateurs (moyennes mobiles, MACD, RSI, Bollinger) sont calculés sur la page.
 
-Sorties : docs/fiches/<TICKER>.json et docs/fiches/index.json.
+Sorties : docs/fiches/<TICKER>.json, docs/fiches/index.json et docs/calendrier.json.
 Utilisation :  python fiches.py
                python fiches.py --nb-seances 3 --nb-articles 5
 Pas un conseil financier.
@@ -30,6 +32,8 @@ import xml.etree.ElementTree as ET
 import pandas as pd
 import requests
 import yfinance as yf
+
+from univers_europe import EURO_STOXX_50, PAYS_EUROPE
 
 SEUILS = {"S&P 500": -30, "Europe": -25, "Asie": -20}
 # Langue de Google News selon la place de cotation (les articles locaux expliquent mieux les chutes)
@@ -112,6 +116,43 @@ def google_news(requete: str, jour: pd.Timestamp, langue=("en", "US"), n=5) -> l
     return out
 
 
+def infos(tk: str) -> dict:
+    """Dividende, valorisation et description courte (Yahoo)."""
+    try:
+        i = yf.Ticker(tk).info or {}
+    except Exception:
+        return {}
+    rdt = i.get("dividendYield")
+    if isinstance(rdt, (int, float)) and rdt < 1:      # selon la version de yfinance : 0,034 ou 3,4
+        rdt *= 100
+    ex = i.get("exDividendDate")
+    return {"rdt_div": round(rdt, 2) if isinstance(rdt, (int, float)) else None,
+            "ex_div": dt.datetime.utcfromtimestamp(ex).date().isoformat() if isinstance(ex, (int, float)) else None,
+            "distribution": round(i["payoutRatio"] * 100, 1) if isinstance(i.get("payoutRatio"), (int, float)) else None,
+            "pe": i.get("trailingPE"), "pe_prevu": i.get("forwardPE"), "devise": i.get("currency"),
+            "cap_g": round(i["marketCap"] / 1e9, 1) if i.get("marketCap") else None,
+            "description": (i.get("longBusinessSummary") or "")[:500]}
+
+
+def tickers_calendrier(fiches: list[str]) -> dict[str, str]:
+    """Ticker -> nom, pour le calendrier des résultats."""
+    from valorisation import CDR_CAD
+    noms = {}
+    try:
+        from radar import univers_sp500
+        sp = univers_sp500()
+        noms.update({t: n for t, n in zip(sp["ticker"], sp["nom"]) if t in CDR_CAD})
+    except Exception:
+        noms.update({t: "" for t in CDR_CAD})
+    noms.update({t: "" for t in PAYS_EUROPE["Espagne"][1]})
+    noms.update({t: "" for t in EURO_STOXX_50})
+    if os.path.exists("univers_extra.txt"):
+        with open("univers_extra.txt", encoding="utf-8") as fh:
+            noms.update({l.split("#")[0].strip(): "" for l in fh if l.split("#")[0].strip()})
+    noms.update({t: "" for t in fiches if t not in noms})
+    return noms
+
+
 def nouvelles_yahoo(tk: str, n=5) -> list[dict]:
     try:
         brut = yf.Ticker(tk).news or []
@@ -145,7 +186,7 @@ def main():
     for f in glob.glob(f"{a.dossier}/*.json"):      # retire les fiches des titres sortis du radar
         os.remove(f)
 
-    index = []
+    index, resultats = [], {}
     for r in sel.itertuples():
         o = cours.get(r.ticker)
         if o is None:
@@ -175,14 +216,31 @@ def main():
             "cours": {"t": [d.date().isoformat() for d in o.index], "o": [num(v) for v in o["Open"]],
                       "h": [num(v) for v in o["High"]], "l": [num(v) for v in o["Low"]],
                       "c": [num(v) for v in o["Close"]], "v": [num(v, 3) for v in o["Volume"]]},
-            "seances": seances, "nouvelles": nouvelles_yahoo(r.ticker),
+            "seances": seances, "nouvelles": nouvelles_yahoo(r.ticker), "infos": infos(r.ticker),
         }
+        resultats[r.ticker] = (nom, res)
         with open(f"{a.dossier}/{r.ticker}.json", "w", encoding="utf-8") as fh:
             json.dump(fiche, fh, ensure_ascii=False, separators=(",", ":"))
         index.append(r.ticker)
     with open(f"{a.dossier}/index.json", "w", encoding="utf-8") as fh:
         json.dump(sorted(index), fh)
     print(f"{len(index)} fiches écrites")
+
+    # Calendrier des résultats des 60 prochains jours
+    aujourdhui, cal = pd.Timestamp.now().normalize(), []
+    for tk, nom in tickers_calendrier(index).items():
+        nom_f, res = resultats.get(tk, (nom, None))
+        if res is None:
+            res = dates_resultats(tk)
+            time.sleep(0.2)
+        prochaines = [d for d in res if 0 <= (d - aujourdhui).days <= 60]
+        if prochaines:
+            cal.append({"ticker": tk, "nom": nom_f or nom, "date": min(prochaines).date().isoformat(),
+                        "fiche": tk in index})
+    with open("docs/calendrier.json", "w", encoding="utf-8") as fh:
+        json.dump({"maj": dt.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"),
+                   "resultats": sorted(cal, key=lambda x: x["date"])}, fh, ensure_ascii=False, separators=(",", ":"))
+    print(f"Calendrier : {len(cal)} publications de résultats à venir")
 
 
 if __name__ == "__main__":

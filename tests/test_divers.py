@@ -1,0 +1,40 @@
+import pandas as pd
+
+import bilan
+import fiches
+from donnees_portefeuille import devise
+
+
+def test_devises():
+    assert devise("SAN.MC") == "EUR" and devise("AZN.L") == "GBp" and devise("VFV.TO") == "CAD"
+    assert devise("AAPL") == "USD"
+
+
+def test_bilan_echecs():
+    assert bilan.echecs("Relevé=success;Fiches=failure;Marché=skipped") == ["Fiches"]
+    assert bilan.echecs("") == []
+
+
+def test_nom_court():
+    assert fiches.nom_court("Intuit Inc.", "INTU") == "Intuit"
+    assert fiches.nom_court("Banco Santander, S.A.", "SAN.MC") == "Banco Santander"
+    assert fiches.nom_court("", "SAN.MC") == "SAN"
+
+
+def test_google_news_rss(monkeypatch):
+    class Rep:
+        content = (b"<rss><channel><item><title>Stock plunges - Reuters</title><link>https://x/1</link>"
+                   b"<pubDate>Tue, 04 Aug 2026 13:00:00 GMT</pubDate><source url='u'>Reuters</source></item></channel></rss>")
+
+        def raise_for_status(self):
+            pass
+    monkeypatch.setattr(fiches.requests, "get", lambda *a, **k: Rep())
+    art = fiches.google_news('"Intuit" stock', pd.Timestamp("2026-08-04"))
+    assert art == [{"titre": "Stock plunges", "lien": "https://x/1", "source": "Reuters", "date": "2026-08-04T13:00:00"}]
+
+
+def test_google_news_erreur(monkeypatch):
+    def boom(*a, **k):
+        raise OSError("réseau")
+    monkeypatch.setattr(fiches.requests, "get", boom)
+    assert fiches.google_news("x", pd.Timestamp("2026-08-04")) == []
