@@ -1,0 +1,30 @@
+groupe,etf_groupe,perf,etat,marche
+Énergie,XLE,38.28,fort,S&P 500
+Santé,XLV,18.92,fort,S&P 500
+Conso. de base,XLP,17.23,fort,S&P 500
+Matériaux,XLB,12.25,fort,S&P 500
+Immobilier,XLRE,10.05,fort,S&P 500
+Techno,XLK,4.74,neutre,S&P 500
+Industrie,XLI,4.18,neutre,S&P 500
+Serv. publics,XLU,2.47,neutre,S&P 500
+Financières,XLF,1.21,neutre,S&P 500
+Conso. discr.,XLY,-4.06,délaissé,S&P 500
+Communication,XLC,-5.07,délaissé,S&P 500
+Royaume-Uni,EWU,10.57,fort,Europe
+Espagne,EWP,7.25,neutre,Europe
+Suisse,EWL,6.76,neutre,Europe
+Italie,EWI,4.92,neutre,Europe
+Pays-Bas et Belgique,EWN,4.29,neutre,Europe
+Pays nordiques,EDEN,1.77,neutre,Europe
+France,EWQ,-4.0,délaissé,Europe
+Allemagne,EWG,-4.78,délaissé,Europe
+Corée du Sud,EWY,53.9,fort,Asie
+Taïwan,EWT,32.01,fort,Asie
+Japon,EWJ,7.88,neutre,Asie
+Singapour,EWS,3.71,neutre,Asie
+Inde,INDA,-2.09,délaissé,Asie
+Chine,MCHI,-22.93,délaissé,Asie
+Indonésie,EIDO,-42.23,délaissé,Asie
+S&P 500 (SPY),SPY,3.18,référence,S&P 500
+Asie hors Japon (AAXJ),AAXJ,7.35,référence,Asie
+Europe (VGK),VGK,4.22,référence,Europe
