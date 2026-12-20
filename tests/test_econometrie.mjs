@@ -1,0 +1,35 @@
+// Tests des calculs de l'onglet Économétrie (node tests/test_econometrie.mjs)
+import { createRequire } from 'module';
+import assert from 'assert';
+const ECO = createRequire(import.meta.url)('../docs/econometrie.js');
+let g = 1; const alea = () => { g = (g * 16807) % 2147483647; return g / 2147483647; };
+const norm = () => Math.sqrt(-2 * Math.log(alea())) * Math.cos(2 * Math.PI * alea());
+const proche = (a, b, tol, m) => assert(Math.abs(a - b) < tol, `${m} : ${a} vs ${b}`);
+
+// MCO : retrouve a et b connus
+const x = Array.from({ length: 400 }, () => 0.02 * norm()), y = x.map(v => 0.001 + 1.3 * v + 0.01 * norm());
+const m = ECO.mco(y, x);
+proche(m.b, 1.3, 0.08, 'bêta'); proche(m.a, 0.001, 0.0015, 'alpha'); assert(m.r2 > 0.7 && m.nw_b > 0 && m.L >= 4);
+
+// Statistiques : la normale passe Jarque-Bera, rendement annualisé cohérent
+const s = ECO.stats(Array.from({ length: 500 }, () => 0.002 + 0.02 * norm()));
+assert(s.p_jb > 0.01, 'JB'); proche(s.vol, 0.02 * Math.sqrt(52), 0.02, 'vol');
+proche(ECO.phi(1.96), 0.975, 1e-3, 'phi');
+
+// Inverse et simplexe
+const A = [[4, 1], [1, 3]], Ai = ECO.inverse(A);
+proche(Ai[0][0], 3 / 11, 1e-12, 'inverse'); assert(ECO.inverse([[1, 2], [2, 4]]) === null);
+const w = ECO.simplexe([0.5, 0.9, -0.2]); proche(w.reduce((a, b) => a + b), 1, 1e-12, 'simplexe'); assert(w.every(v => v >= 0));
+
+// Frontière : variance minimale long-only = solution analytique quand elle est positive
+const S = [[0.04, 0.006, 0.002], [0.006, 0.09, 0.01], [0.002, 0.01, 0.0625]], mu = [0.06, 0.1, 0.08];
+const Fl = ECO.frontiere(S, mu, 0.02, false), Fc = ECO.frontiere(S, mu, 0.02, true);
+Fc.minvar.w.forEach((v, i) => proche(Fl.minvar.w[i], v, 1e-4, 'minvar'));
+proche(Fc.tangent.w.reduce((a, b) => a + b), 1, 1e-12, 'tangente');
+assert(Fl.tangent.s > 0 && (Fl.tangent.r - 0.02) / Fl.tangent.s <= (Fc.tangent.r - 0.02) / Fc.tangent.s + 1e-6, 'Sharpe long-only ≤ sans contrainte');
+for (let i = 1; i < Fl.pts.length; i++) assert(Fl.pts[i].r >= Fl.pts[i - 1].r - 1e-9);
+
+// Ledoit-Wolf : delta entre 0 et 1, matrice symétrique
+const X = [0, 1, 2].map(() => Array.from({ length: 60 }, () => 0.02 * norm()));
+const C = ECO.covariance(X, true); assert(C.delta >= 0 && C.delta <= 1); proche(C.S[0][1], C.S[1][0], 1e-15, 'symétrie');
+console.log('test_econometrie : OK');

@@ -25,3 +25,5 @@ jobs:
           node-version: "20"
       - name: Syntaxe JavaScript du site
         run: for f in docs/*.js; do node --check "$f"; done
+      - name: Tests des calculs JavaScript (économétrie)
+        run: node tests/test_econometrie.mjs

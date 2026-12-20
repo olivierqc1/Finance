@@ -38,3 +38,9 @@ def test_google_news_erreur(monkeypatch):
         raise OSError("réseau")
     monkeypatch.setattr(fiches.requests, "get", boom)
     assert fiches.google_news("x", pd.Timestamp("2026-08-04")) == []
+
+
+def test_sans_pics_change():
+    from donnees_portefeuille import sans_pics
+    assert sans_pics([0.70, 0.91, 0.69, 0.70]) == [0.70, None, 0.69, 0.70]
+    assert sans_pics([1.0, 1.1, 1.2, 1.3]) == [1.0, 1.1, 1.2, 1.3]   # vraie tendance gardée

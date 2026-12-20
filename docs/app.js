@@ -23,7 +23,7 @@ function vue(v, garderHash) {
   VUE = v;
   if (!garderHash && location.hash.startsWith('#fiche/')) history.replaceState(null, '', location.pathname);
   document.querySelectorAll('nav button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v));
-  for (const k of ['marche', 'releve', 'histo', 'valo', 'test', 'port', 'news', 'fiche']) $('#v-' + k).hidden = k !== v;
+  for (const k of ['marche', 'releve', 'histo', 'valo', 'test', 'port', 'eco', 'news', 'fiche']) $('#v-' + k).hidden = k !== v;
   $('#filtres').hidden = !['releve', 'histo'].includes(v); $('#date').hidden = v !== 'releve';
   if (v === 'marche') graphe();
   if (v === 'test') test();

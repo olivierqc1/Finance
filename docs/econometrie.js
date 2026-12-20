@@ -1,0 +1,229 @@
+// Onglet Économétrie : statistiques des rendements, modèle de marché (MEDAF) avec erreurs de Newey-West,
+// covariance de Ledoit-Wolf et frontière de Markowitz (sans ou avec ventes à découvert).
+// Tout est calculé dans le navigateur à partir des cours hebdomadaires de prix.json.
+// Les fonctions de calcul (objet ECO) sont pures : testées par tests/test_econometrie.mjs.
+const ECO = (() => {
+const moy = a => a.reduce((s, x) => s + x, 0) / a.length;
+const ecart = a => { const m = moy(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
+function phi(x) {                         // fonction de répartition de la loi normale (Abramowitz-Stegun 7.1.26)
+  const t = 1 / (1 + 0.3275911 * Math.abs(x) / Math.SQRT2), e = Math.exp(-x * x / 2);
+  const p = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * e;
+  return x >= 0 ? (1 + p) / 2 : (1 - p) / 2;
+}
+const pval = z => 2 * (1 - phi(Math.abs(z)));
+
+// Statistiques descriptives d'une série de rendements hebdomadaires
+function stats(r, rf = 0) {
+  const n = r.length, m = moy(r), s = ecart(r);
+  const m3 = r.reduce((a, x) => a + (x - m) ** 3, 0) / n, m2 = r.reduce((a, x) => a + (x - m) ** 2, 0) / n, m4 = r.reduce((a, x) => a + (x - m) ** 4, 0) / n;
+  const asym = m3 / m2 ** 1.5, kurt = m4 / m2 ** 2 - 3, jb = n / 6 * (asym ** 2 + kurt ** 2 / 4);
+  let num = 0; for (let i = 1; i < n; i++) num += (r[i] - m) * (r[i - 1] - m);
+  const rho1 = num / (m2 * n);
+  let v = 1, pic = 1, mdd = 0; for (const x of r) { v *= 1 + x; pic = Math.max(pic, v); mdd = Math.min(mdd, v / pic - 1); }
+  const ann = Math.pow(v, 52 / n) - 1, vol = s * Math.sqrt(52);
+  return { n, ann, vol, sharpe: vol ? (m * 52 - rf) / vol : null, asym, kurt, jb, p_jb: Math.exp(-jb / 2), rho1, z_rho1: rho1 * Math.sqrt(n), mdd };
+}
+
+// MCO y = a + b x, avec écarts-types classiques et de Newey-West (hétéroscédasticité et autocorrélation)
+function mco(y, x) {
+  const n = y.length, mx = moy(x), my = moy(y);
+  let sxx = 0, sxy = 0; for (let i = 0; i < n; i++) { sxx += (x[i] - mx) ** 2; sxy += (x[i] - mx) * (y[i] - my); }
+  const b = sxy / sxx, a = my - b * mx, e = y.map((v, i) => v - a - b * x[i]);
+  const sse = e.reduce((s, v) => s + v * v, 0), sst = y.reduce((s, v) => s + (v - my) ** 2, 0), s2 = sse / (n - 2);
+  const se_b = Math.sqrt(s2 / sxx), se_a = Math.sqrt(s2 * (1 / n + mx * mx / sxx));
+  // Newey-West : (X'X)^-1 S (X'X)^-1, noyau de Bartlett, L = plancher(4 (n/100)^(2/9))
+  const L = Math.floor(4 * Math.pow(n / 100, 2 / 9)), X = x.map(v => [1, v]);
+  const S = [[0, 0], [0, 0]];
+  for (let l = 0; l <= L; l++) {
+    const w = l ? 1 - l / (L + 1) : 1;
+    for (let t = l; t < n; t++) for (let j = 0; j < 2; j++) for (let k = 0; k < 2; k++) {
+      const g = e[t] * e[t - l] * X[t][j] * X[t - l][k]; S[j][k] += l ? w * (g + e[t - l] * e[t] * X[t - l][j] * X[t][k]) : g;
+    }
+  }
+  const sx = x.reduce((s, v) => s + v, 0), sx2 = x.reduce((s, v) => s + v * v, 0), det = n * sx2 - sx * sx;
+  const Q = [[sx2 / det, -sx / det], [-sx / det, n / det]];
+  const V = mult(mult(Q, S), Q);
+  const nw_a = Math.sqrt(V[0][0]), nw_b = Math.sqrt(V[1][1]);
+  return { a, b, r2: sst ? 1 - sse / sst : 0, se_a, se_b, nw_a, nw_b, t_a: a / nw_a, t_b: b / nw_b, p_a: pval(a / nw_a), p_b: pval(b / nw_b), L, n,
+    vol_spec: Math.sqrt(s2 * 52) };
+}
+
+// ------------------------------------------------------------ matrices
+function mult(A, B) { return A.map(r => B[0].map((_, j) => r.reduce((s, v, k) => s + v * B[k][j], 0))); }
+const mv = (A, v) => A.map(r => r.reduce((s, x, j) => s + x * v[j], 0));
+const pd = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
+function inverse(A) {                     // Gauss-Jordan avec pivot partiel ; null si singulière
+  const n = A.length, M = A.map((r, i) => [...r, ...r.map((_, j) => +(i === j))]);
+  for (let c = 0; c < n; c++) {
+    let p = c; for (let i = c + 1; i < n; i++) if (Math.abs(M[i][c]) > Math.abs(M[p][c])) p = i;
+    if (Math.abs(M[p][c]) < 1e-14) return null;
+    [M[c], M[p]] = [M[p], M[c]];
+    const d = M[c][c]; for (let j = 0; j < 2 * n; j++) M[c][j] /= d;
+    for (let i = 0; i < n; i++) if (i !== c) { const f = M[i][c]; if (f) for (let j = 0; j < 2 * n; j++) M[i][j] -= f * M[c][j]; }
+  }
+  return M.map(r => r.slice(n));
+}
+
+// Covariance de l'échantillon et rétrécissement de Ledoit-Wolf (2004) vers une cible scalaire μI
+function covariance(X, shrink) {          // X : k séries de même longueur
+  const k = X.length, T = X[0].length, m = X.map(moy), Y = X.map((a, i) => a.map(v => v - m[i]));
+  const S = Y.map(a => Y.map(b => pd(a, b) / T));
+  if (!shrink) return { S: S.map(r => r.map(v => v * T / (T - 1))), delta: 0 };
+  const mu = S.reduce((s, r, i) => s + r[i], 0) / k;
+  let d2 = 0; for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) d2 += (S[i][j] - (i === j ? mu : 0)) ** 2;
+  let b2 = 0; for (let t = 0; t < T; t++) for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) b2 += (Y[i][t] * Y[j][t] - S[i][j]) ** 2;
+  b2 = Math.min(b2 / T / T, d2);
+  const delta = d2 ? b2 / d2 : 0;
+  return { S: S.map((r, i) => r.map((v, j) => delta * (i === j ? mu : 0) + (1 - delta) * v)), delta };
+}
+
+// Projection euclidienne sur le simplexe {w ≥ 0, Σw = 1} (Duchi et al. 2008)
+function simplexe(v) {
+  const u = [...v].sort((a, b) => b - a); let c = 0, th = 0;
+  for (let i = 0; i < u.length; i++) { c += u[i]; const t = (c - 1) / (i + 1); if (u[i] - t > 0) th = t; }
+  return v.map(x => Math.max(0, x - th));
+}
+
+// min w'Σw − λ μ'w sous contraintes (gradient projeté) : un point de la frontière sans vente à découvert
+function optLong(S, mu, lam, w0) {
+  const k = mu.length, L = 2 * Math.max(...S.map(r => r.reduce((s, v) => s + Math.abs(v), 0)));
+  let w = w0 ? [...w0] : Array(k).fill(1 / k);
+  for (let it = 0; it < 4000; it++) {
+    const g = mv(S, w).map((v, i) => 2 * v - lam * mu[i]), nw = simplexe(w.map((x, i) => x - g[i] / L));
+    const d = nw.reduce((s, x, i) => s + Math.abs(x - w[i]), 0); w = nw; if (d < 1e-10) break;
+  }
+  return w;
+}
+const point = (S, mu, w) => ({ w, r: pd(w, mu), s: Math.sqrt(Math.max(0, pd(w, mv(S, w)))) });
+
+// Frontière efficiente : rendements et covariance annualisés ; court = ventes à découvert permises
+function frontiere(S, mu, rf, court) {
+  const k = mu.length, pts = [];
+  if (court) {
+    const Si = inverse(S); if (!Si) return null;
+    const un = Array(k).fill(1), a = pd(un, mv(Si, un)), b = pd(un, mv(Si, mu)), c = pd(mu, mv(Si, mu)), d = a * c - b * b;
+    const wmv = mv(Si, un).map(v => v / a), ex = mu.map(m => m - rf), z = mv(Si, ex), sz = z.reduce((s, v) => s + v, 0);
+    const wt = sz > 0 ? z.map(v => v / sz) : null;
+    const s1 = mv(Si, un), sm = mv(Si, mu), rmin = b / a, rmax = Math.max(...mu) * 1.3;
+    for (let i = 0; i <= 40; i++) {
+      const r = rmin + (rmax - rmin) * i / 40, l1 = (c - b * r) / d, l2 = (a * r - b) / d;
+      pts.push(point(S, mu, s1.map((v, j) => l1 * v + l2 * sm[j])));
+    }
+    return { pts, minvar: point(S, mu, wmv), tangent: wt ? point(S, mu, wt) : null };
+  }
+  const echelle = S.reduce((s, r, i) => s + r[i], 0) / k / (Math.max(...mu.map(Math.abs)) || 1);
+  let w = null;
+  const minvar = point(S, mu, optLong(S, mu, 0));
+  pts.push(minvar);
+  for (let i = 0; i < 36; i++) { const lam = echelle * Math.pow(10, -2 + 4 * i / 35); w = optLong(S, mu, lam, w); pts.push(point(S, mu, w)); }
+  const front = pts.filter((p, i) => !i || p.r > pts[i - 1].r + 1e-6 || i === pts.length - 1);
+  const tangent = front.reduce((m, p) => p.s && (p.r - rf) / p.s > (m.r - rf) / m.s ? p : m, front[0]);
+  return { pts: front, minvar, tangent };
+}
+
+return { moy, ecart, phi, pval, stats, mco, inverse, covariance, simplexe, optLong, frontiere, point };
+})();
+
+if (typeof module !== 'undefined') module.exports = ECO;
+
+// ------------------------------------------------------------ interface
+if (typeof document !== 'undefined') (() => {
+let P = null, idx = new Map(), choix = null;
+const CLE = 'radar-eco', opt = (() => { try { return JSON.parse(localStorage.getItem(CLE)) || {}; } catch (e) { return {}; } })();
+const sauver = () => { try { localStorage.setItem(CLE, JSON.stringify(opt)); } catch (e) {} };
+const pc = (v, d = 1) => v == null || isNaN(v) ? '—' : nb(v * 100, d) + ' %';
+const etoiles = p => p < 0.01 ? '***' : p < 0.05 ? '**' : p < 0.1 ? '*' : '';
+
+function usdPar(dev, i) {
+  if (dev === 'USD') return 1;
+  if (dev === 'GBp') { const g = P.change_usd.GBP; return g && g[i] != null ? g[i] / 100 : null; }
+  const s = P.change_usd[dev]; return s && s[i] != null ? s[i] : null;
+}
+const enBase = (serie, dev, base) => serie.map((v, i) => { if (v == null) return null; const a = usdPar(dev, i), b = usdPar(base, i); return a == null || b == null ? null : v * a / b; });
+const rend = a => a.map((v, i) => i && v != null && a[i - 1] != null ? v / a[i - 1] - 1 : null);
+
+function titresDepart() {
+  if (opt.t && opt.t.length) return opt.t.filter(t => P.cours[t]);
+  try { const e = JSON.parse(localStorage.getItem('radar-portefeuille')); const l = (e?.lignes || []).map(x => x.t).filter(t => P.cours[t]); if (l.length >= 2) return l; } catch (e) {}
+  return ['VFV.TO', 'IWDA.AS', 'SAN.MC', 'ITX.MC', 'ASML.AS', 'INTU'].filter(t => P.cours[t]);
+}
+
+function puces() {
+  $('#e-puces').innerHTML = choix.map(tk => `<button class="lien" data-x="${esc(tk)}">${esc(tk)} ✕</button>`).join('');
+}
+
+function graphe(F, actifs, actuel, rf) {
+  const W = Math.max(300, $('#e-graphe').clientWidth || 640), H = Math.round(Math.min(340, Math.max(240, W * .55))), pl = 46, pr = 12, pt = 12, pb = 34;
+  const tous = [...F.pts, ...actifs, ...(actuel ? [actuel] : [])], xs = tous.map(p => p.s), ys = tous.map(p => p.r);
+  const x0 = 0, x1 = Math.max(...xs) * 1.08, y0 = Math.min(0, rf, ...ys) - 0.02, y1 = Math.max(...ys) + 0.03;
+  const X = v => pl + (v - x0) / (x1 - x0) * (W - pl - pr), Y = v => pt + (y1 - v) / (y1 - y0) * (H - pt - pb);
+  const gx = [0, .25, .5, .75, 1].map(f => x0 + f * (x1 - x0)), gy = [0, .25, .5, .75, 1].map(f => y0 + f * (y1 - y0));
+  const grille = gx.map(v => `<line x1="${X(v)}" x2="${X(v)}" y1="${pt}" y2="${H - pb}" stroke="var(--line)"/><text x="${X(v)}" y="${H - pb + 16}" text-anchor="middle">${nb(v * 100, 0)} %</text>`).join('')
+    + gy.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${pl - 6}" y="${Y(v) + 4}" text-anchor="end">${nb(v * 100, 0)} %</text>`).join('');
+  const courbe = F.pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.s).toFixed(1)},${Y(p.r).toFixed(1)}`).join('');
+  const T = F.tangent, lmc = T && T.s ? `<line x1="${X(0)}" y1="${Y(rf)}" x2="${X(x1)}" y2="${Y(rf + (T.r - rf) / T.s * x1)}" stroke="var(--mut)" stroke-dasharray="4 4"/>` : '';
+  const pts = actifs.map(p => `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="3.5" fill="var(--mut)"/><text x="${X(p.s) + 5}" y="${Y(p.r) - 5}">${esc(p.tk)}</text>`).join('');
+  const marque = (p, c, l) => p ? `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="6.5" fill="${c}" stroke="var(--bg)" stroke-width="2"/><text x="${X(p.s) + 9}" y="${Y(p.r) + 4}" style="font-weight:600;fill:var(--ink)">${l}</text>` : '';
+  $('#e-graphe').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" style="display:block;width:100%;height:auto;font:12px Inter,sans-serif;fill:var(--mut)">${grille}${lmc}<path d="${courbe}" fill="none" stroke="var(--sky)" stroke-width="3"/>${pts}${marque(F.minvar, 'var(--up)', t('e_minvar_c'))}${marque(T, 'var(--or)', t('e_tangent_c'))}${marque(actuel, 'var(--ink)', t('e_actuel_c'))}</svg>`
+    + `<p class="chl">${t('e_axes')}</p>`;
+}
+
+function poidsActuels(tk) {
+  try { const e = JSON.parse(localStorage.getItem('radar-portefeuille')); const l = e?.lignes || [];
+    const val = tk.map(x => { const p = l.find(y => y.t === x), f = idx.get(x); if (!p || !f) return 0; const c = enBase(P.cours[x], f.d, opt.base || 'EUR'); const v = c.filter(z => z != null).at(-1); return v ? v * p.q : 0; });
+    const s = val.reduce((a, b) => a + b, 0); return s && val.filter(v => v > 0).length === tk.length ? val.map(v => v / s) : null; } catch (e) { return null; }
+}
+
+function rendu() {
+  if (!P) { $('#e-res').innerHTML = `<div class="empty">${t('chargement')}</div>`; return; }
+  if (!choix) choix = titresDepart();
+  puces(); $('#e-base').value = opt.base || 'EUR'; $('#e-rf').value = opt.rf ?? 3; $('#e-ans').value = opt.ans || 3; $('#e-ref').value = opt.ref || 'SPY';
+  $('#e-court').checked = !!opt.court; $('#e-lw').checked = opt.lw !== false;
+  if (choix.length < 2) { $('#e-res').innerHTML = `<div class="empty">${t('e_min2')}</div>`; return; }
+  const base = opt.base || 'EUR', rf = (+opt.rf || 0) / 100, nSem = Math.round((+opt.ans || 3) * 52), refTk = opt.ref || 'SPY';
+  const R = choix.map(tk => rend(enBase(P.cours[tk], idx.get(tk).d, base)));
+  const Rm = rend(enBase(P.reperes[refTk] || [], refTk === 'SPY' ? 'USD' : 'EUR', base));
+  const T = P.dates.length, debut = Math.max(1, T - nSem);
+  const ok = [...Array(T).keys()].filter(i => i >= debut && R.every(r => r[i] != null) && Rm[i] != null);
+  if (ok.length < 52) { $('#e-res').innerHTML = `<div class="empty">${t('e_court', { n: ok.length })}</div>`; return; }
+  const X = R.map(r => ok.map(i => r[i])), M = ok.map(i => Rm[i]), rfs = rf / 52;
+  const mu = X.map(a => ECO.moy(a) * 52), C = ECO.covariance(X, opt.lw !== false), S = C.S.map(r => r.map(v => v * 52));
+  const F = ECO.frontiere(S, mu, rf, !!opt.court);
+  const actifs = choix.map((tk, i) => ({ tk, r: mu[i], s: Math.sqrt(S[i][i]) }));
+  const wa = poidsActuels(choix), actuel = wa ? ECO.point(S, mu, wa) : null;
+  const ligneStats = choix.map((tk, i) => { const s = ECO.stats(X[i], rf), m = ECO.mco(X[i].map(v => v - rfs), M.map(v => v - rfs));
+    return `<tr><td><b>${esc(tk)}</b><br><span class="mut">${esc(idx.get(tk).n || '')}</span></td><td class="n">${pc(s.ann)}</td><td class="n">${pc(s.vol)}</td><td class="n">${nb(s.sharpe, 2)}</td><td class="n">${pc(s.mdd, 0)}</td><td class="n">${nb(s.asym, 2)}</td><td class="n">${nb(s.kurt, 1)}</td><td class="n">${s.p_jb < 0.05 ? t('e_non') : t('e_oui')}</td>`
+      + `<td class="n">${nb(m.b, 2)}${etoiles(m.p_b)}<br><span class="mut">(${nb(m.t_b, 1)})</span></td><td class="n">${pc(m.a * 52)}${etoiles(m.p_a)}<br><span class="mut">(${nb(m.t_a, 1)})</span></td><td class="n">${nb(m.r2 * 100, 0)} %</td><td class="n">${pc(m.vol_spec)}</td></tr>`; }).join('');
+  const L = ECO.mco(X[0], M).L;
+  const port = [[t('e_minvar'), F?.minvar], [t('e_tangent'), F?.tangent], ...(actuel ? [[t('e_actuel'), actuel]] : [])].filter(x => x[1]);
+  const tabPoids = `<table class="cmp"><thead><tr><th></th>${port.map(([l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>`
+    + choix.map((tk, i) => `<tr><td>${esc(tk)}</td>${port.map(([, p]) => `<td>${pc(p.w[i], 0)}</td>`).join('')}</tr>`).join('')
+    + `<tr><td><b>${t('e_rend_att')}</b></td>${port.map(([, p]) => `<td><b>${pc(p.r)}</b></td>`).join('')}</tr>`
+    + `<tr><td><b>${t('e_vol')}</b></td>${port.map(([, p]) => `<td><b>${pc(p.s)}</b></td>`).join('')}</tr>`
+    + `<tr><td><b>Sharpe</b></td>${port.map(([, p]) => `<td><b>${nb((p.r - rf) / p.s, 2)}</b></td>`).join('')}</tr></tbody></table>`;
+  $('#e-res').innerHTML = `
+    <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('e_frontiere')}</h2></div>
+      <p class="mut" style="margin-top:0">${t('e_frontiere_d', { n: ok.length, d: ok.length ? P.dates[ok[0]] : '' })}${opt.lw !== false ? ' ' + t('e_lw_d', { d: nb(C.delta * 100, 0) }) : ''}</p>
+      <div id="e-graphe"></div>${F ? `<div class="scroll" style="margin-top:12px">${tabPoids}</div>` : `<div class="empty">${t('e_singuliere')}</div>`}
+      <p class="mut">${t('e_attention')}</p></div>
+    <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('e_stats', { ref: refTk === 'SPY' ? 'S&P 500 (SPY)' : 'Stoxx 600' })}</h2></div>
+      <div class="scroll"><table class="ptab"><thead><tr><th>${t('c_titre')}</th><th class="n">${t('e_rend_ann')}</th><th class="n">${t('e_vol')}</th><th class="n">Sharpe</th><th class="n">${t('e_mdd')}</th><th class="n">${t('e_asym')}</th><th class="n">${t('e_kurt')}</th><th class="n">${t('e_normal')}</th><th class="n">β</th><th class="n">α ${t('e_annuel')}</th><th class="n">R²</th><th class="n">${t('e_vol_spec')}</th></tr></thead><tbody>${ligneStats}</tbody></table></div>
+      <p class="mut">${t('e_stats_d', { L })}</p></div>`;
+  if (F) graphe(F, actifs, actuel, rf);
+}
+
+document.addEventListener('vue', e => { if (e.detail === 'eco') rendu(); });
+document.addEventListener('langue', () => { if (!$('#v-eco').hidden) rendu(); });
+addEventListener('resize', () => { if (!$('#v-eco').hidden) rendu(); });
+$('#e-form').addEventListener('submit', e => { e.preventDefault(); const tk = $('#e-t').value.split(' — ')[0].trim().toUpperCase();
+  if (!P?.cours[tk]) { $('#e-msg').textContent = t('inconnu'); return; }
+  if (!choix.includes(tk)) choix.push(tk); opt.t = choix; sauver(); $('#e-t').value = ''; $('#e-msg').textContent = ''; rendu(); });
+$('#e-puces').addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; choix = choix.filter(x => x !== b.dataset.x); opt.t = choix; sauver(); rendu(); });
+$('#e-port').addEventListener('click', () => { opt.t = null; choix = null; try { const l = JSON.parse(localStorage.getItem('radar-portefeuille'))?.lignes || []; if (l.length) opt.t = l.map(x => x.t); } catch (e) {} sauver(); rendu(); });
+[['#e-base', 'base'], ['#e-ans', 'ans'], ['#e-ref', 'ref'], ['#e-rf', 'rf']].forEach(([s, k]) => $(s).addEventListener('change', () => { opt[k] = $(s).value; sauver(); rendu(); }));
+[['#e-court', 'court'], ['#e-lw', 'lw']].forEach(([s, k]) => $(s).addEventListener('change', () => { opt[k] = $(s).checked; sauver(); rendu(); }));
+
+chargerJSON('prix.json').then(d => { P = d; idx = new Map(d.titres.map(f => [f.t, f]));
+  $('#e-liste').innerHTML = d.titres.map(f => `<option value="${esc(f.t)} — ${esc(f.n || '')}"></option>`).join('');
+  if (!$('#v-eco').hidden) rendu(); }).catch(() => {});
+})();

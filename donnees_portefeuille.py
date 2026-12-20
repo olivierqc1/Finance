@@ -52,6 +52,16 @@ SUFFIXES = {".MC": "EUR", ".DE": "EUR", ".PA": "EUR", ".AS": "EUR", ".MI": "EUR"
             ".HE": "EUR", ".L": "GBp", ".SW": "CHF", ".CO": "DKK", ".ST": "SEK", ".TO": "CAD"}
 
 
+def sans_pics(v: list, seuil: float = 0.06) -> list:
+    """Retire les pics isolés d'une série de change (aller-retour > seuil en une semaine : erreur Yahoo, ex. CAD=X)."""
+    v = list(v)
+    for i in range(1, len(v) - 1):
+        a, b, c = v[i - 1], v[i], v[i + 1]
+        if a and b and c and abs(b / a - 1) > seuil and abs(c / b - 1) > seuil and (b - a) * (c - b) < 0 and abs(c / a - 1) < seuil:
+            v[i] = None
+    return v
+
+
 def devise(tk: str) -> str:
     for suf, dev in SUFFIXES.items():
         if tk.endswith(suf):
@@ -141,7 +151,7 @@ def main():
     for dev, (tk, inverse) in CHANGE.items():
         s = serie(tk)
         if s:
-            change[dev] = [None if v is None else round(1 / v if inverse else v, 6) for v in s]
+            change[dev] = sans_pics([None if v is None else round(1 / v if inverse else v, 6) for v in s])
 
     noms = {f["t"]: f for f in titres}
     # Noms manquants (Asie, Europe) : complétés par le relevé du jour s'il les contient
