@@ -111,6 +111,28 @@ function pasApasHtml(v) {
     <p class="mut">${[m.fcfe != null ? `FCFE ${pct(m.fcfe)}` : '', m.ddm != null ? `DDM ${pct(m.ddm)}` : '', v.potentiel_dcf != null ? `${t('pot_central')} ${pct(v.potentiel_dcf)}` : ''].filter(Boolean).join(' · ')}. ${t('p_note')}</p></div>`;
 }
 // Sensibilité du DCF (FCFF) au CMPC et à la croissance terminale, et DCF inversé : ce que le cours actuel suppose.
+// Lien avec le secteur et le marché (corrélation et bêta des rendements quotidiens)
+function liensHtml(L) {
+  if (!L || L.corr_secteur == null) return '';
+  const niv = c => c >= 0.7 ? 'forte' : c >= 0.4 ? 'moyenne' : 'faible';
+  const decroche = L.corr_secteur_3m != null && L.corr_secteur - L.corr_secteur_3m >= 0.2;
+  return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('l_titre')}</h2></div>
+    <div class="scroll"><table class="ptab"><tr><th></th><th class="n">${t('l_corr')}</th><th class="n">${t('l_corr3')}</th><th class="n">β</th></tr>
+    <tr><td>${t('l_secteur', { e: esc(L.etf || '') })}</td><td class="n">${nb(L.corr_secteur, 2)}</td><td class="n">${L.corr_secteur_3m != null ? nb(L.corr_secteur_3m, 2) : '—'}</td><td class="n">${nb(L.beta_secteur, 2)}</td></tr>
+    ${L.corr_marche != null ? `<tr><td>${t('l_marche', { e: esc(L.ref || '') })}</td><td class="n">${nb(L.corr_marche, 2)}</td><td class="n">${L.corr_marche_3m != null ? nb(L.corr_marche_3m, 2) : '—'}</td><td class="n">${nb(L.beta_marche, 2)}</td></tr>` : ''}</table></div>
+    <p>${t('l_lire_' + niv(L.corr_secteur), { c: nb(L.corr_secteur, 2), r2: nb(L.corr_secteur ** 2 * 100, 0) })}${decroche ? ' ' + t('l_decroche', { a: nb(L.corr_secteur, 2), b: nb(L.corr_secteur_3m, 2) }) : ''}</p></div>`;
+}
+// Résultats publiés vs attentes des analystes, et réaction du cours
+function surprisesHtml(S) {
+  if (!S || !S.length) return '';
+  const rows = S.map(x => `<tr><td>${fd(x.date)}</td><td class="n">${x.estime != null ? nb(x.estime, 2) : '—'}</td><td class="n">${nb(x.publie, 2)}</td><td class="n ${cls(x.surprise)}">${x.surprise != null ? pct(x.surprise) : '—'}</td><td class="n ${cls(x.reaction)}">${x.reaction != null ? pct(x.reaction) : '—'}</td></tr>`).join('');
+  const d = S[0], bat = S.filter(x => x.surprise != null && x.surprise > 0).length, n = S.filter(x => x.surprise != null).length;
+  const lire = d.surprise == null ? '' : t(d.surprise >= 0 ? (d.reaction != null && d.reaction < -3 ? 's2_bat_baisse' : 's2_bat') : 's2_rate', { s: pct(d.surprise), r: d.reaction != null ? pct(d.reaction) : '—', d: fd(d.date) });
+  return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('s2_titre')}</h2></div>
+    <p class="mut" style="margin-top:0">${t('s2_d')}</p>
+    <div class="scroll"><table class="ptab"><tr><th>${t('s2_date')}</th><th class="n">${t('s2_est')}</th><th class="n">${t('s2_pub')}</th><th class="n">${t('s2_surp')}</th><th class="n">${t('s2_reac')}</th></tr>${rows}</table></div>
+    <p>${lire} ${t('s2_bilan', { b: bat, n })}</p></div>`;
+}
 function facteurDCF(g0, k, gt) { let v = 0, f = 1; for (let i = 1; i <= 10; i++) { f *= 1 + g0 + (gt - g0) * (i - 1) / 9; v += f / (1 + k) ** i; } return v + f * (1 + gt) / (k - gt) / (1 + k) ** 10; }
 function sensibiliteHtml(v) {
   const m = v && v.modeles; if (!m || m.fcff_base == null || m.wacc == null || !m.cap) return '';
@@ -138,6 +160,8 @@ function afficher() {
       <div><span class="n neg" style="font:600 24px Outfit,Inter,sans-serif">${pct(f.baisse)}</span> <span class="mut">${t('sur_12m')}</span></div></div>
     <p style="font-size:16px;max-width:75ch">${exp}${f.prochains_resultats ? ' ' + t('prochains_res', { d: fd(f.prochains_resultats) }) : ''}</p>
     ${infosHtml(f.infos || {})}
+    ${surprisesHtml(f.surprises)}
+    ${liensHtml(f.liens)}
     <div class="panel" style="margin-bottom:20px">
       <div class="ph"><div class="seg" id="f-plage"><button data-p="21">1M</button><button data-p="63">3M</button><button data-p="126">6M</button><button data-p="9999">1A</button></div>
         <div class="seg toggles" id="f-opts"><button data-o="m20">${t('mme')} 20</button><button data-o="m50">${t('mme')} 50</button><button data-o="m200">${t('mme')} 200</button><button data-o="boll">${t('bollinger')}</button></div></div>

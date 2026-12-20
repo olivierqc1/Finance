@@ -70,12 +70,68 @@ def telecharger(tickers) -> dict[str, pd.DataFrame]:
     return out
 
 
+_RES = {}
+
+
+def _resultats_df(tk: str):
+    """Tableau Yahoo des publications (estimation et BPA publié), mis en cache : un seul appel par titre."""
+    if tk not in _RES:
+        try:
+            _RES[tk] = yf.Ticker(tk).get_earnings_dates(limit=12)
+        except Exception:
+            _RES[tk] = None
+    return _RES[tk]
+
+
 def dates_resultats(tk: str) -> list[pd.Timestamp]:
-    try:
-        e = yf.Ticker(tk).get_earnings_dates(limit=12)
-        return [pd.Timestamp(x).tz_localize(None).normalize() for x in e.index] if e is not None else []
-    except Exception:
+    e = _resultats_df(tk)
+    return [pd.Timestamp(x).tz_localize(None).normalize() for x in e.index] if e is not None else []
+
+
+def surprises(tk: str, cours: pd.Series | None = None, n: int = 8) -> list[dict]:
+    """
+    Résultats publiés vs attentes des analystes (BPA) pour les n dernières publications, avec la réaction
+    du cours (clôture de la veille → clôture du lendemain, pour couvrir avant et après la séance).
+    """
+    e = _resultats_df(tk)
+    if e is None or e.empty:
         return []
+    col = {c.lower(): c for c in e.columns}
+    est, pub = col.get("eps estimate"), col.get("reported eps")
+    if not est or not pub:
+        return []
+    out = []
+    for date, ligne in e.sort_index(ascending=False).iterrows():
+        if pd.isna(ligne[pub]):
+            continue
+        j = pd.Timestamp(date).tz_localize(None).normalize()
+        reac = None
+        if cours is not None and len(cours):
+            avant, apres = cours[cours.index < j], cours[cours.index > j]
+            if len(avant) and len(apres):
+                reac = round(float(apres.iloc[0] / avant.iloc[-1] - 1) * 100, 2)
+        e_, p_ = ligne[est], ligne[pub]
+        out.append({"date": j.date().isoformat(), "estime": None if pd.isna(e_) else round(float(e_), 3), "publie": round(float(p_), 3),
+                    "surprise": round(float((p_ - e_) / abs(e_) * 100), 1) if pd.notna(e_) and e_ else None, "reaction": reac})
+        if len(out) >= n:
+            break
+    return out
+
+
+def liens(c: pd.Series, secteur: pd.Series | None, marche: pd.Series | None) -> dict:
+    """Corrélation et bêta (rendements quotidiens) avec le FNB du secteur ou du pays et avec le marché, sur ~18 mois et 3 mois."""
+    r = c.pct_change()
+    out = {}
+    for nom, ref in (("secteur", secteur), ("marche", marche)):
+        if ref is None or len(ref) < 60:
+            continue
+        d = pd.concat([r, ref.pct_change()], axis=1, join="inner").dropna()
+        if len(d) < 60:
+            continue
+        for suf, x in (("", d), ("_3m", d.iloc[-63:])):
+            out[f"corr_{nom}{suf}"] = round(float(x.iloc[:, 0].corr(x.iloc[:, 1])), 2)
+            out[f"beta_{nom}{suf}"] = round(float(x.iloc[:, 0].cov(x.iloc[:, 1]) / x.iloc[:, 1].var()), 2)
+    return out
 
 
 def google_news(requete: str, jour: pd.Timestamp, langue=("en", "US"), n=5) -> list[dict]:
@@ -210,7 +266,14 @@ def main():
 
     sel = cibles()
     print(f"{len(sel)} fiches à préparer…")
-    cours = telecharger(sel["ticker"].tolist())
+    # FNB du secteur (S&P 500) ou du pays (Europe, Asie) de chaque titre, d'après le relevé du jour
+    etf_groupe, ref_marche = {}, {"S&P 500": "SPY", "Europe": "VGK", "Asie": "AAXJ"}
+    fg = sorted(glob.glob("historique/*-groupes.csv"))
+    if fg:
+        g = pd.read_csv(fg[-1])
+        etf_groupe = {(m, gr): e for m, gr, e in zip(g["marche"], g["groupe"], g["etf_groupe"]) if isinstance(e, str)}
+    refs = sorted(set(etf_groupe.values()) | set(ref_marche.values()))
+    cours = telecharger(sel["ticker"].tolist() + refs)
     os.makedirs(a.dossier, exist_ok=True)
     for f in glob.glob(f"{a.dossier}/*.json"):      # retire les fiches des titres sortis du radar
         os.remove(f)
@@ -246,6 +309,10 @@ def main():
                       "h": [num(v) for v in o["High"]], "l": [num(v) for v in o["Low"]],
                       "c": [num(v) for v in o["Close"]], "v": [num(v, 3) for v in o["Volume"]]},
             "seances": seances, "nouvelles": nouvelles_yahoo(r.ticker), "infos": infos(r.ticker), "etats": etats_annuels(r.ticker),
+            "surprises": surprises(r.ticker, o["Close"]),
+            "liens": {"etf": etf_groupe.get((r.marche, r.groupe)), "ref": ref_marche.get(r.marche),
+                      **liens(o["Close"], cours[etf_groupe[(r.marche, r.groupe)]]["Close"] if etf_groupe.get((r.marche, r.groupe)) in cours else None,
+                              cours[ref_marche[r.marche]]["Close"] if ref_marche.get(r.marche) in cours else None)},
         }
         resultats[r.ticker] = (nom, res)
         with open(f"{a.dossier}/{r.ticker}.json", "w", encoding="utf-8") as fh:

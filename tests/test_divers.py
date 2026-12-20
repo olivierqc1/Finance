@@ -58,3 +58,19 @@ def test_ajout_rapide(tmp_path, monkeypatch):
     ok, ko = dp.ajouter(["va.to", "ZZZZ", "SPY"], str(f))
     d = json.loads(f.read_text())
     assert ok == ["VA.TO"] and ko == ["ZZZZ"] and d["cours"]["VA.TO"][-1] == 30.0 and d["titres"][0]["d"] == "CAD"
+
+
+def test_fiches_liens_et_surprises(monkeypatch):
+    import numpy as np
+    import fiches
+    idx = pd.bdate_range("2025-06-01", periods=300)
+    rng = np.random.default_rng(1)
+    sect = pd.Series(100 * np.cumprod(1 + rng.normal(0, 0.01, 300)), index=idx)
+    titre = pd.Series(100 * np.cumprod(1 + 1.5 * sect.pct_change().fillna(0).values + rng.normal(0, 0.005, 300)), index=idx)
+    L = fiches.liens(titre, sect, None)
+    assert L["corr_secteur"] > 0.8 and 1.3 < L["beta_secteur"] < 1.7 and "corr_secteur_3m" in L
+    e = pd.DataFrame({"EPS Estimate": [1.0, 2.0], "Reported EPS": [0.8, np.nan]},
+                     index=pd.DatetimeIndex([idx[200], idx[299] + pd.Timedelta(days=30)]).tz_localize("America/New_York"))
+    monkeypatch.setitem(fiches._RES, "ZZZ", e)
+    s = fiches.surprises("ZZZ", titre)
+    assert len(s) == 1 and s[0]["surprise"] == -20.0 and s[0]["reaction"] is not None
