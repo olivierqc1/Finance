@@ -74,3 +74,11 @@ def test_fiches_liens_et_surprises(monkeypatch):
     monkeypatch.setitem(fiches._RES, "ZZZ", e)
     s = fiches.surprises("ZZZ", titre)
     assert len(s) == 1 and s[0]["surprise"] == -20.0 and s[0]["reaction"] is not None
+
+
+def test_evenement_scission():
+    import fiches
+    s = [{"articles": [{"titre": "Aptiv PLC (APTV) Completes Spin-Off of Versigent Limited", "date": "2026-04-01T07:00:00", "lien": "x"}]}]
+    e = fiches.evenement(s, [{"titre": "Aptiv beats estimates", "date": "2026-08-04"}])
+    assert e and e["type"] == "scission" and e["date"] == "2026-04-01"
+    assert fiches.evenement([], [{"titre": "Stock rallies after earnings", "date": "2026-01-01"}]) is None

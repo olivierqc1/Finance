@@ -159,6 +159,7 @@ function afficher() {
   $('#fiche').innerHTML = `<div class="fh"><div><span class="rk">${esc(tg(f.groupe))}${f.indices ? ' · ' + esc(f.indices) : ''}</span><h2>${esc(f.ticker)}</h2><span class="mut">${esc(f.nom)}</span></div>
       <div><span class="n neg" style="font:600 24px Outfit,Inter,sans-serif">${pct(f.baisse)}</span> <span class="mut">${t('sur_12m')}</span></div></div>
     <p style="font-size:16px;max-width:75ch">${exp}${f.prochains_resultats ? ' ' + t('prochains_res', { d: fd(f.prochains_resultats) }) : ''}</p>
+    ${f.evenement ? `<p class="alerte">${t('evt_alerte', { ty: t('evt_' + f.evenement.type), d: fd(f.evenement.date) })} <a href="${esc(f.evenement.lien || '#')}" target="_blank" rel="noopener">${esc(f.evenement.titre || '')}</a></p>` : ''}
     ${infosHtml(f.infos || {})}
     ${surprisesHtml(f.surprises)}
     ${liensHtml(f.liens)}

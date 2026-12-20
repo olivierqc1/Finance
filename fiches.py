@@ -118,6 +118,23 @@ def surprises(tk: str, cours: pd.Series | None = None, n: int = 8) -> list[dict]
     return out
 
 
+# Événements qui rendent les comptes passés non comparables (le DCF sur 3 ans devient faux)
+EVENEMENTS = [
+    ("scission", re.compile(r"spin[- ]?off|spinoff|split[- ]?off|demerger|scission|escisi[oó]n|separation of (its|the)|completes separation|abspaltung", re.I)),
+    ("fusion", re.compile(r"completes? (the )?(merger|acquisition|sale|divestiture)|closes? (the )?(merger|acquisition|sale)|to be acquired|agrees? to be bought|definitive (merger )?agreement", re.I)),
+]
+
+
+def evenement(seances: list[dict], nouvelles: list[dict]) -> dict | None:
+    """Premier événement d'entreprise trouvé dans les titres d'articles (séances + nouvelles), le plus récent d'abord."""
+    arts = [a for s in seances for a in s.get("articles", [])] + list(nouvelles or [])
+    for a in sorted(arts, key=lambda x: x.get("date") or "", reverse=True):
+        for typ, rx in EVENEMENTS:
+            if rx.search(a.get("titre") or ""):
+                return {"type": typ, "date": (a.get("date") or "")[:10], "titre": a.get("titre"), "lien": a.get("lien")}
+    return None
+
+
 def liens(c: pd.Series, secteur: pd.Series | None, marche: pd.Series | None) -> dict:
     """Corrélation et bêta (rendements quotidiens) avec le FNB du secteur ou du pays et avec le marché, sur ~18 mois et 3 mois."""
     r = c.pct_change()
@@ -278,7 +295,7 @@ def main():
     for f in glob.glob(f"{a.dossier}/*.json"):      # retire les fiches des titres sortis du radar
         os.remove(f)
 
-    index, resultats = [], {}
+    index, resultats, evenements = [], {}, {}
     for r in sel.itertuples():
         o = cours.get(r.ticker)
         if o is None:
@@ -308,7 +325,7 @@ def main():
             "cours": {"t": [d.date().isoformat() for d in o.index], "o": [num(v) for v in o["Open"]],
                       "h": [num(v) for v in o["High"]], "l": [num(v) for v in o["Low"]],
                       "c": [num(v) for v in o["Close"]], "v": [num(v, 3) for v in o["Volume"]]},
-            "seances": seances, "nouvelles": nouvelles_yahoo(r.ticker), "infos": infos(r.ticker), "etats": etats_annuels(r.ticker),
+            "seances": seances, "nouvelles": (nouv := nouvelles_yahoo(r.ticker)), "evenement": evenement(seances, nouv), "infos": infos(r.ticker), "etats": etats_annuels(r.ticker),
             "surprises": surprises(r.ticker, o["Close"]),
             "liens": {"etf": etf_groupe.get((r.marche, r.groupe)), "ref": ref_marche.get(r.marche),
                       **liens(o["Close"], cours[etf_groupe[(r.marche, r.groupe)]]["Close"] if etf_groupe.get((r.marche, r.groupe)) in cours else None,
@@ -318,8 +335,12 @@ def main():
         with open(f"{a.dossier}/{r.ticker}.json", "w", encoding="utf-8") as fh:
             json.dump(fiche, fh, ensure_ascii=False, separators=(",", ":"))
         index.append(r.ticker)
+        if fiche.get("evenement"):
+            evenements[r.ticker] = fiche["evenement"]
     with open(f"{a.dossier}/index.json", "w", encoding="utf-8") as fh:
         json.dump(sorted(index), fh)
+    with open(os.path.join(os.path.dirname(a.dossier.rstrip("/")) or ".", "evenements.json"), "w", encoding="utf-8") as fh:
+        json.dump(evenements, fh, ensure_ascii=False)
     print(f"{len(index)} fiches écrites")
 
     # Calendrier des résultats des 60 prochains jours

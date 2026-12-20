@@ -218,7 +218,7 @@ if (typeof module !== 'undefined') module.exports = ECO;
 
 // ------------------------------------------------------------ interface
 if (typeof document !== 'undefined') (() => {
-let P = null, idx = new Map(), choix = null, VU = new Map(), IDEES_GRAPHE = [], X_COUR = [], CAL_ECO = new Map();
+let P = null, idx = new Map(), choix = null, VU = new Map(), EVT = {}, IDEES_GRAPHE = [], X_COUR = [], CAL_ECO = new Map();
 const CLE = 'radar-eco', opt = (() => { try { return JSON.parse(localStorage.getItem(CLE)) || {}; } catch (e) { return {}; } })();
 const sauver = () => { try { localStorage.setItem(CLE, JSON.stringify(opt)); } catch (e) {} };
 const pc = (v, d = 1) => v == null || isNaN(v) ? '—' : nb(v * 100, d) + ' %';
@@ -257,9 +257,9 @@ function lecture(tk, s, m, apt, fs) {
 
 // Potentiel robuste : médiane du DCF rapide, du DDM et de la cible des analystes (extrêmes > 150 % écartés ;
 // pas de FCF pour les banques et assureurs). Recalculé ici pour les données d'avant ce correctif.
-const potRobuste = v => { if (!v) return null; const l = [v.fin ? null : v.fcfe, v.ddm, v.analystes].filter(x => x != null && x <= 150).sort((a, b) => a - b);
+const potRobuste = v => { if (!v) return null; const evt = EVT[v.t]; const l = [v.fin || evt ? null : v.fcfe, evt ? null : v.ddm, v.analystes].filter(x => x != null && x <= 150).sort((a, b) => a - b);
   return l.length ? (l.length % 2 ? l[(l.length - 1) / 2] : (l[l.length / 2 - 1] + l[l.length / 2]) / 2) : null; };
-const sousEvalG = v => v && potRobuste(v) != null && potRobuste(v) >= 10 && v.decote != null && v.decote <= 0;
+const sousEvalG = v => v && !EVT[v.t] && potRobuste(v) != null && potRobuste(v) >= 10 && v.decote != null && v.decote <= 0;
 function pistes(X, w, ok, base, total, M, rf) {
   const rp = ok.map((_, k) => X.reduce((s, a, j) => s + w[j] * a[k], 0)), cands = [];
   for (const f of P.titres) {
@@ -291,6 +291,7 @@ function pistes(X, w, ok, base, total, M, rf) {
       + L(t('i2_prix'), t('i2_prix_txt', { pe: v.pe ? nb(v.pe, 0) + '×' : '—', ps: v.pe_sect ? nb(v.pe_sect, 0) + '×' : '—', d: v.decote == null ? '—' : Math.abs(Math.round(v.decote)) + ' % ' + t(cher ? 'i2_moins' : 'i2_plus'), p: p == null ? '—' : sg(p), a: v.analystes == null ? '—' : sg(v.analystes) }))
       + L(t('i2_lien'), t('i2_lien_txt', { c: nb(d.corr, 2), n: t('i2_c_' + corrNiv) }))
       + L(t('i2_effet'), t('i2_effet_txt', { r0: pc(d.r_p), r: pc(d.r), v0: pc(d.vol0), v: pc(d.vol), s0: nb(d.sh0, 2), s: nb(d.sh, 2) }))
+      + (EVT[d.tk] ? `<p class="alerte" style="margin:6px 0 0">${t('evt_alerte', { ty: t('evt_' + EVT[d.tk].type), d: EVT[d.tk].date })}</p>` : '')
       + `<div style="margin-top:6px" class="${potOk && risqueBaisse ? 'pos' : ''}"><b>→ ${verdict}</b></div></div>`
       + `<button class="btn sec" style="min-height:36px" data-essai="${esc(d.tk)}">${t('d_essayer')}</button></div>`; };
   const blocI = VU.size ? `<div style="margin-bottom:16px"><h3 style="font:600 16px Outfit,Inter,sans-serif;margin:0 0 4px">${COURS.aide('idees', t('i_titre'))}</h3><p class="mut" style="margin:0 0 6px">${t('i_intro', { rp: I.length ? pc(I[0].r_p) : '—', v: I.length ? pc(I[0].vol0) : '—' })}</p>${I.length ? I.map(ligneI).join('') : `<p class="mut">${t('d_rien')}</p>`}</div>` : `<p class="mut">${t('i_bientot')}</p>`;
@@ -519,6 +520,7 @@ $('#e-compte').addEventListener('change', () => { opt.compte = $('#e-compte').va
 [['#e-base', 'base'], ['#e-ans', 'ans'], ['#e-ref', 'ref'], ['#e-rf', 'rf']].forEach(([s, k]) => $(s).addEventListener('change', () => { opt[k] = $(s).value; sauver(); rendu(); }));
 [['#e-court', 'court'], ['#e-lw', 'lw']].forEach(([s, k]) => $(s).addEventListener('change', () => { opt[k] = $(s).checked; sauver(); rendu(); }));
 
+chargerJSON('evenements.json').then(e => { EVT = e || {}; if (P && !$('#v-eco').hidden) rendu(); }).catch(() => {});
 chargerJSON('calendrier.json').then(c => { CAL_ECO = new Map((c?.resultats || []).map(x => [x.ticker, x.date])); }).catch(() => {});
 chargerJSON('valeur_univers.json').then(v => { VU = new Map((v?.titres || []).map(x => [x.t, x])); if (P && !$('#v-eco').hidden) rendu(); }).catch(() => {});
 chargerJSON('prix.json').then(d => { P = d; idx = new Map(d.titres.map(f => [f.t, f]));

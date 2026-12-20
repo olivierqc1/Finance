@@ -119,9 +119,9 @@ def cause(seance: dict) -> tuple[str, dict | None]:
     return cle, exemple
 
 
-def drapeaux(v: dict, tech: dict) -> list[str]:
+def drapeaux(v: dict, tech: dict, evt: dict | None = None) -> list[str]:
     """Signaux de piège (« value trap ») : clés traduites dans texte()."""
-    d = []
+    d = ["evenement"] if evt else []
     if v.get("croissance") is not None and v["croissance"] < 0:
         d.append("croissance_negative")
     if v.get("marge_op") is not None and v.get("marge_op_sect") is not None and v["marge_op"] < v["marge_op_sect"] - 5:
@@ -141,7 +141,8 @@ def borne(x, lo, hi):
 
 def score(v: dict, tech: dict, cle_cause: str, flags: list[str]) -> float:
     s = borne(-(v.get("decote") or 0), -30, 60) / 60 * 25            # décote vs secteur
-    s += borne(v.get("potentiel_dcf"), -50, 100) / 100 * 20          # DCF ou P/B justifié
+    if "evenement" not in flags:                                     # scission/fusion : DCF sur comptes non comparables
+        s += borne(v.get("potentiel_dcf"), -50, 100) / 100 * 20      # DCF ou P/B justifié
     qual = [v.get("croissance") is not None and v["croissance"] > 0,
             v.get("marge_op") is not None and v.get("marge_op_sect") is not None and v["marge_op"] >= v["marge_op_sect"],
             v.get("roe") is not None and v.get("roe_sect") is not None and v["roe"] >= v["roe_sect"],
@@ -245,10 +246,12 @@ def texte(e: dict, langue: str) -> dict:
         l["technique"] = ("Technique : " if fr else "Técnico: ") + ", ".join(te) + "."
     lib = {"fr": {"croissance_negative": "ventes en baisse", "marge_faible": "marge bien sous le secteur",
                   "analystes_sous_cours": "analystes sous le cours actuel", "chute_continue": "la chute continue (> 10 % en 1 mois)",
-                  "potentiel_negatif": "le modèle de valeur ne voit pas de hausse"},
+                  "potentiel_negatif": "le modèle de valeur ne voit pas de hausse",
+                  "evenement": "scission, fusion ou cession récente : les comptes passés (donc le DCF) ne sont pas comparables"},
            "es": {"croissance_negative": "ventas a la baja", "marge_faible": "margen muy por debajo del sector",
                   "analystes_sous_cours": "analistas por debajo de la cotización", "chute_continue": "la caída continúa (> 10 % en 1 mes)",
-                  "potentiel_negatif": "el modelo de valor no ve subida"}}[langue]
+                  "potentiel_negatif": "el modelo de valor no ve subida",
+                  "evenement": "escisión, fusión o venta reciente: las cuentas pasadas (y el DCF) no son comparables"}}[langue]
     risques = [lib[f] for f in e["drapeaux"]]
     if e.get("prochains_resultats"):
         risques.append((f"résultats le {jour(e['prochains_resultats'], langue)}" if fr else
@@ -277,7 +280,7 @@ def analyser(dossier="docs") -> list[dict]:
         seances = sorted(f.get("seances", []), key=lambda s: s["variation"])
         pire = seances[0] if seances else None
         cle, exemple = cause(pire) if pire else ("inconnue", None)
-        flags = drapeaux(v, tech)
+        flags = drapeaux(v, tech, f.get("evenement"))
         e = {"ticker": tk, "nom": v.get("nom") or tk, "marche": v.get("marche"), "groupe": v.get("secteur") if v.get("marche") == "S&P 500" else (v.get("pays") or v.get("secteur")),
              "baisse": v.get("baisse"), "groupe_perf": None, "categorie": v.get("categorie"),
              "cdr": v.get("cdr"), "devise": v.get("devise"), "indices": v.get("indices"),
