@@ -344,10 +344,22 @@ function rendu() {
   const ok = [...Array(T).keys()].filter(i => i >= debut && R.every(r => r[i] != null) && Rm[i] != null);
   if (ok.length < 52) { $('#e-res').innerHTML = `<div class="empty">${t('e_court', { n: ok.length })}</div>`; return; }
   const X = R.map(r => ok.map(i => r[i])), M = ok.map(i => Rm[i]), rfs = rf / 52;
-  const mu = X.map(a => ECO.moy(a) * 52), C = ECO.covariance(X, opt.lw !== false), S = C.S.map(r => r.map(v => v * 52));
+  const wa = poidsActuels(choix);
+  const htmlPistes = pistes(X, wa || choix.map(() => 1 / choix.length), ok, base, wa ? wa.total : 0, M, rf);   // remplit IDEES_GRAPHE
+  // Rendement espéré : « prospectif » (par défaut) = MEDAF r_f + β × 5 % (+ potentiel de valeur / 5 ans pour les actions valorisées),
+  // ou « historique » = moyenne des 3 dernières années. Même définition pour la courbe bleue et la rouge.
+  const prosp = (opt.mode || 'prospectif') === 'prospectif';
+  const esp = (serie, tk) => { if (!prosp) return ECO.moy(serie) * 52;
+    const b = ECO.mco(serie, M).b, v = VU.get(tk), p = potRobuste(v);
+    return rf + Math.max(0, b) * 0.05 + (p == null ? 0 : Math.max(-50, Math.min(100, p)) / 100 / 5); };
+  const rougeOn = opt.rouge !== false && IDEES_GRAPHE.length > 0;
+  const Xall = rougeOn ? [...X, ...IDEES_GRAPHE.map(d => d.r)] : X;
+  const C = ECO.covariance(Xall, opt.lw !== false), Sall = C.S.map(r => r.map(v => v * 52)), k0 = X.length;
+  const S = Sall.slice(0, k0).map(r => r.slice(0, k0));                 // même covariance pour les deux courbes
+  const muAll = Xall.map((a, i) => esp(a, i < k0 ? choix[i] : IDEES_GRAPHE[i - k0].tk)), mu = muAll.slice(0, k0);
   const F = ECO.frontiere(S, mu, rf, !!opt.court);
   const actifs = choix.map((tk, i) => ({ tk, r: mu[i], s: Math.sqrt(S[i][i]) }));
-  const wa = poidsActuels(choix), actuel = wa ? ECO.point(S, mu, wa) : null;
+  const actuel = wa ? ECO.point(S, mu, wa) : null;
   const ligneStats = choix.map((tk, i) => { const s = ECO.stats(X[i], rf), m = ECO.mco(X[i].map(v => v - rfs), M.map(v => v - rfs));
     return `<tr><td><b>${esc(tk)}</b><br><span class="mut">${esc(idx.get(tk).n || '')}</span></td><td class="n">${pc(s.ann)}</td><td class="n">${pc(s.vol)}</td><td class="n">${nb(s.sharpe, 2)}</td><td class="n">${pc(s.mdd, 0)}</td><td class="n">${nb(s.asym, 2)}</td><td class="n">${nb(s.kurt, 1)}</td><td class="n">${s.p_jb < 0.05 ? t('e_non') : t('e_oui')}</td>`
       + `<td class="n">${nb(m.b, 2)}${etoiles(m.p_b)}<br><span class="mut">(${nb(m.t_b, 1)})</span></td><td class="n">${pc(m.a * 52)}${etoiles(m.p_a)}<br><span class="mut">(${nb(m.t_a, 1)})</span></td><td class="n">${nb(m.r2 * 100, 0)} %</td><td class="n">${pc(m.vol_spec)}</td></tr>`; }).join('');
@@ -356,7 +368,7 @@ function rendu() {
     return { tk, st, m, apt: fs.length ? ECO.mcoMulti(y, [Mx, ...fs.map(f => f.v)]) : null }; });
   const r0 = res[0], sd = a => Math.sqrt(S[a][a]), volm = ECO.ecart(M) * Math.sqrt(52), fmtW = w => choix.map((tk, i) => [tk, w[i]]).filter(x => x[1] >= 0.01).sort((a, b) => b[1] - a[1]).map(([tk, v]) => tk + ' ' + nb(v * 100, 0) + ' %').join(', ');
   const iMin = actifs.reduce((m, a, i) => a.s < actifs[m].s ? i : m, 0);
-  const ctx = { tk: r0.tk, tk2: choix[1], k: choix.length, n: ok.length, L, rf, geo: r0.st.ann, ari: mu[0], aric: Math.pow(1 + mu[0] / 52, 52) - 1, vol: r0.st.vol, sdw: r0.st.vol / Math.sqrt(52), sh: (mu[0] - rf) / r0.st.vol,
+  const ctx = { tk: r0.tk, tk2: choix[1], k: choix.length, n: ok.length, L, rf, geo: r0.st.ann, ari: ECO.moy(X[0]) * 52, aric: Math.pow(1 + ECO.moy(X[0]), 52) - 1, vol: r0.st.vol, sdw: r0.st.vol / Math.sqrt(52), sh: (ECO.moy(X[0]) * 52 - rf) / r0.st.vol,
     shm: (ECO.moy(M) * 52 - rf) / volm, volm, mdd: r0.st.mdd, asym: r0.st.asym, kurt: r0.st.kurt, jb: r0.st.jb, pjb: r0.st.p_jb, rho: r0.st.rho1, z: r0.st.z_rho1,
     a: r0.m.a, b: r0.m.b, ta: r0.m.t_a, pa: r0.m.p_a, tb: r0.m.t_b, seb: r0.m.nw_b, r2: r0.m.r2, spec: r0.m.vol_spec, sys: Math.abs(r0.m.b) * volm,
     r2apt: r0.apt ? r0.apt.r2aj : null, kf: fs.length + 1,
@@ -378,11 +390,13 @@ function rendu() {
   $('#e-res').innerHTML = `
     <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${A('markowitz', t('e_frontiere'))}</h2></div>
       <p class="mut" style="margin-top:0">${t('e_frontiere_d', { n: ok.length, d: ok.length ? P.dates[ok[0]] : '' })}${opt.lw !== false ? ' ' + t('e_lw_d', { d: nb(C.delta * 100, 0) }) : ''}</p>
+      <div class="seg" id="e-mode" style="margin-bottom:6px">${['prospectif', 'historique'].map(m => `<button data-m="${m}" aria-pressed="${(opt.mode || 'prospectif') === m}">${t('e_mode_' + m)}</button>`).join('')}</div>
+      <p class="mut" style="margin:0 0 8px">${t('e_mode_d_' + (opt.mode || 'prospectif'))} ${COURS.aide('idees', '?')}</p>
       <label class="chk" style="margin-bottom:6px"><input type="checkbox" id="e-rouge" ${opt.rouge !== false ? 'checked' : ''}> <span style="color:var(--rouge)">${t('e_rouge_lbl')}</span></label>
       <div id="e-graphe"></div>${F ? `<div class="scroll" style="margin-top:12px">${tabPoids}</div>` : `<div class="empty">${t('e_singuliere')}</div>`}
       <p class="mut">${t('e_attention')}</p></div>
     ${F ? rejoindre(F, S, mu, wa, actuel, rf) : ''}
-    ${pistes(X, wa || choix.map(() => 1 / choix.length), ok, base, wa ? wa.total : 0, M, rf)}
+    ${htmlPistes}
     <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('e_stats', { ref: refTk === 'SPY' ? 'S&P 500 (SPY)' : 'Stoxx 600' })}</h2></div>
       <div class="scroll"><table class="ptab"><thead><tr><th>${t('c_titre')}</th><th class="n">${A('rendement', t('e_rend_ann'))}</th><th class="n">${A('volatilite', t('e_vol'))}</th><th class="n">${A('sharpe', 'Sharpe')}</th><th class="n">${A('mdd', t('e_mdd'))}</th><th class="n">${A('formes', t('e_asym'))}</th><th class="n">${A('formes', t('e_kurt'))}</th><th class="n">${A('jb', t('e_normal'))}</th><th class="n">${A('beta', 'β')}</th><th class="n">${A('alpha', 'α ' + t('e_annuel'))}</th><th class="n">${A('r2', 'R²')}</th><th class="n">${A('spec', t('e_vol_spec'))}</th></tr></thead><tbody>${ligneStats}</tbody></table></div>
       <p class="mut">${t('e_stats_d', { L })}</p></div>
@@ -392,13 +406,12 @@ function rendu() {
       <p class="mut" style="margin-top:0">${t('e_lecture_d')}</p>${res.map(r => lecture(r.tk, r.st, r.m, r.apt, fs)).join('')}</div>
     ${COURS.html(ctx)}`;
   let F2 = null, rouges = [];
-  if (F && opt.rouge !== false && IDEES_GRAPHE.length) {
-    const X2 = [...X, ...IDEES_GRAPHE.map(d => d.r)], mu2 = X2.map(a => ECO.moy(a) * 52), S2 = ECO.covariance(X2, opt.lw !== false).S.map(r => r.map(v => v * 52));
-    F2 = ECO.frontiere(S2, mu2, rf, !!opt.court, 30);
-    if (F2) { rouges = IDEES_GRAPHE.map((d, j) => ({ tk: d.tk, r: mu2[X.length + j], s: Math.sqrt(S2[X.length + j][X.length + j]) }));
-      // gain : rendement en plus au risque du portefeuille de variance minimale actuel… ou baisse de risque à rendement égal
-      const sur = (pts, sv) => { let best = -Infinity; for (const p of pts) if (p.s <= sv + 1e-9) best = Math.max(best, p.r); return best; };
-      const ref = actuel || F.tangent || F.minvar; F2.gain = sur(F2.pts, ref.s) - sur(F.pts, ref.s); }
+  if (F && rougeOn) {
+    F2 = ECO.frontiere(Sall, muAll, rf, !!opt.court, 40);
+    if (F2) { rouges = IDEES_GRAPHE.map((d, j) => ({ tk: d.tk, r: muAll[k0 + j], s: Math.sqrt(Sall[k0 + j][k0 + j]) }));
+      // gain au niveau de risque de ton portefeuille (sinon du tangent) : rendement de la frontière rouge − bleue, interpolé
+      const ref = actuel || F.tangent || F.minvar;
+      F2.gain = Math.max(0, ECO.cibles(F2, Sall, muAll, ref).risque.r - ECO.cibles(F, S, mu, ref).risque.r); }
   }
   if (F) graphe(F, actifs, actuel, rf, F2, rouges, wa);
 }
@@ -409,6 +422,7 @@ addEventListener('resize', () => { if (!$('#v-eco').hidden) rendu(); });
 $('#e-form').addEventListener('submit', e => { e.preventDefault(); const tk = $('#e-t').value.split(' — ')[0].trim().toUpperCase();
   if (!P?.cours[tk]) { $('#e-msg').innerHTML = esc(t('inconnu')) + ' ' + t('ajout_extra', { t: esc(tk), lien: window.lienAjout ? window.lienAjout(tk) : '#' }); return; }
   if (!choix.includes(tk)) choix.push(tk); opt.t = choix; sauver(); $('#e-t').value = ''; $('#e-msg').textContent = ''; rendu(); });
+$('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-mode [data-m]'); if (!b) return; opt.mode = b.dataset.m; sauver(); rendu(); });
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-rouge') { opt.rouge = e.target.checked; sauver(); rendu(); } });
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-sousval') { opt.sousval = e.target.checked; sauver(); rendu(); } });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('[data-essai]'); if (!b) return; if (!choix.includes(b.dataset.essai)) choix.push(b.dataset.essai); opt.t = choix; sauver(); rendu(); scrollTo({ top: 0, behavior: 'smooth' }); });
