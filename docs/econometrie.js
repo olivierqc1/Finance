@@ -134,13 +134,24 @@ function frontiere(S, mu, rf, court) {
   let w = null;
   const minvar = point(S, mu, optLong(S, mu, 0));
   pts.push(minvar);
-  for (let i = 0; i < 36; i++) { const lam = echelle * Math.pow(10, -2 + 4 * i / 35); w = optLong(S, mu, lam, w); pts.push(point(S, mu, w)); }
+  for (let i = 0; i < 60; i++) { const lam = echelle * Math.pow(10, -2 + 4 * i / 59); w = optLong(S, mu, lam, w); pts.push(point(S, mu, w)); }
   const front = pts.filter((p, i) => !i || p.r > pts[i - 1].r + 1e-6 || i === pts.length - 1);
   const tangent = front.reduce((m, p) => p.s && (p.r - rf) / p.s > (m.r - rf) / m.s ? p : m, front[0]);
   return { pts: front, minvar, tangent };
 }
 
-return { moy, ecart, phi, pval, stats, mco, mcoMulti, inverse, covariance, simplexe, optLong, frontiere, point };
+// Cibles sur la frontière pour un portefeuille donné : même risque (plus de rendement) et même rendement (moins de risque)
+function cibles(F, S, mu, act) {
+  const p = F.pts, mix = (a, b, x) => point(S, mu, a.w.map((v, i) => v + x * (b.w[i] - v)));
+  const sur = (cle, val) => {
+    if (val <= p[0][cle]) return p[0];
+    for (let i = 0; i < p.length - 1; i++) if (val <= p[i + 1][cle]) return mix(p[i], p[i + 1], (val - p[i][cle]) / ((p[i + 1][cle] - p[i][cle]) || 1));
+    return p[p.length - 1];
+  };
+  return { risque: sur('s', act.s), rendement: sur('r', act.r) };
+}
+
+return { moy, ecart, phi, pval, stats, mco, mcoMulti, cibles, inverse, covariance, simplexe, optLong, frontiere, point };
 })();
 
 if (typeof module !== 'undefined') module.exports = ECO;
@@ -184,8 +195,27 @@ function lecture(tk, s, m, apt, fs) {
   return `<div class="sea"><h3>${esc(tk)}</h3><ul style="margin:0;padding-inline-start:1.2em">${l.map(x => `<li>${x}</li>`).join('')}</ul></div>`;
 }
 
+function rejoindre(F, S, mu, wa, actuel, rf) {
+  if (!actuel) return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('j_titre')}</h2></div><p>${t('j_sans_port')}</p></div>`;
+  const C = ECO.cibles(F, S, mu, actuel), base = opt.base || 'EUR';
+  const opts = { risque: ['j_risque', C.risque], rendement: ['j_rendement', C.rendement], minvar: ['e_minvar', F.minvar] }, k = opts[opt.cible] ? opt.cible : 'risque', [lib, p] = opts[k];
+  const ligne = (tk, i) => { const f = idx.get(tk), c = enBase(P.cours[tk], f.d, base), px = c.filter(z => z != null).at(-1), d = (p.w[i] - wa[i]) * wa.total, n = px ? d / px : 0;
+    const faire = Math.abs(d) < wa.total * 0.005 ? '<span class="mut">=</span>' : `<span class="${d > 0 ? 'pos' : 'neg'}">${d > 0 ? '+' : '−'}${nb(Math.abs(d), 0)} ${base}</span>${Math.abs(n) >= 0.5 ? `<br><span class="mut">${d > 0 ? t('j_acheter') : t('j_vendre')} ≈ ${nb(Math.abs(n), Math.abs(n) < 10 ? 1 : 0)}</span>` : ''}`;
+    return `<tr><td><b>${esc(tk)}</b></td><td class="n">${pc(wa[i], 0)}</td><td class="n"><b>${pc(p.w[i], 0)}</b><br>${faire}</td></tr>`; };
+  const resume = q => `${pc(q.r)}<br><span class="mut">${pc(q.s)} · ${nb((q.r - rf) / q.s, 2)}</span>`;
+  const gain = C.risque.r - actuel.r, baisse = actuel.s - C.rendement.s;
+  return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('j_titre')}</h2></div>
+    <p style="margin-top:0">${gain < 0.002 && baisse < 0.002 ? t('j_deja') : t('j_ecart', { g: pc(gain), b: pc(baisse) })}</p>
+    <div class="seg" id="e-cible" style="margin-bottom:10px">${Object.entries(opts).map(([c, [l]]) => `<button data-c="${c}" aria-pressed="${c === k}">${t(l)}</button>`).join('')}</div>
+    <table class="cmp"><thead><tr><th></th><th>${t('e_actuel')}</th><th>${t('j_cible')}</th></tr></thead><tbody>
+    ${choix.map(ligne).join('')}
+    <tr><td><b>${t('j_resume')}</b></td><td class="n">${resume(actuel)}</td><td class="n"><b>${resume(p)}</b></td></tr></tbody></table>
+    <p class="mut">${t('j_note', { tot: nb(wa.total, 0) + ' ' + base })}</p>
+    <details style="padding:6px 0"><summary style="cursor:pointer;font-weight:600">${t('j_etapes_t')}</summary><div style="margin-top:8px;font-size:15px">${t('j_etapes')}</div></details></div>`;
+}
+
 function glossaire() {
-  const k = ['annu', 'sharpe', 'formes', 'jb', 'mdd', 'medaf', 'ttest', 'nw', 'apt', 'cov', 'markowitz', 'tangent', 'limites'];
+  const k = ['frontiere_simple', 'annu', 'sharpe', 'formes', 'jb', 'mdd', 'medaf', 'ttest', 'nw', 'apt', 'cov', 'markowitz', 'tangent', 'limites'];
   return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('g_titre')}</h2></div>`
     + k.map(x => `<details style="border-bottom:1px solid var(--line);padding:10px 0"><summary style="cursor:pointer;font-weight:600">${t('g_' + x + '_t')}</summary><div style="margin-top:8px;font-size:15px">${t('g_' + x)}</div></details>`).join('') + '</div>';
 }
@@ -219,7 +249,8 @@ function graphe(F, actifs, actuel, rf) {
 function poidsActuels(tk) {
   try { const e = JSON.parse(localStorage.getItem('radar-portefeuille')); const l = e?.lignes || [];
     const val = tk.map(x => { const p = l.find(y => y.t === x), f = idx.get(x); if (!p || !f) return 0; const c = enBase(P.cours[x], f.d, opt.base || 'EUR'); const v = c.filter(z => z != null).at(-1); return v ? v * p.q : 0; });
-    const s = val.reduce((a, b) => a + b, 0); return s && val.filter(v => v > 0).length === tk.length ? val.map(v => v / s) : null; } catch (e) { return null; }
+    const s = val.reduce((a, b) => a + b, 0); if (!s || val.filter(v => v > 0).length !== tk.length) return null;
+    const w = val.map(v => v / s); w.total = s; w.q = tk.map(x => l.find(y => y.t === x).q); return w; } catch (e) { return null; }
 }
 
 function rendu() {
@@ -258,6 +289,7 @@ function rendu() {
       <p class="mut" style="margin-top:0">${t('e_frontiere_d', { n: ok.length, d: ok.length ? P.dates[ok[0]] : '' })}${opt.lw !== false ? ' ' + t('e_lw_d', { d: nb(C.delta * 100, 0) }) : ''}</p>
       <div id="e-graphe"></div>${F ? `<div class="scroll" style="margin-top:12px">${tabPoids}</div>` : `<div class="empty">${t('e_singuliere')}</div>`}
       <p class="mut">${t('e_attention')}</p></div>
+    ${F ? rejoindre(F, S, mu, wa, actuel, rf) : ''}
     <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('e_stats', { ref: refTk === 'SPY' ? 'S&P 500 (SPY)' : 'Stoxx 600' })}</h2></div>
       <div class="scroll"><table class="ptab"><thead><tr><th>${t('c_titre')}</th><th class="n">${t('e_rend_ann')}</th><th class="n">${t('e_vol')}</th><th class="n">Sharpe</th><th class="n">${t('e_mdd')}</th><th class="n">${t('e_asym')}</th><th class="n">${t('e_kurt')}</th><th class="n">${t('e_normal')}</th><th class="n">β</th><th class="n">α ${t('e_annuel')}</th><th class="n">R²</th><th class="n">${t('e_vol_spec')}</th></tr></thead><tbody>${ligneStats}</tbody></table></div>
       <p class="mut">${t('e_stats_d', { L })}</p></div>
@@ -275,6 +307,7 @@ addEventListener('resize', () => { if (!$('#v-eco').hidden) rendu(); });
 $('#e-form').addEventListener('submit', e => { e.preventDefault(); const tk = $('#e-t').value.split(' — ')[0].trim().toUpperCase();
   if (!P?.cours[tk]) { $('#e-msg').textContent = t('inconnu'); return; }
   if (!choix.includes(tk)) choix.push(tk); opt.t = choix; sauver(); $('#e-t').value = ''; $('#e-msg').textContent = ''; rendu(); });
+$('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-cible [data-c]'); if (!b) return; opt.cible = b.dataset.c; sauver(); rendu(); });
 $('#e-puces').addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; choix = choix.filter(x => x !== b.dataset.x); opt.t = choix; sauver(); rendu(); });
 $('#e-port').addEventListener('click', () => { opt.t = null; choix = null; try { const l = JSON.parse(localStorage.getItem('radar-portefeuille'))?.lignes || []; if (l.length) opt.t = l.map(x => x.t); } catch (e) {} sauver(); rendu(); });
 [['#e-base', 'base'], ['#e-ans', 'ans'], ['#e-ref', 'ref'], ['#e-rf', 'rf']].forEach(([s, k]) => $(s).addEventListener('change', () => { opt[k] = $(s).value; sauver(); rendu(); }));

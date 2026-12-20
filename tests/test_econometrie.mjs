@@ -44,3 +44,12 @@ console.log('test_econometrie : OK');
   proche(r1.b[1], m1.b, 1e-10, 'cohérence MCO simple'); proche(r1.se[1], m1.nw_b, 1e-10, 'cohérence Newey-West');
   console.log('test APT : OK');
 }
+
+// Cibles : même risque → rendement ≥ actuel ; même rendement → risque ≤ actuel
+{
+  const S = [[0.04, 0.006, 0.002], [0.006, 0.09, 0.01], [0.002, 0.01, 0.0625]], mu = [0.06, 0.1, 0.08];
+  const F = ECO.frontiere(S, mu, 0.02, false), act = ECO.point(S, mu, [0.1, 0.2, 0.7]), C = ECO.cibles(F, S, mu, act);
+  assert(C.risque.r >= act.r - 1e-9 && Math.abs(C.risque.s - act.s) < 0.003, 'même risque');
+  assert(C.rendement.s <= act.s + 1e-9 && Math.abs(C.rendement.r - act.r) < 0.002, 'même rendement');
+  console.log('test cibles : OK');
+}
