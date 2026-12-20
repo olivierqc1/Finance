@@ -211,6 +211,7 @@ function rejoindre(F, S, mu, wa, actuel, rf) {
     ${choix.map(ligne).join('')}
     <tr><td><b>${t('j_resume')}</b></td><td class="n">${resume(actuel)}</td><td class="n"><b>${resume(p)}</b></td></tr></tbody></table>
     <p class="mut">${t('j_note', { tot: nb(wa.total, 0) + ' ' + base })}</p>
+    <p class="alerte">${t('j_cpt_' + (opt.compte || 'tous'))}</p>
     <details style="padding:6px 0"><summary style="cursor:pointer;font-weight:600">${t('j_etapes_t')}</summary><div style="margin-top:8px;font-size:15px">${t('j_etapes')}</div></details></div>`;
 }
 
@@ -220,9 +221,11 @@ function glossaire() {
     + k.map(x => `<details style="border-bottom:1px solid var(--line);padding:10px 0"><summary style="cursor:pointer;font-weight:600">${t('g_' + x + '_t')}</summary><div style="margin-top:8px;font-size:15px">${t('g_' + x)}</div></details>`).join('') + '</div>';
 }
 
+const mesLignes = () => { try { return window.lignesCompte ? window.lignesCompte(opt.compte || 'tous') : []; } catch (e) { return []; } };
+
 function titresDepart() {
   if (opt.t && opt.t.length) return opt.t.filter(t => P.cours[t]);
-  try { const e = JSON.parse(localStorage.getItem('radar-portefeuille')); const l = (e?.lignes || []).map(x => x.t).filter(t => P.cours[t]); if (l.length >= 2) return l; } catch (e) {}
+  const l = mesLignes().map(x => x.t).filter(t => P.cours[t]); if (l.length >= 2) return l;
   return ['VFV.TO', 'IWDA.AS', 'SAN.MC', 'ITX.MC', 'ASML.AS', 'INTU'].filter(t => P.cours[t]);
 }
 
@@ -247,7 +250,7 @@ function graphe(F, actifs, actuel, rf) {
 }
 
 function poidsActuels(tk) {
-  try { const e = JSON.parse(localStorage.getItem('radar-portefeuille')); const l = e?.lignes || [];
+  try { const l = mesLignes();
     const val = tk.map(x => { const p = l.find(y => y.t === x), f = idx.get(x); if (!p || !f) return 0; const c = enBase(P.cours[x], f.d, opt.base || 'EUR'); const v = c.filter(z => z != null).at(-1); return v ? v * p.q : 0; });
     const s = val.reduce((a, b) => a + b, 0); if (!s || val.filter(v => v > 0).length !== tk.length) return null;
     const w = val.map(v => v / s); w.total = s; w.q = tk.map(x => l.find(y => y.t === x).q); return w; } catch (e) { return null; }
@@ -256,7 +259,7 @@ function poidsActuels(tk) {
 function rendu() {
   if (!P) { $('#e-res').innerHTML = `<div class="empty">${t('chargement')}</div>`; return; }
   if (!choix) choix = titresDepart();
-  puces(); $('#e-base').value = opt.base || 'EUR'; $('#e-rf').value = opt.rf ?? 3; $('#e-ans').value = opt.ans || 3; $('#e-ref').value = opt.ref || 'SPY';
+  puces(); $('#e-compte').value = opt.compte || 'tous'; $('#e-base').value = opt.base || 'EUR'; $('#e-rf').value = opt.rf ?? 3; $('#e-ans').value = opt.ans || 3; $('#e-ref').value = opt.ref || 'SPY';
   $('#e-court').checked = !!opt.court; $('#e-lw').checked = opt.lw !== false;
   if (choix.length < 2) { $('#e-res').innerHTML = `<div class="empty">${t('e_min2')}</div>`; return; }
   const base = opt.base || 'EUR', rf = (+opt.rf || 0) / 100, nSem = Math.round((+opt.ans || 3) * 52), refTk = opt.ref || 'SPY';
@@ -309,7 +312,8 @@ $('#e-form').addEventListener('submit', e => { e.preventDefault(); const tk = $(
   if (!choix.includes(tk)) choix.push(tk); opt.t = choix; sauver(); $('#e-t').value = ''; $('#e-msg').textContent = ''; rendu(); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-cible [data-c]'); if (!b) return; opt.cible = b.dataset.c; sauver(); rendu(); });
 $('#e-puces').addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; choix = choix.filter(x => x !== b.dataset.x); opt.t = choix; sauver(); rendu(); });
-$('#e-port').addEventListener('click', () => { opt.t = null; choix = null; try { const l = JSON.parse(localStorage.getItem('radar-portefeuille'))?.lignes || []; if (l.length) opt.t = l.map(x => x.t); } catch (e) {} sauver(); rendu(); });
+$('#e-port').addEventListener('click', () => { opt.t = null; choix = null; const l = mesLignes(); if (l.length) opt.t = l.map(x => x.t); sauver(); rendu(); });
+$('#e-compte').addEventListener('change', () => { opt.compte = $('#e-compte').value; const l = mesLignes().map(x => x.t).filter(t => P?.cours[t]); if (l.length >= 2) { choix = l; opt.t = l; } sauver(); rendu(); });
 [['#e-base', 'base'], ['#e-ans', 'ans'], ['#e-ref', 'ref'], ['#e-rf', 'rf']].forEach(([s, k]) => $(s).addEventListener('change', () => { opt[k] = $(s).value; sauver(); rendu(); }));
 [['#e-court', 'court'], ['#e-lw', 'lw']].forEach(([s, k]) => $(s).addEventListener('change', () => { opt[k] = $(s).checked; sauver(); rendu(); }));
 
