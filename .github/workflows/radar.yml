@@ -78,6 +78,11 @@ jobs:
         continue-on-error: true
         run: python synthese.py
 
+      - name: Liste de suivi (alertes Telegram)
+        id: suivi
+        continue-on-error: true
+        run: python suivi.py
+
       - name: "Secours : envoyer le relevé brut si la synthèse a échoué"
         if: always() && steps.releve.outcome == 'success' && steps.synthese.outcome != 'success'
         run: python -c "from radar import envoyer_telegram; envoyer_telegram(open('/tmp/message_releve.html', encoding='utf-8').read())"
@@ -86,7 +91,7 @@ jobs:
         if: always()
         env:
           ETAPES: >-
-            Relevé=${{ steps.releve.outcome }};Valorisation=${{ steps.valo.outcome }};Marché=${{ steps.marche.outcome }};Portefeuille=${{ steps.portefeuille.outcome }};Fiches=${{ steps.fiches.outcome }};Test historique=${{ steps.backtest.outcome }};Synthèse=${{ steps.synthese.outcome }}
+            Relevé=${{ steps.releve.outcome }};Valorisation=${{ steps.valo.outcome }};Marché=${{ steps.marche.outcome }};Portefeuille=${{ steps.portefeuille.outcome }};Fiches=${{ steps.fiches.outcome }};Test historique=${{ steps.backtest.outcome }};Synthèse=${{ steps.synthese.outcome }};Liste de suivi=${{ steps.suivi.outcome }}
           LIEN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python bilan.py
 
