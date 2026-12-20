@@ -171,7 +171,27 @@ function diversifier(rp, cands, tol = 0.005) {
   return out.sort((a, b) => a.vol10 - b.vol10);    // classement à 10 % ajoutés : comparable d'un titre à l'autre
 }
 
-return { moy, ecart, phi, pval, stats, mco, mcoMulti, cibles, diversifier, inverse, covariance, simplexe, optLong, frontiere, point };
+// Idées combinées valorisation + diversification. Rendements PROSPECTIFS (pas passés) :
+//   portefeuille : MEDAF, r_p = rf + β_p × prime ;
+//   candidat : r_c = k_e + potentiel DCF / horizon (l'écart de valeur se referme en « horizon » années).
+// On ajoute x (10 %) du candidat et on mesure la variation du ratio de Sharpe : diversification (volatilité)
+// et rendement attendu sont donc pris en compte ensemble.
+function idees(rp, rm, cands, rf, prime = 0.05, x = 0.1, horizon = 5) {
+  const ann = 52, var_ = a => { const m = moy(a); return a.reduce((s, v) => s + (v - m) ** 2, 0) / (a.length - 1); },
+    cov_ = (a, b) => { const ma = moy(a), mb = moy(b); let s = 0; for (let i = 0; i < a.length; i++) s += (a[i] - ma) * (b[i] - mb); return s / (a.length - 1); };
+  const vp = var_(rp) * ann, bp = cov_(rp, rm) / var_(rm), r_p = rf + bp * prime, sh0 = (r_p - rf) / Math.sqrt(vp), out = [];
+  for (const c of cands) {
+    if (c.pot == null) continue;
+    const vc = var_(c.r) * ann, cv = cov_(c.r, rp) * ann, bc = cov_(c.r, rm) / var_(rm);
+    const ke = c.ke != null ? c.ke / 100 : rf + Math.max(0, bc) * prime;
+    const r_c = ke + Math.max(-50, Math.min(100, c.pot)) / 100 / horizon;
+    const v = (1 - x) ** 2 * vp + x * x * vc + 2 * x * (1 - x) * cv, r = (1 - x) * r_p + x * r_c, sh = (r - rf) / Math.sqrt(v);
+    out.push({ tk: c.tk, r_c, r_p, r, vol0: Math.sqrt(vp), vol: Math.sqrt(v), corr: cv / Math.sqrt(vp * vc), sh0, sh, dsh: sh - sh0 });
+  }
+  return out.sort((a, b) => b.dsh - a.dsh);
+}
+
+return { moy, ecart, phi, pval, stats, mco, mcoMulti, cibles, diversifier, idees, inverse, covariance, simplexe, optLong, frontiere, point };
 })();
 
 if (typeof module !== 'undefined') module.exports = ECO;
@@ -215,15 +235,19 @@ function lecture(tk, s, m, apt, fs) {
   return `<div class="sea"><h3>${esc(tk)}</h3><ul style="margin:0;padding-inline-start:1.2em">${l.map(x => `<li>${x}</li>`).join('')}</ul></div>`;
 }
 
-function pistes(X, w, ok, base, total) {
+const sousEvalG = v => v && v.pot != null && v.pot >= 10 && v.decote != null && v.decote <= 0;
+function pistes(X, w, ok, base, total, M, rf) {
   const rp = ok.map((_, k) => X.reduce((s, a, j) => s + w[j] * a[k], 0)), cands = [];
   for (const f of P.titres) {
     if (choix.includes(f.t) || !P.cours[f.t] || /-USD$/.test(f.t)) continue;   // pas de crypto directe
     const r = rend(enBase(P.cours[f.t], f.d, base)), v = ok.map(i => r[i]);
     if (v.every(x => x != null && isFinite(x))) cands.push({ tk: f.t, r: v });
   }
+  const estAction = tk => { const f = idx.get(tk); return f.s !== 'FNB' && f.c === 'Actions'; };
+  const I = ECO.idees(rp, M, cands.filter(c => estAction(c.tk) && VU.get(c.tk)).map(c => ({ ...c, pot: VU.get(c.tk).pot, ke: VU.get(c.tk).ke })), rf)
+    .filter(d => d.dsh > 0 && (!opt.sousval || sousEvalG(VU.get(d.tk)))).slice(0, 8);
   const L = ECO.diversifier(rp, cands), estFnb = tk => { const f = idx.get(tk); return f.s === 'FNB' || f.c !== 'Actions'; };
-  const sousEval = v => v && v.pot != null && v.pot >= 10 && v.decote != null && v.decote <= 0;
+  const sousEval = sousEvalG;
   const valTxt = tk => { const v = VU.get(tk); if (!v) return '';
     return `<br><span class="${sousEval(v) ? 'pos' : 'mut'}">${sousEval(v) ? '★ ' + t('v_sousev') + ' · ' : ''}${t('v_ligne', { pe: v.pe ? nb(v.pe, 0) + '×' : '—', ps: v.pe_sect ? nb(v.pe_sect, 0) + '×' : '—', d: v.decote == null ? '—' : (v.decote > 0 ? '+' : '') + nb(v.decote, 0) + ' %', p: v.pot == null ? '—' : (v.pot > 0 ? '+' : '') + nb(Math.min(v.pot, 150), 0) + ' %', a: v.analystes == null ? '—' : (v.analystes > 0 ? '+' : '') + nb(v.analystes, 0) + ' %' })}</span>`; };
   const ligne = d => { const f = idx.get(d.tk), cad = /\.(TO|V|NE|CN)$/.test(d.tk);
@@ -231,7 +255,12 @@ function pistes(X, w, ok, base, total) {
       + `<span class="mut">${t('d_ligne', { c: nb(d.corr, 2), v1: pc(d.volAvant), v10: pc(d.vol10), r1: pc(d.rAvant), r10: pc(d.r10), x: nb(d.x * 100, 0), v2: pc(d.volApres), r2: pc(d.rApres) })}${total ? ' · 10 % ≈ ' + nb(0.1 * total, 0) + ' ' + base : ''}</span>${valTxt(d.tk)}</div>`
       + `<button class="btn sec" style="min-height:36px" data-essai="${esc(d.tk)}">${t('d_essayer')}</button></div>`; };
   const bloc = (titre, l) => `<div><h3 style="font:600 16px Outfit,Inter,sans-serif;margin:0 0 4px">${titre}</h3>${l.length ? l.slice(0, 6).map(ligne).join('') : `<p class="mut">${t('d_rien')}</p>`}</div>`;
-  return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${COURS.aide('correl', t('d_titre'))}</h2></div><p class="mut" style="margin-top:0">${t('d_intro')}</p>
+  const ligneI = d => { const f = idx.get(d.tk);
+    return `<div class="tb" style="grid-template-columns:minmax(0,1fr) auto;align-items:start"><div><b>${esc(d.tk)}</b> <span class="mut">${esc(f.n || '')} · ${esc(tg(f.s || ''))}</span><br>`
+      + `<span>${t('i_ligne', { rc: pc(d.r_c), c: nb(d.corr, 2), v0: pc(d.vol0), v: pc(d.vol), r0: pc(d.r_p), r: pc(d.r), s0: nb(d.sh0, 2), s: nb(d.sh, 2) })}</span>${valTxt(d.tk)}</div>`
+      + `<button class="btn sec" style="min-height:36px" data-essai="${esc(d.tk)}">${t('d_essayer')}</button></div>`; };
+  const blocI = VU.size ? `<div style="margin-bottom:16px"><h3 style="font:600 16px Outfit,Inter,sans-serif;margin:0 0 4px">${COURS.aide('idees', t('i_titre'))}</h3><p class="mut" style="margin:0 0 6px">${t('i_intro', { rp: I.length ? pc(I[0].r_p) : '—' })}</p>${I.length ? I.map(ligneI).join('') : `<p class="mut">${t('d_rien')}</p>`}</div>` : `<p class="mut">${t('i_bientot')}</p>`;
+  return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${COURS.aide('correl', t('d_titre'))}</h2></div>${blocI}<p class="mut" style="margin-top:0">${t('d_intro')}</p>
     <label class="chk" style="margin-bottom:8px"><input type="checkbox" id="e-sousval" ${opt.sousval ? 'checked' : ''}> <span>${t('v_filtre')}</span> ${COURS.aide('sousval', '?')}</label>
     <div class="two">${bloc(t('d_fnb'), L.filter(d => estFnb(d.tk)))}${bloc(t('d_actions'), L.filter(d => !estFnb(d.tk) && (!opt.sousval || sousEval(VU.get(d.tk)))))}</div><p class="mut">${t('d_note')}</p></div>`;
 }
@@ -325,6 +354,8 @@ function rendu() {
     corr: S[0][1] / (sd(0) * sd(1)), v50: Math.sqrt(0.25 * S[0][0] + 0.25 * S[1][1] + 0.5 * S[0][1]), vavg: (sd(0) + sd(1)) / 2,
     delta: C.delta, tkMin: choix[iMin], volMin: actifs[iMin].s,
     vmin: F?.minvar.s, vmax: F ? Math.max(...F.pts.map(p => p.s)) : null, wmin: F ? fmtW(F.minvar.w) : '', wtan: F?.tangent ? fmtW(F.tangent.w) : '', rtan: F?.tangent?.r, stan: F?.tangent?.s };
+  { const w0 = wa || choix.map(() => 1 / choix.length), rpp = ok.map((_, k) => X.reduce((s2, a2, j) => s2 + w0[j] * a2[k], 0));
+    ctx.vol0p = ECO.ecart(rpp) * Math.sqrt(52); ctx.bp = ECO.mco(rpp, M).b; }
   const A = COURS.aide;
   const tabApt = !fs.length ? `<div class="empty">${t('e_apt_bientot')}</div>` : `<div class="scroll"><table class="ptab"><thead><tr><th>${t('c_titre')}</th><th class="n">α ${t('e_annuel')}</th><th class="n">${t('f_marche')}</th>${fs.map(f => `<th class="n">${t('f_' + f.k)}</th>`).join('')}<th class="n">${A('r2aj', 'R² ' + t('e_aj'))}</th><th class="n">${A('r2', 'R² MEDAF')}</th></tr></thead><tbody>`
     + res.map(r => !r.apt ? '' : `<tr><td><b>${esc(r.tk)}</b></td>${r.apt.b.map((b, j) => `<td class="n">${j ? nb(b, 2) : pc(b * 52)}${etoiles(r.apt.p[j])}<br><span class="mut">(${nb(r.apt.t[j], 1)})</span></td>`).join('')}<td class="n">${nb(r.apt.r2aj * 100, 0)} %</td><td class="n">${nb(r.m.r2 * 100, 0)} %</td></tr>`).join('') + '</tbody></table></div>';
@@ -340,7 +371,7 @@ function rendu() {
       <div id="e-graphe"></div>${F ? `<div class="scroll" style="margin-top:12px">${tabPoids}</div>` : `<div class="empty">${t('e_singuliere')}</div>`}
       <p class="mut">${t('e_attention')}</p></div>
     ${F ? rejoindre(F, S, mu, wa, actuel, rf) : ''}
-    ${pistes(X, wa || choix.map(() => 1 / choix.length), ok, base, wa ? wa.total : 0)}
+    ${pistes(X, wa || choix.map(() => 1 / choix.length), ok, base, wa ? wa.total : 0, M, rf)}
     <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('e_stats', { ref: refTk === 'SPY' ? 'S&P 500 (SPY)' : 'Stoxx 600' })}</h2></div>
       <div class="scroll"><table class="ptab"><thead><tr><th>${t('c_titre')}</th><th class="n">${A('rendement', t('e_rend_ann'))}</th><th class="n">${A('volatilite', t('e_vol'))}</th><th class="n">${A('sharpe', 'Sharpe')}</th><th class="n">${A('mdd', t('e_mdd'))}</th><th class="n">${A('formes', t('e_asym'))}</th><th class="n">${A('formes', t('e_kurt'))}</th><th class="n">${A('jb', t('e_normal'))}</th><th class="n">${A('beta', 'β')}</th><th class="n">${A('alpha', 'α ' + t('e_annuel'))}</th><th class="n">${A('r2', 'R²')}</th><th class="n">${A('spec', t('e_vol_spec'))}</th></tr></thead><tbody>${ligneStats}</tbody></table></div>
       <p class="mut">${t('e_stats_d', { L })}</p></div>

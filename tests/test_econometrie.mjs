@@ -62,3 +62,12 @@ console.log('test_econometrie : OK');
   assert(L.length === 1 && L[0].tk === 'PEU' && L[0].volApres < L[0].volAvant && L[0].x > 0, 'diversifier');
   console.log('test diversifier : OK');
 }
+
+// Idées : à potentiel égal, le moins corrélé gagne ; à corrélation égale, le plus sous-évalué gagne
+{
+  const rm = Array.from({ length: 150 }, () => 0.002 + 0.02 * norm()), rp = rm.map(v => v * 1.2 + 0.01 * norm());
+  const indep = Array.from({ length: 150 }, () => 0.002 + 0.02 * norm()), lie = rm.map(v => v + 0.005 * norm());
+  const I = ECO.idees(rp, rm, [{ tk: 'LIE', r: lie, pot: 30, ke: 8 }, { tk: 'INDEP', r: indep, pot: 30, ke: 8 }, { tk: 'CHER', r: indep, pot: -40, ke: 8 }], 0.03);
+  assert(I[0].tk === 'INDEP' && I.findIndex(d => d.tk === 'CHER') > I.findIndex(d => d.tk === 'INDEP'), 'idees');
+  console.log('test idees : OK');
+}
