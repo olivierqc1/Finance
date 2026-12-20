@@ -475,7 +475,7 @@ function rendu() {
       <div class="seg" id="e-mode" style="margin-bottom:6px">${['prospectif', 'historique'].map(m => `<button data-m="${m}" aria-pressed="${(opt.mode || 'prospectif') === m}">${t('e_mode_' + m)}</button>`).join('')}</div>
       <p class="mut" style="margin:0 0 8px">${t('e_mode_d_' + (opt.mode || 'prospectif'))} ${COURS.aide('idees', '?')}</p>
       <label class="chk" style="margin-bottom:6px"><input type="checkbox" id="e-rouge" ${opt.rouge !== false ? 'checked' : ''}> <span style="color:var(--rouge)">${t('e_rouge_lbl')}</span> ${COURS.aide('deplacement', '?')}</label>
-      <div id="e-graphe"></div>${F ? `<div class="scroll" style="margin-top:12px">${tabPoids}</div>` : `<div class="empty">${t('e_singuliere')}</div>`}
+      <div id="e-graphe"></div><div id="e-prop"></div>${F ? `<div class="scroll" style="margin-top:12px">${tabPoids}</div>` : `<div class="empty">${t('e_singuliere')}</div>`}
       <p class="mut">${t('e_attention')}</p></div>
     ${F ? rejoindre(F, S, mu, wa, actuel, rf) : ''}
     ${htmlPistes}
@@ -498,6 +498,32 @@ function rendu() {
       F2.gain = Math.max(0, ECO.cibles(F2, Sall, muAll, ref).risque.r - ECO.cibles(F, S, mu, ref).risque.r); }
   }
   if (F) graphe(F, actifs, actuel, rf, F2, rouges, wa);
+  if (F2) $('#e-prop').innerHTML = proposition(F2, Sall, muAll, wa, actuel || F.tangent || F.minvar, rf, !!actuel);
+}
+
+// Portefeuille proposé sur la courbe rouge : même risque que le portefeuille actuel (sinon le tangent),
+// avec les meilleures idées ★. Montants à acheter ou vendre si les positions sont connues.
+function proposition(F2, Sall, muAll, wa, ref, rf, aPort) {
+  // Optimum brut de la courbe rouge, puis garde-fou de diversification : 10 % max. par idée ★ (30 % au total),
+  // le reste réparti comme sur la courbe bleue au même risque (tes titres seulement)
+  const k0 = choix.length, brut = ECO.cibles(F2, Sall, muAll, ref).risque.w, tks = [...choix, ...IDEES_GRAPHE.map(d => d.tk)], base = opt.base || 'EUR';
+  const ideesW = brut.slice(k0).map(v => Math.min(0.10, v)), tot = ideesW.reduce((x, y) => x + y, 0), fI = tot > 0.30 ? 0.30 / tot : 1;
+  const wi = ideesW.map(v => v * fI), si = wi.reduce((x, y) => x + y, 0);
+  const S0 = Sall.slice(0, k0).map(r => r.slice(0, k0)), bleu = ECO.cibles(ECO.frontiere(S0, muAll.slice(0, k0), rf, !!opt.court, 40) || F2, S0, muAll.slice(0, k0), ref).risque.w;
+  const p = ECO.point(Sall, muAll, [...bleu.slice(0, k0).map(v => v * (1 - si)), ...wi]);
+  const lignes = tks.map((tk, i) => ({ tk, a: aPort && i < choix.length ? wa[i] : 0, c: p.w[i] || 0, idee: i >= choix.length }))
+    .filter(l => l.c >= 0.01 || l.a >= 0.01).sort((x, y) => y.c - x.c);
+  const montant = l => { if (!aPort) return ''; const d = (l.c - l.a) * wa.total;
+    return Math.abs(d) < wa.total * 0.005 ? '<span class="mut">=</span>' : `<span class="${d > 0 ? 'pos' : 'neg'}">${d > 0 ? '+' : '−'}${nb(Math.abs(d), 0)} ${base}</span>`; };
+  const resume = q => `${pc(q.r)} <span class="mut">· ${pc(q.s)} · Sharpe ${nb((q.r - rf) / q.s, 2)}</span>`;
+  return `<div style="margin-top:14px;padding:12px;border:2px dashed var(--rouge);border-radius:10px">
+    <h3 style="margin:0 0 6px;color:var(--rouge)">${t('pr_titre')}</h3>
+    <p class="mut" style="margin-top:0">${t(aPort ? 'pr_d' : 'pr_d_sans')} ${t('pr_plafond')}</p>
+    <div class="scroll"><table class="cmp"><thead><tr><th></th>${aPort ? `<th>${t('e_actuel')}</th>` : ''}<th>${t('j_cible')}</th>${aPort ? `<th>${t('j_faire')}</th>` : ''}</tr></thead><tbody>
+    ${lignes.map(l => `<tr><td><b>${l.idee ? `<a href="#fiche/${esc(l.tk)}" style="color:var(--rouge)">${esc(l.tk)} ★</a>` : esc(l.tk)}</b></td>${aPort ? `<td class="n">${pc(l.a, 0)}</td>` : ''}<td class="n"><b>${pc(l.c, 0)}</b></td>${aPort ? `<td class="n">${montant(l)}</td>` : ''}</tr>`).join('')}
+    </tbody></table></div>
+    <p>${t('pr_avant')} ${resume(ref)}<br>${t('pr_apres')} <b>${resume(p)}</b></p>
+    <p class="alerte">${t('pr_note')}</p></div>`;
 }
 
 document.addEventListener('vue', e => { if (e.detail === 'eco') rendu(); });
