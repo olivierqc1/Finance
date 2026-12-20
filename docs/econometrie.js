@@ -241,6 +241,43 @@ function facteurs(ok, rfs) {
   }).filter(f => f.v.every(x => x != null));
 }
 
+
+// Analyse économétrique d'UN titre (tes titres ou une idée ★) : MEDAF + APT, coefficients, t de Newey-West,
+// p, significativité, R², tests de normalité et d'autocorrélation, et lecture en clair de ce qui le fait bouger.
+function analyseTitre(res, fs, Mx, rfs, rf) {
+  const liste = [...res.map(r => r.tk), ...IDEES_GRAPHE.filter(d => !choix.includes(d.tk)).map(d => d.tk)];
+  const tk = liste.includes(opt.titre) ? opt.titre : liste[0];
+  let r = res.find(x => x.tk === tk);
+  if (!r) { const d = IDEES_GRAPHE.find(x => x.tk === tk), y = d.r.map(v => v - rfs);
+    r = { tk, y, st: ECO.stats(d.r, rf), m: ECO.mco(y, Mx), apt: fs.length ? ECO.mcoMulti(y, [Mx, ...fs.map(f => f.v)]) : null }; }
+  const sig = p => p < 0.01 ? '***' : p < 0.05 ? '**' : p < 0.10 ? '*' : '';
+  const oui = p => p < 0.05 ? `<span class="pos"><b>${t('at_oui')}</b></span>` : p < 0.10 ? `<span class="mut">${t('at_faible')}</span>` : `<span class="mut">${t('at_non')}</span>`;
+  const noms = [t('at_alpha'), t('f_marche'), ...fs.map(f => t('f_' + f.k))], cles = ['alpha', 'marche', ...fs.map(f => f.k)];
+  const a = r.apt, lignes = a ? a.b.map((b, j) => ({ n: noms[j], k: cles[j], b: j ? b : b * 52, t: a.t[j], p: a.p[j] })) : [];
+  const tab = a ? `<div class="scroll"><table class="ptab"><thead><tr><th>${t('at_variable')}</th><th class="n">${t('at_coef')}</th><th class="n">${A_('nw', 't')}</th><th class="n">p</th><th>${A_('ttest', t('at_sig'))}</th></tr></thead><tbody>`
+    + lignes.map(l => `<tr><td>${l.n}</td><td class="n"><b>${l.k === 'alpha' ? pc(l.b) : nb(l.b, 2)}</b>${sig(l.p)}</td><td class="n">${nb(l.t, 2)}</td><td class="n">${nb(l.p, 3)}</td><td>${oui(l.p)}</td></tr>`).join('')
+    + `</tbody></table></div>` : `<div class="empty">${t('e_apt_bientot')}</div>`;
+  const moteurs = lignes.filter(l => l.k !== 'alpha' && l.p < 0.05).sort((x, y) => Math.abs(y.t) - Math.abs(x.t));
+  const phrases = moteurs.map(l => `<li><b>${l.n}</b> (β = ${nb(l.b, 2)}, t = ${nb(l.t, 1)}) : ${t('fx_' + l.k + (l.b > 0 ? '_pos' : '_neg'))}</li>`);
+  const s = r.st, m = r.m;
+  const tests = [
+    [A_('medaf', t('at_t_alpha')), `t = ${nb(m.t_a, 2)}`, nb(m.p_a, 3), t(m.p_a < 0.05 ? (m.a > 0 ? 'at_alpha_pos' : 'at_alpha_neg') : 'at_alpha_ns')],
+    [A_('beta', t('at_t_beta')), `β = ${nb(m.b, 2)}, t = ${nb(m.t_b, 1)}`, nb(m.p_b, 3), t(m.p_b < 0.05 ? 'at_beta_sig' : 'at_beta_ns')],
+    [A_('jb', 'Jarque-Bera'), `JB = ${nb(s.jb, 1)}`, nb(s.p_jb, 3), t(s.p_jb < 0.05 ? 'at_jb_non' : 'at_jb_oui')],
+    [A_('autocorr', t('at_autocorr')), `ρ₁ = ${nb(s.rho1, 2)}, z = ${nb(s.z_rho1, 1)}`, nb(2 * (1 - ECO.phi(Math.abs(s.z_rho1))), 3), t(Math.abs(s.z_rho1) > 1.96 ? 'at_ac_oui' : 'at_ac_non')]];
+  return `<div class="panel" id="e-titre" style="margin-bottom:20px"><div class="ph"><h2>${A_('apt', t('at_titre'))}</h2></div>
+    <p class="mut" style="margin-top:0">${t('at_intro', { n: r.y.length })}</p>
+    <label class="chk">${t('at_choisir')} <select id="e-titre-sel">${liste.map(x => `<option value="${esc(x)}" ${x === tk ? 'selected' : ''}>${esc(x)}${res.some(y => y.tk === x) ? '' : ' ★'}</option>`).join('')}</select></label>
+    <h3 style="margin:14px 0 4px">${t('at_moteurs', { t: esc(tk) })}</h3>
+    ${moteurs.length ? `<ul style="margin:0;padding-inline-start:1.2em">${phrases.join('')}</ul>` : `<p>${t('at_aucun')}</p>`}
+    <p>${t('at_r2', { m: nb(m.r2 * 100, 0), a: a ? nb(a.r2aj * 100, 0) : '—', s: nb(100 - (a ? a.r2aj : m.r2) * 100, 0) })}</p>
+    <h3 style="margin:14px 0 4px">${t('at_reg')}</h3>${tab}
+    <p class="mut">${t('at_legende')}</p>
+    <h3 style="margin:14px 0 4px">${t('at_tests')}</h3>
+    ${tests.map(x => `<div style="padding:8px 0;border-top:1px solid var(--line)"><b>${x[0]}</b> <span class="mut">· ${x[1]} · p = ${x[2]}</span><br>${x[3]}</div>`).join('')}</div>`;
+}
+const A_ = (k, l) => COURS.aide(k, l);
+
 function lecture(tk, s, m, apt, fs) {
   const l = [];
   l.push(t(m.b > 1.2 ? 'l_beta_haut' : m.b < 0.8 ? 'l_beta_bas' : 'l_beta_moy', { b: nb(m.b, 2), d: nb(m.b, 1) }));
@@ -330,7 +367,7 @@ function momentHtml(res, idees, fs, Mx, rfs) {
   }).filter(Boolean).sort((a, b) => b.sc - a.sc).slice(0, 8);
   const coul = { '+': 'var(--up)', '−': 'var(--rouge)', '·': 'var(--mut)', '!': 'var(--or)' };
   const verdict = sc => sc >= 3 ? ['pos', t('m_v_bon')] : sc === 2 ? ['', t('m_v_surv')] : ['mut', t('m_v_att')];
-  return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${COURS.aide('moment', t('m_titre'))}</h2></div>
+  return `<div class="panel" id="e-moment" style="margin-bottom:20px"><div class="ph"><h2>${COURS.aide('moment', t('m_titre'))}</h2></div>
     <p class="mut" style="margin-top:0">${t('m_intro')}</p>
     ${out.map(o => { const [c, v] = o.fnb ? ['', t('m_v_fnb')] : verdict(o.sc); return `<div class="sea"><h3>${esc(o.tk)}${o.idee ? ' <span style="color:var(--rouge)">★</span>' : ''} · <span class="${c}">${v}</span></h3>`
       + o.raisons.map(([s2, txt]) => `<div style="font-size:14px;margin-top:3px"><b style="color:${coul[s2]};display:inline-block;width:1.2em">${s2}</b>${txt}</div>`).join('') + '</div>'; }).join('')}
@@ -353,7 +390,7 @@ function attributionHtml(res, idees, fs, Mx, rfs) {
       + fac.map(f => barre(t('f_' + f.k), f.v, f.p < 0.1)).join('') + barre(t('a_spec'), exp, true)
       + `<p class="mut" style="margin:6px 0 0">${t(partSpec > 0.5 ? 'a_lire_spec' : 'a_lire_fact', { s: nb(partSpec * 100, 0), f: (fac.find(f => f.p < 0.1) || fac[0]) ? t('f_' + (fac.find(f => f.p < 0.1) || fac[0]).k) : '—' })}</p></div>`;
   };
-  return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${COURS.aide('attribution', t('a_titre'))}</h2></div>
+  return `<div class="panel" id="e-attrib" style="margin-bottom:20px"><div class="ph"><h2>${COURS.aide('attribution', t('a_titre'))}</h2></div>
     <p class="mut" style="margin-top:0">${t('a_intro')}</p>
     <div class="seg" id="e-horizon" style="margin-bottom:10px">${[4, 13, 26, 52].map(x => `<button data-h="${x}" aria-pressed="${x === h}">${t('a_h' + x)}</button>`).join('')}</div>
     ${lignes.map(bloc).join('')}</div>`;
@@ -393,14 +430,16 @@ function puces() {
 }
 
 function graphe(F, actifs, actuel, rf, F2, rouges, poids) {
-  const W = Math.max(300, $('#e-graphe').clientWidth || 640), H = Math.round(Math.min(340, Math.max(240, W * .55))), pl = 46, pr = 12, pt = 12, pb = 34;
+  const W = Math.max(300, $('#e-graphe').clientWidth || 640), H = Math.round(Math.min(460, Math.max(300, W * (W < 600 ? 0.85 : 0.55)))), pl = 46, pr = 44, pt = 12, pb = 34;
   // Zoom par défaut sur la frontière (les titres très volatils — crypto, petites capitalisations — écrasaient la courbe
   // dans le coin) ; « vue complète » montre tout
-  const complet = !!opt.complet, coeur = [...F.pts, ...(actuel ? [actuel] : [])];
-  const xMax = complet ? Infinity : Math.max(...coeur.map(p => p.s)) * 1.6;
+  // cadre centré sur la zone utile : variance minimale, tangent et ton portefeuille (la fin de la frontière, vers le
+  // titre le plus risqué, est coupée)
+  const complet = !!opt.complet, coeur = [F.minvar, F.tangent, actuel].filter(Boolean);
+  const xMax = complet ? Infinity : Math.max(...coeur.map(p => p.s)) * 1.5;
   const vis = p => p.s <= xMax, horsCadre = [...actifs, ...(rouges || [])].filter(p => !vis(p)).map(p => p.tk);
   actifs = actifs.filter(vis); const rougesV = (rouges || []).filter(vis);
-  const tous = [...coeur, ...actifs, ...(F2 ? F2.pts.filter(vis) : []), ...rougesV], xs = tous.map(p => p.s), ys = tous.map(p => p.r);
+  const tous = [...coeur, ...F.pts.filter(vis), ...actifs, ...(F2 ? F2.pts.filter(vis) : []), ...rougesV], xs = tous.map(p => p.s), ys = tous.map(p => p.r);
   const x0 = 0, x1 = Math.max(...xs) * 1.08, y0 = Math.min(0, rf, ...ys) - 0.02, y1 = Math.max(...ys) + 0.03;
   const X = v => pl + (v - x0) / (x1 - x0) * (W - pl - pr), Y = v => pt + (y1 - v) / (y1 - y0) * (H - pt - pb);
   const gx = [0, .25, .5, .75, 1].map(f => x0 + f * (x1 - x0)), gy = [0, .25, .5, .75, 1].map(f => y0 + f * (y1 - y0));
@@ -410,7 +449,12 @@ function graphe(F, actifs, actuel, rf, F2, rouges, poids) {
   const T = F.tangent, lmc = T && T.s ? `<line x1="${X(0)}" y1="${Y(rf)}" x2="${X(x1)}" y2="${Y(rf + (T.r - rf) / T.s * x1)}" stroke="var(--mut)" stroke-dasharray="4 4"/>` : '';
   // trop de titres : étiquettes seulement pour les positions qui pèsent au moins 5 % (ou les 8 plus gros rendements)
   const etiq = actifs.length <= 12 ? null : new Set(poids ? actifs.filter((a, i) => poids[i] >= 0.05).map(a => a.tk) : [...actifs].sort((a, b) => b.r - a.r).slice(0, 8).map(a => a.tk));
-  const pts = actifs.map(p => `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="3.5" fill="var(--mut)"/>${!etiq || etiq.has(p.tk) ? `<text x="${X(p.s) + 5}" y="${Y(p.r) - 5}">${esc(p.tk)}</text>` : ''}`).join('');
+  // étiquettes grises seulement là où elles ne chevauchent rien (les points restent tous dessinés)
+  const boites = [...coeur.map(p => [X(p.s), Y(p.r) - 14, 90, 18]), ...rougesV.map(p => [X(p.s), Y(p.r) - 18, 80, 16])];
+  const libre = (x, y, w) => !boites.some(([bx, by, bw, bh]) => x < bx + bw && x + w > bx && y < by + bh && y + 14 > by);
+  const pts = actifs.map(p => { const x = X(p.s) + 5, y = Y(p.r) - 17, w = p.tk.length * 7;
+    const ok = (!etiq || etiq.has(p.tk)) && x + w < W && libre(x, y, w); if (ok) boites.push([x, y, w, 14]);
+    return `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="3.5" fill="var(--mut)"/>${ok ? `<text x="${x}" y="${y + 12}">${esc(p.tk)}</text>` : ''}`; }).join('');
   const courbe2 = F2 ? `<path clip-path="url(#e-clip)" d="${F2.pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.s).toFixed(1)},${Y(p.r).toFixed(1)}`).join('')}" fill="none" stroke="var(--rouge)" stroke-width="2.5" stroke-dasharray="7 4"/>` : '';
   // étiquettes rouges décalées pour ne pas se chevaucher
   let dernier = -99; const ptsR = [...rougesV].sort((a, b) => Y(a.r) - Y(b.r)).map(p => { const ly = Math.max(Y(p.r) - 6, dernier + 14); dernier = ly;
@@ -485,20 +529,23 @@ function rendu() {
     + `<tr><td><b>${t('e_rend_att')}</b></td>${port.map(([, p]) => `<td><b>${pc(p.r)}</b></td>`).join('')}</tr>`
     + `<tr><td><b>${t('e_vol')}</b></td>${port.map(([, p]) => `<td><b>${pc(p.s)}</b></td>`).join('')}</tr>`
     + `<tr><td><b>Sharpe</b></td>${port.map(([, p]) => `<td><b>${nb((p.r - rf) / p.s, 2)}</b></td>`).join('')}</tr></tbody></table>`;
+  const nav = [['e-front', 'nav_front'], ['e-titre', 'nav_titre'], ['e-stats', 'nav_stats'], ['e-apt', 'nav_apt'], ['e-moment', 'nav_moment'], ['e-attrib', 'nav_attrib']];
   $('#e-res').innerHTML = `
-    <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${A('markowitz', t('e_frontiere'))}</h2></div>
+    <div class="seg" style="margin-bottom:12px;flex-wrap:wrap">${nav.map(([id, k]) => `<button data-aller="${id}">${t(k)}</button>`).join('')}</div>
+    <div class="panel" id="e-front" style="margin-bottom:20px"><div class="ph"><h2>${A('markowitz', t('e_frontiere'))}</h2></div>
       <p class="mut" style="margin-top:0">${t('e_frontiere_d', { n: ok.length, d: ok.length ? P.dates[ok[0]] : '' })}${opt.lw !== false ? ' ' + t('e_lw_d', { d: nb(C.delta * 100, 0) }) : ''}</p>
       <div class="seg" id="e-mode" style="margin-bottom:6px">${['prospectif', 'historique'].map(m => `<button data-m="${m}" aria-pressed="${(opt.mode || 'prospectif') === m}">${t('e_mode_' + m)}</button>`).join('')}</div>
       <p class="mut" style="margin:0 0 8px">${t('e_mode_d_' + (opt.mode || 'prospectif'))} ${COURS.aide('idees', '?')}</p>
       <label class="chk" style="margin-bottom:6px"><input type="checkbox" id="e-rouge" ${opt.rouge !== false ? 'checked' : ''}> <span style="color:var(--rouge)">${t('e_rouge_lbl')}</span> ${COURS.aide('deplacement', '?')}</label>
       <div id="e-graphe"></div><div id="e-prop"></div>${F ? `<div class="scroll" style="margin-top:12px">${tabPoids}</div>` : `<div class="empty">${t('e_singuliere')}</div>`}
       <p class="mut">${t('e_attention')}</p></div>
+    ${analyseTitre(res, fs, Mx, rfs, rf)}
     ${F ? rejoindre(F, S, mu, wa, actuel, rf) : ''}
     ${htmlPistes}
-    <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('e_stats', { ref: refTk === 'SPY' ? 'S&P 500 (SPY)' : 'Stoxx 600' })}</h2></div>
+    <div class="panel" id="e-stats" style="margin-bottom:20px"><div class="ph"><h2>${t('e_stats', { ref: refTk === 'SPY' ? 'S&P 500 (SPY)' : 'Stoxx 600' })}</h2></div>
       <div class="scroll"><table class="ptab"><thead><tr><th>${t('c_titre')}</th><th class="n">${A('rendement', t('e_rend_ann'))}</th><th class="n">${A('volatilite', t('e_vol'))}</th><th class="n">${A('sharpe', 'Sharpe')}</th><th class="n">${A('mdd', t('e_mdd'))}</th><th class="n">${A('formes', t('e_asym'))}</th><th class="n">${A('formes', t('e_kurt'))}</th><th class="n">${A('jb', t('e_normal'))}</th><th class="n">${A('beta', 'β')}</th><th class="n">${A('alpha', 'α ' + t('e_annuel'))}</th><th class="n">${A('r2', 'R²')}</th><th class="n">${A('spec', t('e_vol_spec'))}</th></tr></thead><tbody>${ligneStats}</tbody></table></div>
       <p class="mut">${t('e_stats_d', { L })}</p></div>
-    <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${A('apt', t('e_apt'))}</h2></div>
+    <div class="panel" id="e-apt" style="margin-bottom:20px"><div class="ph"><h2>${A('apt', t('e_apt'))}</h2></div>
       <p class="mut" style="margin-top:0">${t('e_apt_d')}</p>${tabApt}</div>
     ${momentHtml(res, IDEES_GRAPHE, fs, Mx, rfs)}
     ${attributionHtml(res, IDEES_GRAPHE, fs, Mx, rfs)}
@@ -550,6 +597,8 @@ $('#e-form').addEventListener('submit', e => { e.preventDefault(); const tk = $(
   if (!choix.includes(tk)) choix.push(tk); opt.t = choix; sauver(); $('#e-t').value = ''; $('#e-msg').textContent = ''; rendu(); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-horizon [data-h]'); if (!b) return; opt.horizon = +b.dataset.h; sauver(); rendu(); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-mode [data-m]'); if (!b) return; opt.mode = b.dataset.m; sauver(); rendu(); });
+$('#e-res').addEventListener('change', e => { if (e.target.id === 'e-titre-sel') { opt.titre = e.target.value; sauver(); rendu(); setTimeout(() => document.getElementById('e-titre')?.scrollIntoView({ block: 'start' }), 50); } });
+$('#e-res').addEventListener('click', e => { const b = e.target.closest('[data-aller]'); if (!b) return; document.getElementById(b.dataset.aller)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-complet') { opt.complet = e.target.checked; sauver(); rendu(); } });
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-rouge') { opt.rouge = e.target.checked; sauver(); rendu(); } });
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-sousval') { opt.sousval = e.target.checked; sauver(); rendu(); } });
