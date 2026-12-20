@@ -44,3 +44,17 @@ def test_sans_pics_change():
     from donnees_portefeuille import sans_pics
     assert sans_pics([0.70, 0.91, 0.69, 0.70]) == [0.70, None, 0.69, 0.70]
     assert sans_pics([1.0, 1.1, 1.2, 1.3]) == [1.0, 1.1, 1.2, 1.3]   # vraie tendance gardée
+
+
+def test_ajout_rapide(tmp_path, monkeypatch):
+    import json
+    import donnees_portefeuille as dp
+    f = tmp_path / "prix.json"
+    dates = [d.date().isoformat() for d in pd.date_range("2024-01-01", periods=30, freq="W-MON")]
+    f.write_text(json.dumps({"dates": dates, "titres": [], "cours": {"SPY": [1.0] * 30}, "reperes": {}, "change_usd": {}}))
+    idx = pd.to_datetime(dates)
+    monkeypatch.setattr(dp, "telecharger", lambda t, a: pd.DataFrame({"VA.TO": range(1, 31)}, index=idx, dtype=float))
+    monkeypatch.setattr(dp, "completer_extras", lambda titres: [x.pop("extra") for x in titres])
+    ok, ko = dp.ajouter(["va.to", "ZZZZ", "SPY"], str(f))
+    d = json.loads(f.read_text())
+    assert ok == ["VA.TO"] and ko == ["ZZZZ"] and d["cours"]["VA.TO"][-1] == 30.0 and d["titres"][0]["d"] == "CAD"

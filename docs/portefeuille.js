@@ -23,6 +23,8 @@ function lignesCompte(compte, lignes) {
   }
   return [...m.values()];
 }
+window.lienAjout = tk => 'https://github.com/olivierqc1/Finance/issues/new?title=' + encodeURIComponent('Ajouter ' + tk) + '&body=' + encodeURIComponent('Ajout automatique au site (cours sur 3 ans).');
+const lienAjout = window.lienAjout;
 window.lignesCompte = compte => lignesCompte(compte, lire().lignes);
 const vueCompte = () => etat.vue && (etat.vue === 'tous' || COMPTES.includes(etat.vue)) ? etat.vue : 'tous';
 
@@ -157,7 +159,7 @@ $('#p-form').addEventListener('submit', e => {
   e.preventDefault(); if (!P) return;
   const tk = trouver($('#p-t').value), q = parseFloat($('#p-q').value), pr = parseFloat($('#p-pr').value);
   if (!tk) { const brut = $('#p-t').value.split(' — ')[0].trim().toUpperCase();
-    $('#p-msg').innerHTML = esc(t('inconnu')) + ' ' + t('ajout_extra', { t: esc(brut), lien: 'https://github.com/olivierqc1/Finance/edit/main/univers_extra.txt' }); $('#p-msg').className = 'msg neg'; return; }
+    $('#p-msg').innerHTML = esc(t('inconnu')) + ' ' + t('ajout_extra', { t: esc(brut), lien: lienAjout(brut) }); $('#p-msg').className = 'msg neg'; return; }
   if (!(q > 0)) return msg(t('quantite') + ' ?', true);
   const c = $('#p-compte').value, ex = etat.lignes.find(l => l.t === tk && compteDe(l) === c);
   if (ex) { ex.q = q; ex.c = c; if (pr > 0) ex.pr = pr; } else etat.lignes.push({ t: tk, q, c, ...(pr > 0 ? { pr } : {}) });

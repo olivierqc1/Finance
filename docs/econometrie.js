@@ -308,7 +308,7 @@ document.addEventListener('vue', e => { if (e.detail === 'eco') rendu(); });
 document.addEventListener('langue', () => { if (!$('#v-eco').hidden) rendu(); });
 addEventListener('resize', () => { if (!$('#v-eco').hidden) rendu(); });
 $('#e-form').addEventListener('submit', e => { e.preventDefault(); const tk = $('#e-t').value.split(' — ')[0].trim().toUpperCase();
-  if (!P?.cours[tk]) { $('#e-msg').textContent = t('inconnu'); return; }
+  if (!P?.cours[tk]) { $('#e-msg').innerHTML = esc(t('inconnu')) + ' ' + t('ajout_extra', { t: esc(tk), lien: window.lienAjout ? window.lienAjout(tk) : '#' }); return; }
   if (!choix.includes(tk)) choix.push(tk); opt.t = choix; sauver(); $('#e-t').value = ''; $('#e-msg').textContent = ''; rendu(); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-cible [data-c]'); if (!b) return; opt.cible = b.dataset.c; sauver(); rendu(); });
 $('#e-puces').addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; choix = choix.filter(x => x !== b.dataset.x); opt.t = choix; sauver(); rendu(); });

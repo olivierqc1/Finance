@@ -54,7 +54,8 @@ CHANGE = {"EUR": ("EURUSD=X", False), "GBP": ("GBPUSD=X", False), "CHF": ("CHF=X
           "DKK": ("DKK=X", True), "SEK": ("SEK=X", True), "CAD": ("CAD=X", True),
           "NOK": ("NOK=X", True), "JPY": ("JPY=X", True), "HKD": ("HKD=X", True), "AUD": ("AUDUSD=X", False)}
 SUFFIXES = {".MC": "EUR", ".DE": "EUR", ".PA": "EUR", ".AS": "EUR", ".MI": "EUR", ".BR": "EUR",
-            ".HE": "EUR", ".L": "GBp", ".SW": "CHF", ".CO": "DKK", ".ST": "SEK", ".TO": "CAD"}
+            ".HE": "EUR", ".L": "GBp", ".SW": "CHF", ".CO": "DKK", ".ST": "SEK", ".TO": "CAD",
+            ".V": "CAD", ".NE": "CAD", ".CN": "CAD"}
 
 
 def sans_pics(v: list, seuil: float = 0.06) -> list:
@@ -130,11 +131,43 @@ def fiches() -> list[dict]:
     return uniques
 
 
+def ajouter(tickers: list[str], chemin: str, annees: int = 3) -> tuple[list[str], list[str]]:
+    """Ajoute des titres à un prix.json existant sans tout retélécharger (quelques secondes).
+    Renvoie (ajoutés, introuvables)."""
+    with open(chemin, encoding="utf-8") as fh:
+        d = json.load(fh)
+    nouveaux = [t for t in dict.fromkeys(x.strip().upper() for x in tickers) if t and t not in d["cours"]]
+    if not nouveaux:
+        return [], []
+    try:
+        prix = telecharger(nouveaux, annees)
+    except RuntimeError:
+        return [], nouveaux
+    prix = prix[prix.index.dayofweek < 5]
+    prix.index = [i.date().isoformat() for i in prix.index]
+    prix = prix.reindex(d["dates"])                 # mêmes semaines que le reste du fichier
+    titres = [{"t": t, "n": "", "s": "", "p": "", "c": "Actions", "d": devise(t), "extra": True}
+              for t in nouveaux if t in prix and prix[t].notna().sum() >= 20]
+    completer_extras(titres)
+    for f in titres:
+        d["cours"][f["t"]] = [None if pd.isna(v) else float(f"{v:.5g}") for v in prix[f["t"]]]
+        d["titres"].append(f)
+    with open(chemin, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False, separators=(",", ":"))
+    ok = [f["t"] for f in titres]
+    return ok, [t for t in nouveaux if t not in ok]
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--annees", type=int, default=3)
     p.add_argument("--sortie", default="docs/prix.json")
+    p.add_argument("--ajouter", help="tickers séparés par des virgules : ajout rapide à un prix.json existant")
     a = p.parse_args()
+    if a.ajouter:
+        ok, ko = ajouter(a.ajouter.replace(" ", ",").split(","), a.sortie, a.annees)
+        print("AJOUTES=" + ",".join(ok)); print("INTROUVABLES=" + ",".join(ko))
+        return
 
     titres = fiches()
     completer_extras(titres)

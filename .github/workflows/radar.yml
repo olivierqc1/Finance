@@ -18,7 +18,9 @@ permissions:
   id-token: write
 
 concurrency:
-  group: radar
+  # Relevé et ajout de titres partagent « donnees » ; un simple push (republication du site) a son propre groupe
+  # pour ne jamais annuler un relevé en attente.
+  group: ${{ github.event_name == 'push' && 'site' || 'donnees' }}
   cancel-in-progress: false
 
 jobs:
