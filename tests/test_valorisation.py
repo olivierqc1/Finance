@@ -78,3 +78,20 @@ def test_etats_financiers_ifrs_interets_en_financement(monkeypatch):
     assert et["interets_en_financement"]
     assert abs(et["fcff"] - 5.8) < 1e-9             # 10 − 3 − 1 − 1 × 0,2
     assert et["fcfe"] == 3.0                        # 10 − 3 − 1 − 1 − 2
+
+
+def test_valeur_rapide():
+    import pandas as pd
+    import valorisation as v
+    tous = pd.DataFrame([
+        {"ticker": "AAA", "groupe": "Santé", "cap": 100e9, "fcf": 8e9, "beta": 1.0, "croissance": 5.0, "devise": "USD", "devise_fin": "USD",
+         "pe": 10.0, "pe_prevu": 9.0, "ve_ebitda": 7.0, "p_ventes": 2.0, "p_b": 2.0, "rdt_div": 3.0, "roe": 20.0, "distribution": 0.4,
+         "cible": 120.0, "prix": 100.0},
+        {"ticker": "BBB", "groupe": "Santé", "cap": 100e9, "fcf": -1e9, "beta": 1.0, "croissance": 5.0, "devise": "USD", "devise_fin": "USD",
+         "pe": 30.0, "pe_prevu": 27.0, "ve_ebitda": 21.0, "p_ventes": 6.0, "p_b": 6.0, "rdt_div": None, "roe": None, "distribution": None,
+         "cible": None, "prix": 50.0}])
+    med = tous.groupby("groupe")[["pe", "pe_prevu", "ve_ebitda", "p_ventes", "p_b"]].median()
+    r = {x["t"]: x for x in v.valeur_rapide(tous, med, 0.04, 0.05, 0.025)}
+    assert r["AAA"]["decote"] < 0 < r["BBB"]["decote"]          # AAA moins cher que la médiane du secteur
+    assert r["AAA"]["fcfe"] > 0 and r["AAA"]["ddm"] is not None and r["AAA"]["analystes"] == 20.0
+    assert r["BBB"]["fcfe"] is None and r["BBB"]["pot"] is None   # FCF négatif : pas de modèle

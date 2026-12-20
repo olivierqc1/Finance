@@ -263,7 +263,36 @@ def modeles_valeur(d: dict, et: dict, rf: float, prime: float, g_terminal: float
 SECTEURS_EUROPE: dict[str, str] = {}   # ticker -> secteur, réutilisé par donnees_portefeuille.py
 
 
-def valoriser(marche: str, cibles: pd.DataFrame, univ: pd.DataFrame, hyp) -> list[dict]:
+def valeur_rapide(tous: pd.DataFrame, med: pd.DataFrame, rf: float, prime: float, g_terminal: float) -> list[dict]:
+    """
+    Valorisation légère de TOUT l'univers (sans états financiers détaillés, donc rapide) :
+      - décote moyenne vs la médiane du secteur sur P/E, P/E prévu, VE/EBITDA, P/ventes, P/B ;
+      - FCFE « rapide » : flux de trésorerie disponible Yahoo (après intérêts, avant rémunération en actions)
+        actualisé au coût des fonds propres avec la même trajectoire de croissance que modeles_valeur() ;
+      - DDM si dividende ; cible moyenne des analystes.
+    Potentiel = médiane des modèles disponibles. Sert à l'onglet Économétrie (titres sous-évalués).
+    """
+    out = []
+    for _, d in tous.iterrows():
+        m = med.loc[d["groupe"]] if d["groupe"] in med.index else pd.Series(dtype=float)
+        ecarts = [(d[c] / m[c] - 1) * 100 for c in RATIOS if pd.notna(d[c]) and pd.notna(m.get(c)) and m.get(c)]
+        mod = modeles_valeur(d.to_dict(), {}, rf, prime, g_terminal)          # DDM seulement (pas d'états)
+        cap, fcf = d.get("cap"), d.get("fcf")
+        meme = not d.get("devise_fin") or d.get("devise_fin") == str(d.get("devise") or "").replace("GBp", "GBP")
+        if pd.notna(cap) and cap > 0 and pd.notna(fcf) and fcf > 0 and meme and d.get("devise") != "GBp":
+            mod["fcfe"] = round((fcf * facteur(mod["g0"] / 100, mod["ke"] / 100, g_terminal) / cap - 1) * 100, 1)
+        pots = [mod[k] for k in ("fcfe", "ddm") if k in mod]
+        out.append({"t": d["ticker"], "secteur": d["groupe"],
+                    "decote": round(float(np.mean(ecarts)), 1) if ecarts else None,
+                    "pe": d["pe_prevu"] if pd.notna(d["pe_prevu"]) else d["pe"],
+                    "pe_sect": m.get("pe_prevu") if pd.notna(d["pe_prevu"]) else m.get("pe"),
+                    "fcfe": mod.get("fcfe"), "ddm": mod.get("ddm"), "ke": mod.get("ke"), "g0": mod.get("g0"),
+                    "pot": round(float(np.median(pots)), 1) if pots else None,
+                    "analystes": round((d["cible"] / d["prix"] - 1) * 100, 1) if pd.notna(d["cible"]) and pd.notna(d["prix"]) and d["prix"] else None})
+    return [{k: (None if isinstance(v, float) and np.isnan(v) else v) for k, v in o.items()} for o in out]
+
+
+def valoriser(marche: str, cibles: pd.DataFrame, univ: pd.DataFrame, hyp, rapides: list | None = None) -> list[dict]:
     with ThreadPoolExecutor(max_workers=6) as ex:
         infos = dict(zip(univ["ticker"], ex.map(lire_info, univ["ticker"])))
     tous = pd.DataFrame([ligne(tk, i) for tk, i in infos.items() if i])
@@ -279,6 +308,8 @@ def valoriser(marche: str, cibles: pd.DataFrame, univ: pd.DataFrame, hyp) -> lis
 
     comp = ["pe", "pe_prevu", "ve_ebitda", "p_ventes", "p_b", "roe", "rdt_fcf", "rdt_div", "croissance", "marge_op"]
     med = tous.groupby("groupe")[comp].median()
+    if rapides is not None:
+        rapides += valeur_rapide(tous, med, *hyp)
     lignes = []
     for _, r in cibles.iterrows():
         d = tous[tous["ticker"] == r["ticker"]]
@@ -347,18 +378,23 @@ def main():
             a.taux_sans_risque, source_rf = 4.3, "valeur par défaut (^TNX indisponible)"
     print(f"Taux sans risque : {a.taux_sans_risque} % — {source_rf}")
     hyp = (a.taux_sans_risque / 100, a.prime_risque / 100, a.croissance_terminale / 100)
-    lignes = []
+    lignes, rapides = [], []
     for marche, univ in (("S&P 500", univers_sp500), ("Europe", univers_europe)):
         cibles = releve[(releve["marche"] == marche) & (releve["baisse"] <= a.baisse_min)]
-        if cibles.empty:
-            continue
         try:
             u = univ()
         except Exception as e:
             print(f"{marche} : univers indisponible ({e})")
             continue
         print(f"{marche} : {len(cibles)} actions en baisse ; ratios de {len(u)} titres…")
-        lignes += valoriser(marche, cibles, u, hyp)
+        lignes += valoriser(marche, cibles, u, hyp, rapides)
+    if rapides:
+        dossier = os.path.dirname(a.sortie) or "."
+        os.makedirs(dossier, exist_ok=True)
+        with open(os.path.join(dossier, "valeur_univers.json"), "w", encoding="utf-8") as fh:
+            json.dump({"maj": dt.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"), "taux_sans_risque": a.taux_sans_risque,
+                       "titres": rapides}, fh, ensure_ascii=False, separators=(",", ":"))
+        print(f"valeur_univers.json : {len(rapides)} titres")
     if not lignes:
         raise RuntimeError("Aucune donnée de valorisation reçue de Yahoo")
 
