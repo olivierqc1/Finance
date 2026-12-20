@@ -110,6 +110,23 @@ function pasApasHtml(v) {
     <div class="scroll" style="margin-top:12px"><table class="ptab">${pont}<tr style="font-weight:600"><td>${t('p_pot')}</td><td class="n ${cls(pot)}">${pct(pot)}</td></tr></table></div>
     <p class="mut">${[m.fcfe != null ? `FCFE ${pct(m.fcfe)}` : '', m.ddm != null ? `DDM ${pct(m.ddm)}` : '', v.potentiel_dcf != null ? `${t('pot_central')} ${pct(v.potentiel_dcf)}` : ''].filter(Boolean).join(' · ')}. ${t('p_note')}</p></div>`;
 }
+// Sensibilité du DCF (FCFF) au CMPC et à la croissance terminale, et DCF inversé : ce que le cours actuel suppose.
+function facteurDCF(g0, k, gt) { let v = 0, f = 1; for (let i = 1; i <= 10; i++) { f *= 1 + g0 + (gt - g0) * (i - 1) / 9; v += f / (1 + k) ** i; } return v + f * (1 + gt) / (k - gt) / (1 + k) ** 10; }
+function sensibiliteHtml(v) {
+  const m = v && v.modeles; if (!m || m.fcff_base == null || m.wacc == null || !m.cap) return '';
+  const w0 = m.wacc / 100, g0 = m.g0 / 100, net = (m.dette || 0) - (m.treso || 0);
+  const pot = (w, gt) => (m.fcff_base * facteurDCF(g0, w, gt) - net) / m.cap - 1;
+  const ws = [-0.02, -0.01, 0, 0.01, 0.02].map(d => w0 + d).filter(w => w > 0.045), gs = [0.015, 0.025, 0.035];
+  const cell = x => `<td class="n ${x >= 0 ? 'pos' : 'neg'}">${pct(x * 100)}</td>`;
+  const tab = `<table class="ptab"><tr><th>${t('s_wacc')} ↓ · g →</th>${gs.map(g => `<th class="n">${nb(g * 100, 1)} %</th>`).join('')}</tr>`
+    + ws.map(w => `<tr${Math.abs(w - w0) < 1e-9 ? ' style="font-weight:600"' : ''}><td>${nb(w * 100, 1)} %</td>${gs.map(g => cell(pot(w, g))).join('')}</tr>`).join('') + '</table>';
+  let seuil = null; for (let w = w0; w < 0.4; w += 0.0025) if (pot(w, 0.025) < 0) { seuil = w; break; }
+  const fcfImpl = (m.cap + net) / facteurDCF(g0, w0, 0.025);
+  return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('s_titre')}</h2></div>
+    <p class="mut" style="margin-top:0">${t('s_d')}</p><div class="scroll">${tab}</div>
+    <p>${t('s_inverse', { s: seuil ? nb(seuil * 100, 1) + ' %' : '> 40 %', w: nb(w0 * 100, 1) + ' %', f: mm(fcfImpl / 1e6), f0: mm(m.fcff_base / 1e6), r: nb((fcfImpl / m.fcff_base - 1) * 100, 0) })}</p>
+    <p class="mut">${t('s_lire')}</p></div>`;
+}
 function afficher() {
   const H = (V && V.hypotheses) || {};
   const f = F, pire = [...f.seances].sort((a, b) => a.variation - b.variation)[0];
@@ -129,6 +146,7 @@ function afficher() {
     </div>
     ${etatsHtml(f.etats, (f.infos || {}).devise)}
     ${pasApasHtml(V && V.actions ? V.actions.find(a => a.ticker === f.ticker) : null)}
+    ${sensibiliteHtml(V && V.actions ? V.actions.find(a => a.ticker === f.ticker) : null)}
     <div class="grid2">
       <div class="panel"><div class="ph"><h2>${t('pourquoi')}</h2></div><p class="mut" style="margin-top:0">${t('pourquoi_d')}</p>
         ${f.seances.map(s => `<div class="sea"><h3><span class="neg">${pct(s.variation)}</span> ${fd(s.date)} ${s.resultats ? `<span class="pill res">${t('resultats_badge', { d: fd(s.resultats) })}</span>` : ''}</h3>
