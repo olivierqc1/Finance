@@ -34,7 +34,7 @@ import pandas as pd
 import yfinance as yf
 
 from radar import univers_europe, univers_sp500
-from yahoo import telecharger_robuste
+from yahoo import rendement_dividende, telecharger_robuste
 
 # Secteurs Yahoo (Europe) -> mêmes libellés que les secteurs GICS du S&P 500
 SECTEURS_YAHOO = {
@@ -108,8 +108,7 @@ def ligne(tk: str, i: dict) -> dict:
          "nom_yahoo": i.get("shortName") or i.get("longName"), "industrie": i.get("industry") or "",
          "dette": i.get("totalDebt"), "tresorerie": i.get("totalCash"), "devise_fin": i.get("financialCurrency"),
          "distribution": i.get("payoutRatio"),
-         "roe": _pct(i.get("returnOnEquity")), "rdt_div": _pct(i.get("dividendYield")) if (i.get("dividendYield") or 0) < 1
-         else i.get("dividendYield")}
+         "roe": _pct(i.get("returnOnEquity")), "rdt_div": rendement_dividende(i)}
     for cle, (champ, _) in RATIOS.items():
         v = i.get(champ)
         r[cle] = v if isinstance(v, (int, float)) and 0 < v < 500 else None  # négatif = non significatif

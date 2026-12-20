@@ -24,3 +24,13 @@ def test_reessaie_les_titres_manquants(monkeypatch):
     assert set(d["Close"].columns) == {"AAA", "BBB", "CCC"}
     assert d["Close"]["BBB"].notna().all()
     assert ["BBB"] in appels                      # redemandé seul
+
+
+def test_rendement_dividende():
+    from yahoo import rendement_dividende
+    # MSFT 2026 : dividendYield en % (0,66) ; avant le correctif, il devenait 66 %
+    assert abs(rendement_dividende({"dividendRate": 3.32, "currentPrice": 500.0, "dividendYield": 0.66}) - 0.664) < 1e-3
+    assert rendement_dividende({"trailingAnnualDividendYield": 0.031}) == 3.1
+    assert rendement_dividende({"dividendYield": 2.5}) == 2.5
+    assert rendement_dividende({"dividendRate": 0, "currentPrice": 10}) is None
+    assert rendement_dividende({}) is None

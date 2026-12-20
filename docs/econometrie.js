@@ -235,7 +235,7 @@ function lecture(tk, s, m, apt, fs) {
   return `<div class="sea"><h3>${esc(tk)}</h3><ul style="margin:0;padding-inline-start:1.2em">${l.map(x => `<li>${x}</li>`).join('')}</ul></div>`;
 }
 
-const sousEvalG = v => v && v.pot != null && v.pot >= 10 && v.decote != null && v.decote <= 0;
+const sousEvalG = v => v && v.pot != null && v.pot >= 10 && v.pot <= 150 && v.decote != null && v.decote <= 0;
 function pistes(X, w, ok, base, total, M, rf) {
   const rp = ok.map((_, k) => X.reduce((s, a, j) => s + w[j] * a[k], 0)), cands = [];
   for (const f of P.titres) {

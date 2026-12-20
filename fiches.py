@@ -34,7 +34,7 @@ import requests
 import yfinance as yf
 
 from univers_europe import EURO_STOXX_50, PAYS_EUROPE
-from yahoo import telecharger_robuste
+from yahoo import rendement_dividende, telecharger_robuste
 
 SEUILS = {"S&P 500": -30, "Europe": -25, "Asie": -20}
 # Langue de Google News selon la place de cotation (les articles locaux expliquent mieux les chutes)
@@ -110,9 +110,7 @@ def infos(tk: str) -> dict:
         i = yf.Ticker(tk).info or {}
     except Exception:
         return {}
-    rdt = i.get("dividendYield")
-    if isinstance(rdt, (int, float)) and rdt < 1:      # selon la version de yfinance : 0,034 ou 3,4
-        rdt *= 100
+    rdt = rendement_dividende(i)
     ex = i.get("exDividendDate")
     return {"rdt_div": round(rdt, 2) if isinstance(rdt, (int, float)) else None,
             "ex_div": dt.datetime.utcfromtimestamp(ex).date().isoformat() if isinstance(ex, (int, float)) else None,

@@ -63,3 +63,19 @@ def telecharger_robuste(tickers, champs=("Close",), paquet: int = 150, essais: i
     if out[champs[0]].empty:
         raise RuntimeError("Téléchargement des cours impossible (Yahoo injoignable ou limite de requêtes)")
     return out
+
+
+def rendement_dividende(i: dict) -> float | None:
+    """
+    Rendement du dividende en %, robuste aux versions de yfinance. « dividendYield » est en % depuis 2025
+    (0,66 = 0,66 %), mais était une fraction avant : le deviner faisait passer 0,66 % pour 66 %.
+    On le calcule donc d'abord par dividende annuel / cours, puis par trailingAnnualDividendYield (fraction).
+    """
+    taux, prix = i.get("dividendRate"), i.get("currentPrice") or i.get("regularMarketPrice")
+    if isinstance(taux, (int, float)) and isinstance(prix, (int, float)) and prix > 0:
+        return taux / prix * 100 if taux > 0 else None
+    tr = i.get("trailingAnnualDividendYield")
+    if isinstance(tr, (int, float)) and 0 < tr < 0.5:
+        return tr * 100
+    dy = i.get("dividendYield")
+    return dy if isinstance(dy, (int, float)) and 0 < dy < 30 else None
