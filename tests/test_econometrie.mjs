@@ -80,3 +80,11 @@ console.log('test_econometrie : OK');
   assert(Math.abs(A.contrib[0]) > Math.abs(A.residu), 'facteur dominant');
   console.log('test attribution : OK');
 }
+
+// Moment : RSI bas après une série de baisses, rebond détecté
+{
+  const r = [...Array(30).fill(0.005), ...Array(12).fill(-0.03), 0.02, 0.02, 0.01, 0.01];
+  const m = ECO.moment(r);
+  assert(m.rsi < 50 && m.m4 > 0 && m.m13 < 0 && m.vsMM40 < 0, 'moment');
+  console.log('test moment : OK');
+}

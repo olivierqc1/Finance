@@ -64,7 +64,7 @@ function mcoMulti(y, cols) {
   }
   const V = mult(mult(Q, S), Q), se = V.map((r, i) => Math.sqrt(Math.max(0, r[i])));
   const r2 = sst ? 1 - sse / sst : 0;
-  return { b, se, t: b.map((v, i) => v / se[i]), p: b.map((v, i) => pval(v / se[i])), r2, r2aj: 1 - (1 - r2) * (n - 1) / (n - k), n, L };
+  return { b, se, t: b.map((v, i) => v / se[i]), p: b.map((v, i) => pval(v / se[i])), r2, r2aj: 1 - (1 - r2) * (n - 1) / (n - k), n, L, se_e: Math.sqrt(sse / (n - k)) };
 }
 
 // ------------------------------------------------------------ matrices
@@ -200,14 +200,25 @@ function attribution(y, cols, reg, h) {
   return { total, alpha, contrib, residu: total - alpha - contrib.reduce((s, v) => s + v, 0), h: n - d };
 }
 
-return { moy, ecart, phi, pval, stats, mco, mcoMulti, cibles, diversifier, idees, attribution, inverse, covariance, simplexe, optLong, frontiere, point };
+// Indicateurs de moment d'achat sur des rendements hebdomadaires : RSI 14 semaines, écart à la moyenne 40 semaines
+// (≈ 200 séances), rendements 4 et 13 semaines.
+function moment(r) {
+  const n = r.length, p = [1]; for (const x of r) p.push(p[p.length - 1] * (1 + x));
+  const d = r.slice(-14); let g = 0, l = 0; for (const x of d) { if (x > 0) g += x; else l -= x; }
+  const rsi = l === 0 ? 100 : 100 - 100 / (1 + g / l);
+  const mm40 = p.slice(-40).reduce((s, v) => s + v, 0) / Math.min(40, p.length);
+  const cum = h => r.slice(-h).reduce((s, x) => s * (1 + x), 1) - 1;
+  return { rsi, vsMM40: p[p.length - 1] / mm40 - 1, m4: cum(4), m13: cum(13) };
+}
+
+return { moy, ecart, phi, pval, stats, mco, mcoMulti, cibles, diversifier, idees, attribution, moment, inverse, covariance, simplexe, optLong, frontiere, point };
 })();
 
 if (typeof module !== 'undefined') module.exports = ECO;
 
 // ------------------------------------------------------------ interface
 if (typeof document !== 'undefined') (() => {
-let P = null, idx = new Map(), choix = null, VU = new Map(), IDEES_GRAPHE = [];
+let P = null, idx = new Map(), choix = null, VU = new Map(), IDEES_GRAPHE = [], X_COUR = [], CAL_ECO = new Map();
 const CLE = 'radar-eco', opt = (() => { try { return JSON.parse(localStorage.getItem(CLE)) || {}; } catch (e) { return {}; } })();
 const sauver = () => { try { localStorage.setItem(CLE, JSON.stringify(opt)); } catch (e) {} };
 const pc = (v, d = 1) => v == null || isNaN(v) ? '—' : nb(v * 100, d) + ' %';
@@ -286,6 +297,37 @@ function pistes(X, w, ok, base, total, M, rf) {
   return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${COURS.aide('correl', t('d_titre'))}</h2></div>${blocI}<p class="mut" style="margin-top:0">${t('d_intro')}</p>
     <label class="chk" style="margin-bottom:8px"><input type="checkbox" id="e-sousval" ${opt.sousval ? 'checked' : ''}> <span>${t('v_filtre')}</span> ${COURS.aide('sousval', '?')}</label>
     <div class="two">${bloc(t('d_fnb'), L.filter(d => estFnb(d.tk)))}${bloc(t('d_actions'), L.filter(d => !estFnb(d.tk) && (!opt.sousval || sousEval(VU.get(d.tk)))))}</div><p class="mut">${t('d_note')}</p></div>`;
+}
+
+// « Bon moment pour acheter ? » : combine valorisation, excès de baisse propre au titre (résidu du modèle APT,
+// en écarts-types), RSI, rebond amorcé ou non, tendance 40 semaines et résultats proches.
+function momentHtml(res, idees, fs, Mx, rfs) {
+  if (!fs.length) return '';
+  const h = 13, cols = [Mx, ...fs.map(f => f.v)];
+  const lignes = [...idees.map(d => ({ tk: d.tk, r: d.r, idee: true })), ...res.map(r => ({ tk: r.tk, r: X_COUR[choix.indexOf(r.tk)], reg: r.apt, y: r.y }))]
+    .filter((l, i, a) => a.findIndex(x => x.tk === l.tk) === i);
+  const out = lignes.map(l => {
+    const y = l.y || l.r.map(v => v - rfs), reg = l.reg || ECO.mcoMulti(y, cols); if (!reg) return null;
+    const A = ECO.attribution(y, cols, reg, h), z = (A.residu + A.alpha) / (reg.se_e * Math.sqrt(A.h)), m = ECO.moment(l.r), v = VU.get(l.tk);
+    const raisons = []; let sc = 0;
+    if (sousEvalG(v)) { sc++; raisons.push(['+', t('m_val', { p: nb(potRobuste(v), 0) })]); }
+    if (z <= -1.5) { sc++; raisons.push(['+', t('m_exces', { x: nb(-(A.residu + A.alpha) * 100, 0), z: nb(z, 1) })]); }
+    else if (z >= 1.5) { sc--; raisons.push(['−', t('m_monte', { x: nb((A.residu + A.alpha) * 100, 0), z: nb(z, 1) })]); }
+    if (m.rsi < 35) { sc++; raisons.push(['+', t('m_rsi_bas', { r: nb(m.rsi, 0) })]); } else if (m.rsi > 70) { sc--; raisons.push(['−', t('m_rsi_haut', { r: nb(m.rsi, 0) })]); }
+    if (m.m13 < 0 && m.m4 > 0) { sc++; raisons.push(['+', t('m_rebond', { a: pc(m.m4), b: pc(m.m13) })]); }
+    else if (m.m4 < -0.05) { sc--; raisons.push(['−', t('m_couteau', { a: pc(m.m4) })]); }
+    raisons.push(['·', t(m.vsMM40 >= 0 ? 'm_tend_ok' : 'm_tend_ko', { x: pc(Math.abs(m.vsMM40)) })]);
+    const dres = CAL_ECO.get(l.tk); if (dres) { const j = Math.round((new Date(dres) - new Date()) / 864e5); if (j >= 0 && j <= 21) raisons.push(['!', t('m_resultats', { j, d: dres })]); }
+    const f = idx.get(l.tk), fnb = f && (f.s === 'FNB' || f.c !== 'Actions');
+    return { tk: l.tk, idee: l.idee, sc, raisons, fnb };
+  }).filter(Boolean).sort((a, b) => b.sc - a.sc).slice(0, 8);
+  const coul = { '+': 'var(--up)', '−': 'var(--rouge)', '·': 'var(--mut)', '!': 'var(--or)' };
+  const verdict = sc => sc >= 3 ? ['pos', t('m_v_bon')] : sc === 2 ? ['', t('m_v_surv')] : ['mut', t('m_v_att')];
+  return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${COURS.aide('moment', t('m_titre'))}</h2></div>
+    <p class="mut" style="margin-top:0">${t('m_intro')}</p>
+    ${out.map(o => { const [c, v] = o.fnb ? ['', t('m_v_fnb')] : verdict(o.sc); return `<div class="sea"><h3>${esc(o.tk)}${o.idee ? ' <span style="color:var(--rouge)">★</span>' : ''} · <span class="${c}">${v}</span></h3>`
+      + o.raisons.map(([s2, txt]) => `<div style="font-size:14px;margin-top:3px"><b style="color:${coul[s2]};display:inline-block;width:1.2em">${s2}</b>${txt}</div>`).join('') + '</div>'; }).join('')}
+    <p class="mut">${t('m_note')}</p></div>`;
 }
 
 function attributionHtml(res, idees, fs, Mx, rfs) {
@@ -382,7 +424,7 @@ function rendu() {
   const T = P.dates.length, debut = Math.max(1, T - nSem);
   const ok = [...Array(T).keys()].filter(i => i >= debut && R.every(r => r[i] != null) && Rm[i] != null);
   if (ok.length < 52) { $('#e-res').innerHTML = `<div class="empty">${t('e_court', { n: ok.length })}</div>`; return; }
-  const X = R.map(r => ok.map(i => r[i])), M = ok.map(i => Rm[i]), rfs = rf / 52;
+  const X = R.map(r => ok.map(i => r[i])), M = ok.map(i => Rm[i]), rfs = rf / 52; X_COUR = X;
   const wa = poidsActuels(choix);
   const htmlPistes = pistes(X, wa || choix.map(() => 1 / choix.length), ok, base, wa ? wa.total : 0, M, rf);   // remplit IDEES_GRAPHE
   // Rendement espéré : « prospectif » (par défaut) = MEDAF r_f + β × 5 % (+ potentiel de valeur / 5 ans pour les actions valorisées),
@@ -441,6 +483,7 @@ function rendu() {
       <p class="mut">${t('e_stats_d', { L })}</p></div>
     <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${A('apt', t('e_apt'))}</h2></div>
       <p class="mut" style="margin-top:0">${t('e_apt_d')}</p>${tabApt}</div>
+    ${momentHtml(res, IDEES_GRAPHE, fs, Mx, rfs)}
     ${attributionHtml(res, IDEES_GRAPHE, fs, Mx, rfs)}
     <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('e_lecture')}</h2></div>
       <p class="mut" style="margin-top:0">${t('e_lecture_d')}</p>${res.map(r => lecture(r.tk, r.st, r.m, r.apt, fs)).join('')}</div>
@@ -476,6 +519,7 @@ $('#e-compte').addEventListener('change', () => { opt.compte = $('#e-compte').va
 [['#e-base', 'base'], ['#e-ans', 'ans'], ['#e-ref', 'ref'], ['#e-rf', 'rf']].forEach(([s, k]) => $(s).addEventListener('change', () => { opt[k] = $(s).value; sauver(); rendu(); }));
 [['#e-court', 'court'], ['#e-lw', 'lw']].forEach(([s, k]) => $(s).addEventListener('change', () => { opt[k] = $(s).checked; sauver(); rendu(); }));
 
+chargerJSON('calendrier.json').then(c => { CAL_ECO = new Map((c?.resultats || []).map(x => [x.ticker, x.date])); }).catch(() => {});
 chargerJSON('valeur_univers.json').then(v => { VU = new Map((v?.titres || []).map(x => [x.t, x])); if (P && !$('#v-eco').hidden) rendu(); }).catch(() => {});
 chargerJSON('prix.json').then(d => { P = d; idx = new Map(d.titres.map(f => [f.t, f]));
   $('#e-liste').innerHTML = d.titres.map(f => `<option value="${esc(f.t)} — ${esc(f.n || '')}"></option>`).join('');
