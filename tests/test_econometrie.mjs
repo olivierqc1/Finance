@@ -33,3 +33,14 @@ for (let i = 1; i < Fl.pts.length; i++) assert(Fl.pts[i].r >= Fl.pts[i - 1].r - 
 const X = [0, 1, 2].map(() => Array.from({ length: 60 }, () => 0.02 * norm()));
 const C = ECO.covariance(X, true); assert(C.delta >= 0 && C.delta <= 1); proche(C.S[0][1], C.S[1][0], 1e-15, 'symétrie');
 console.log('test_econometrie : OK');
+
+// APT : régression multiple retrouve des expositions connues
+{
+  const f1 = Array.from({ length: 300 }, () => 0.02 * norm()), f2 = Array.from({ length: 300 }, () => 0.01 * norm());
+  const y = f1.map((v, i) => 0.0005 + 0.9 * v - 0.6 * f2[i] + 0.005 * norm());
+  const r = ECO.mcoMulti(y, [f1, f2]);
+  proche(r.b[1], 0.9, 0.05, 'APT b1'); proche(r.b[2], -0.6, 0.1, 'APT b2'); assert(r.p[1] < 0.01 && r.r2aj <= r.r2);
+  const m1 = ECO.mco(y, f1), r1 = ECO.mcoMulti(y, [f1]);
+  proche(r1.b[1], m1.b, 1e-10, 'cohérence MCO simple'); proche(r1.se[1], m1.nw_b, 1e-10, 'cohérence Newey-West');
+  console.log('test APT : OK');
+}

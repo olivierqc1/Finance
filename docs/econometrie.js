@@ -48,6 +48,25 @@ function mco(y, x) {
     vol_spec: Math.sqrt(s2 * 52) };
 }
 
+// MCO multiple y = c + Σ b_j x_j (modèle APT à facteurs), t de Newey-West ; cols : liste de séries
+function mcoMulti(y, cols) {
+  const n = y.length, k = cols.length + 1, X = y.map((_, t) => [1, ...cols.map(c => c[t])]);
+  const XtX = Array.from({ length: k }, (_, i) => Array.from({ length: k }, (_, j) => X.reduce((s, r) => s + r[i] * r[j], 0)));
+  const Q = inverse(XtX); if (!Q) return null;
+  const b = mv(Q, Array.from({ length: k }, (_, i) => X.reduce((s, r, t) => s + r[i] * y[t], 0)));
+  const e = y.map((v, t) => v - pd(X[t], b)), my = moy(y);
+  const sse = e.reduce((s, v) => s + v * v, 0), sst = y.reduce((s, v) => s + (v - my) ** 2, 0);
+  const L = Math.floor(4 * Math.pow(n / 100, 2 / 9)), S = Array.from({ length: k }, () => Array(k).fill(0));
+  for (let l = 0; l <= L; l++) {
+    const w = l ? 1 - l / (L + 1) : 1;
+    for (let t = l; t < n; t++) for (let i = 0; i < k; i++) for (let j = 0; j < k; j++)
+      S[i][j] += l ? w * e[t] * e[t - l] * (X[t][i] * X[t - l][j] + X[t - l][i] * X[t][j]) : e[t] * e[t] * X[t][i] * X[t][j];
+  }
+  const V = mult(mult(Q, S), Q), se = V.map((r, i) => Math.sqrt(Math.max(0, r[i])));
+  const r2 = sst ? 1 - sse / sst : 0;
+  return { b, se, t: b.map((v, i) => v / se[i]), p: b.map((v, i) => pval(v / se[i])), r2, r2aj: 1 - (1 - r2) * (n - 1) / (n - k), n, L };
+}
+
 // ------------------------------------------------------------ matrices
 function mult(A, B) { return A.map(r => B[0].map((_, j) => r.reduce((s, v, k) => s + v * B[k][j], 0))); }
 const mv = (A, v) => A.map(r => r.reduce((s, x, j) => s + x * v[j], 0));
@@ -121,7 +140,7 @@ function frontiere(S, mu, rf, court) {
   return { pts: front, minvar, tangent };
 }
 
-return { moy, ecart, phi, pval, stats, mco, inverse, covariance, simplexe, optLong, frontiere, point };
+return { moy, ecart, phi, pval, stats, mco, mcoMulti, inverse, covariance, simplexe, optLong, frontiere, point };
 })();
 
 if (typeof module !== 'undefined') module.exports = ECO;
@@ -141,6 +160,35 @@ function usdPar(dev, i) {
 }
 const enBase = (serie, dev, base) => serie.map((v, i) => { if (v == null) return null; const a = usdPar(dev, i), b = usdPar(base, i); return a == null || b == null ? null : v * a / b; });
 const rend = a => a.map((v, i) => i && v != null && a[i - 1] != null ? v / a[i - 1] - 1 : null);
+
+// Facteurs de l'APT : rendements hebdomadaires en USD (long-short : a − b ; sinon a − rf)
+const FACTEURS = [['taille', 'IWM', 'SPY'], ['valeur', 'VTV', 'VUG'], ['momentum', 'MTUM', 'SPY'], ['taux', 'IEF', null], ['credit', 'HYG', 'IEF'], ['matieres', 'DBC', null], ['dollar', 'UUP', null]];
+function facteurs(ok, rfs) {
+  return FACTEURS.filter(([, a, b]) => P.cours[a] && (!b || P.cours[b])).map(([k, a, b]) => {
+    const ra = rend(P.cours[a]), rb = b ? rend(P.cours[b]) : null;
+    return { k, v: ok.map(i => ra[i] == null || (rb && rb[i] == null) ? null : ra[i] - (rb ? rb[i] : rfs)) };
+  }).filter(f => f.v.every(x => x != null));
+}
+
+function lecture(tk, s, m, apt, fs) {
+  const l = [];
+  l.push(t(m.b > 1.2 ? 'l_beta_haut' : m.b < 0.8 ? 'l_beta_bas' : 'l_beta_moy', { b: nb(m.b, 2), d: nb(m.b, 1) }));
+  l.push(t(m.p_a < 0.05 ? (m.a > 0 ? 'l_alpha_pos' : 'l_alpha_neg') : 'l_alpha_ns', { a: pc(m.a * 52), p: nb(m.p_a, 2) }));
+  l.push(t(m.r2 > 0.7 ? 'l_r2_haut' : m.r2 < 0.3 ? 'l_r2_bas' : 'l_r2_moy', { r: nb(m.r2 * 100, 0), s: nb(100 - m.r2 * 100, 0) }));
+  if (s.p_jb < 0.05) l.push(t(s.kurt > 1 ? 'l_queues' : 'l_non_normal', { k: nb(s.kurt, 1) }));
+  if (s.asym < -0.5) l.push(t('l_asym_neg'));
+  if (Math.abs(s.z_rho1) > 1.96) l.push(t('l_autocorr', { r: nb(s.rho1, 2) }));
+  if (apt) { const sig = fs.map((f, j) => [f.k, apt.b[j + 2], apt.p[j + 2]]).filter(x => x[2] < 0.05);
+    if (sig.length) l.push(t('l_apt', { f: sig.map(([k, b]) => t('f_' + k) + ' (' + (b > 0 ? '+' : '−') + ')').join(', '), r: nb(apt.r2aj * 100, 0), m: nb(m.r2 * 100, 0) }));
+    else l.push(t('l_apt_rien', { m: nb(m.r2 * 100, 0) })); }
+  return `<div class="sea"><h3>${esc(tk)}</h3><ul style="margin:0;padding-inline-start:1.2em">${l.map(x => `<li>${x}</li>`).join('')}</ul></div>`;
+}
+
+function glossaire() {
+  const k = ['annu', 'sharpe', 'formes', 'jb', 'mdd', 'medaf', 'ttest', 'nw', 'apt', 'cov', 'markowitz', 'tangent', 'limites'];
+  return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('g_titre')}</h2></div>`
+    + k.map(x => `<details style="border-bottom:1px solid var(--line);padding:10px 0"><summary style="cursor:pointer;font-weight:600">${t('g_' + x + '_t')}</summary><div style="margin-top:8px;font-size:15px">${t('g_' + x)}</div></details>`).join('') + '</div>';
+}
 
 function titresDepart() {
   if (opt.t && opt.t.length) return opt.t.filter(t => P.cours[t]);
@@ -194,7 +242,11 @@ function rendu() {
   const ligneStats = choix.map((tk, i) => { const s = ECO.stats(X[i], rf), m = ECO.mco(X[i].map(v => v - rfs), M.map(v => v - rfs));
     return `<tr><td><b>${esc(tk)}</b><br><span class="mut">${esc(idx.get(tk).n || '')}</span></td><td class="n">${pc(s.ann)}</td><td class="n">${pc(s.vol)}</td><td class="n">${nb(s.sharpe, 2)}</td><td class="n">${pc(s.mdd, 0)}</td><td class="n">${nb(s.asym, 2)}</td><td class="n">${nb(s.kurt, 1)}</td><td class="n">${s.p_jb < 0.05 ? t('e_non') : t('e_oui')}</td>`
       + `<td class="n">${nb(m.b, 2)}${etoiles(m.p_b)}<br><span class="mut">(${nb(m.t_b, 1)})</span></td><td class="n">${pc(m.a * 52)}${etoiles(m.p_a)}<br><span class="mut">(${nb(m.t_a, 1)})</span></td><td class="n">${nb(m.r2 * 100, 0)} %</td><td class="n">${pc(m.vol_spec)}</td></tr>`; }).join('');
-  const L = ECO.mco(X[0], M).L;
+  const L = ECO.mco(X[0], M).L, fs = facteurs(ok, rfs), Mx = M.map(v => v - rfs);
+  const res = choix.map((tk, i) => { const y = X[i].map(v => v - rfs), st = ECO.stats(X[i], rf), m = ECO.mco(y, Mx);
+    return { tk, st, m, apt: fs.length ? ECO.mcoMulti(y, [Mx, ...fs.map(f => f.v)]) : null }; });
+  const tabApt = !fs.length ? `<div class="empty">${t('e_apt_bientot')}</div>` : `<div class="scroll"><table class="ptab"><thead><tr><th>${t('c_titre')}</th><th class="n">α ${t('e_annuel')}</th><th class="n">${t('f_marche')}</th>${fs.map(f => `<th class="n">${t('f_' + f.k)}</th>`).join('')}<th class="n">R² ${t('e_aj')}</th><th class="n">R² MEDAF</th></tr></thead><tbody>`
+    + res.map(r => !r.apt ? '' : `<tr><td><b>${esc(r.tk)}</b></td>${r.apt.b.map((b, j) => `<td class="n">${j ? nb(b, 2) : pc(b * 52)}${etoiles(r.apt.p[j])}<br><span class="mut">(${nb(r.apt.t[j], 1)})</span></td>`).join('')}<td class="n">${nb(r.apt.r2aj * 100, 0)} %</td><td class="n">${nb(r.m.r2 * 100, 0)} %</td></tr>`).join('') + '</tbody></table></div>';
   const port = [[t('e_minvar'), F?.minvar], [t('e_tangent'), F?.tangent], ...(actuel ? [[t('e_actuel'), actuel]] : [])].filter(x => x[1]);
   const tabPoids = `<table class="cmp"><thead><tr><th></th>${port.map(([l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>`
     + choix.map((tk, i) => `<tr><td>${esc(tk)}</td>${port.map(([, p]) => `<td>${pc(p.w[i], 0)}</td>`).join('')}</tr>`).join('')
@@ -208,7 +260,12 @@ function rendu() {
       <p class="mut">${t('e_attention')}</p></div>
     <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('e_stats', { ref: refTk === 'SPY' ? 'S&P 500 (SPY)' : 'Stoxx 600' })}</h2></div>
       <div class="scroll"><table class="ptab"><thead><tr><th>${t('c_titre')}</th><th class="n">${t('e_rend_ann')}</th><th class="n">${t('e_vol')}</th><th class="n">Sharpe</th><th class="n">${t('e_mdd')}</th><th class="n">${t('e_asym')}</th><th class="n">${t('e_kurt')}</th><th class="n">${t('e_normal')}</th><th class="n">β</th><th class="n">α ${t('e_annuel')}</th><th class="n">R²</th><th class="n">${t('e_vol_spec')}</th></tr></thead><tbody>${ligneStats}</tbody></table></div>
-      <p class="mut">${t('e_stats_d', { L })}</p></div>`;
+      <p class="mut">${t('e_stats_d', { L })}</p></div>
+    <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('e_apt')}</h2></div>
+      <p class="mut" style="margin-top:0">${t('e_apt_d')}</p>${tabApt}</div>
+    <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('e_lecture')}</h2></div>
+      <p class="mut" style="margin-top:0">${t('e_lecture_d')}</p>${res.map(r => lecture(r.tk, r.st, r.m, r.apt, fs)).join('')}</div>
+    ${glossaire()}`;
   if (F) graphe(F, actifs, actuel, rf);
 }
 

@@ -33,6 +33,11 @@ FNB = [
     ("VNQ", "Vanguard Real Estate", "Immobilier", "États-Unis"), ("AGG", "iShares US Aggregate Bond", "Obligations", "États-Unis"),
     ("TLT", "iShares 20+ Year Treasury", "Obligations", "États-Unis"), ("IEF", "iShares 7-10 Year Treasury", "Obligations", "États-Unis"),
     ("GLD", "SPDR Gold", "Or", "Monde"),
+    # Facteurs pour le modèle APT de l'onglet Économétrie (aussi achetables sur Wealthsimple)
+    ("IWM", "iShares Russell 2000 (petites capi.)", "Actions", "États-Unis"), ("VTV", "Vanguard Value", "Actions", "États-Unis"),
+    ("VUG", "Vanguard Growth", "Actions", "États-Unis"), ("MTUM", "iShares MSCI USA Momentum", "Actions", "États-Unis"),
+    ("HYG", "iShares High Yield Corporate Bond", "Obligations", "États-Unis"), ("DBC", "Invesco DB Commodity", "Matières premières", "Monde"),
+    ("UUP", "Invesco DB US Dollar Bullish", "Devises", "États-Unis"),
     ("VFV.TO", "Vanguard S&P 500 (CAD)", "Actions", "États-Unis"), ("XUS.TO", "iShares S&P 500 (CAD)", "Actions", "États-Unis"),
     ("ZSP.TO", "BMO S&P 500 (CAD)", "Actions", "États-Unis"), ("VSP.TO", "Vanguard S&P 500 couvert (CAD)", "Actions", "États-Unis"),
     ("XIC.TO", "iShares S&P/TSX Capped", "Actions", "Canada"), ("XEQT.TO", "iShares All-Equity (CAD)", "Actions", "Monde"),
