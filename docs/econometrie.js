@@ -116,7 +116,7 @@ function optLong(S, mu, lam, w0) {
 const point = (S, mu, w) => ({ w, r: pd(w, mu), s: Math.sqrt(Math.max(0, pd(w, mv(S, w)))) });
 
 // Frontière efficiente : rendements et covariance annualisés ; court = ventes à découvert permises
-function frontiere(S, mu, rf, court) {
+function frontiere(S, mu, rf, court, npts = 60) {
   const k = mu.length, pts = [];
   if (court) {
     const Si = inverse(S); if (!Si) return null;
@@ -134,7 +134,7 @@ function frontiere(S, mu, rf, court) {
   let w = null;
   const minvar = point(S, mu, optLong(S, mu, 0));
   pts.push(minvar);
-  for (let i = 0; i < 60; i++) { const lam = echelle * Math.pow(10, -2 + 4 * i / 59); w = optLong(S, mu, lam, w); pts.push(point(S, mu, w)); }
+  for (let i = 0; i < npts; i++) { const lam = echelle * Math.pow(10, -2 + 4 * i / (npts - 1)); w = optLong(S, mu, lam, w); pts.push(point(S, mu, w)); }
   const front = pts.filter((p, i) => !i || p.r > pts[i - 1].r + 1e-6 || i === pts.length - 1);
   const tangent = front.reduce((m, p) => p.s && (p.r - rf) / p.s > (m.r - rf) / m.s ? p : m, front[0]);
   return { pts: front, minvar, tangent };
@@ -198,7 +198,7 @@ if (typeof module !== 'undefined') module.exports = ECO;
 
 // ------------------------------------------------------------ interface
 if (typeof document !== 'undefined') (() => {
-let P = null, idx = new Map(), choix = null, VU = new Map();
+let P = null, idx = new Map(), choix = null, VU = new Map(), IDEES_GRAPHE = [];
 const CLE = 'radar-eco', opt = (() => { try { return JSON.parse(localStorage.getItem(CLE)) || {}; } catch (e) { return {}; } })();
 const sauver = () => { try { localStorage.setItem(CLE, JSON.stringify(opt)); } catch (e) {} };
 const pc = (v, d = 1) => v == null || isNaN(v) ? '—' : nb(v * 100, d) + ' %';
@@ -250,6 +250,8 @@ function pistes(X, w, ok, base, total, M, rf) {
   const estAction = tk => { const f = idx.get(tk); return f.s !== 'FNB' && f.c === 'Actions'; };
   const I = ECO.idees(rp, M, cands.filter(c => estAction(c.tk) && VU.get(c.tk)).map(c => ({ ...c, pot: potRobuste(VU.get(c.tk)), ke: VU.get(c.tk).ke })), rf)
     .filter(d => d.dsh > 0 && (!opt.sousval || sousEvalG(VU.get(d.tk)))).slice(0, 8);
+  const serie = new Map(cands.map(c => [c.tk, c.r]));
+  IDEES_GRAPHE = I.filter(d => sousEvalG(VU.get(d.tk))).slice(0, 5).map(d => ({ tk: d.tk, r: serie.get(d.tk) }));
   const L = ECO.diversifier(rp, cands), estFnb = tk => { const f = idx.get(tk); return f.s === 'FNB' || f.c !== 'Actions'; };
   const sousEval = sousEvalG;
   const valTxt = tk => { const v = VU.get(tk); if (!v) return '';
@@ -302,9 +304,9 @@ function puces() {
   $('#e-puces').innerHTML = choix.map(tk => `<button class="lien" data-x="${esc(tk)}">${esc(tk)} ✕</button>`).join('');
 }
 
-function graphe(F, actifs, actuel, rf) {
+function graphe(F, actifs, actuel, rf, F2, rouges, poids) {
   const W = Math.max(300, $('#e-graphe').clientWidth || 640), H = Math.round(Math.min(340, Math.max(240, W * .55))), pl = 46, pr = 12, pt = 12, pb = 34;
-  const tous = [...F.pts, ...actifs, ...(actuel ? [actuel] : [])], xs = tous.map(p => p.s), ys = tous.map(p => p.r);
+  const tous = [...F.pts, ...actifs, ...(actuel ? [actuel] : []), ...(F2 ? F2.pts : []), ...(rouges || [])], xs = tous.map(p => p.s), ys = tous.map(p => p.r);
   const x0 = 0, x1 = Math.max(...xs) * 1.08, y0 = Math.min(0, rf, ...ys) - 0.02, y1 = Math.max(...ys) + 0.03;
   const X = v => pl + (v - x0) / (x1 - x0) * (W - pl - pr), Y = v => pt + (y1 - v) / (y1 - y0) * (H - pt - pb);
   const gx = [0, .25, .5, .75, 1].map(f => x0 + f * (x1 - x0)), gy = [0, .25, .5, .75, 1].map(f => y0 + f * (y1 - y0));
@@ -312,10 +314,14 @@ function graphe(F, actifs, actuel, rf) {
     + gy.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${pl - 6}" y="${Y(v) + 4}" text-anchor="end">${nb(v * 100, 0)} %</text>`).join('');
   const courbe = F.pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.s).toFixed(1)},${Y(p.r).toFixed(1)}`).join('');
   const T = F.tangent, lmc = T && T.s ? `<line x1="${X(0)}" y1="${Y(rf)}" x2="${X(x1)}" y2="${Y(rf + (T.r - rf) / T.s * x1)}" stroke="var(--mut)" stroke-dasharray="4 4"/>` : '';
-  const pts = actifs.map(p => `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="3.5" fill="var(--mut)"/><text x="${X(p.s) + 5}" y="${Y(p.r) - 5}">${esc(p.tk)}</text>`).join('');
+  // trop de titres : étiquettes seulement pour les positions qui pèsent au moins 5 % (ou les 8 plus gros rendements)
+  const etiq = actifs.length <= 12 ? null : new Set(poids ? actifs.filter((a, i) => poids[i] >= 0.05).map(a => a.tk) : [...actifs].sort((a, b) => b.r - a.r).slice(0, 8).map(a => a.tk));
+  const pts = actifs.map(p => `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="3.5" fill="var(--mut)"/>${!etiq || etiq.has(p.tk) ? `<text x="${X(p.s) + 5}" y="${Y(p.r) - 5}">${esc(p.tk)}</text>` : ''}`).join('');
+  const courbe2 = F2 ? `<path d="${F2.pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.s).toFixed(1)},${Y(p.r).toFixed(1)}`).join('')}" fill="none" stroke="var(--rouge)" stroke-width="2.5" stroke-dasharray="7 4"/>` : '';
+  const ptsR = (rouges || []).map(p => `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="4.5" fill="var(--rouge)"/><text x="${X(p.s) + 6}" y="${Y(p.r) - 6}" style="fill:var(--rouge);font-weight:600">${esc(p.tk)} ★</text>`).join('');
   const marque = (p, c, l) => p ? `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="6.5" fill="${c}" stroke="var(--bg)" stroke-width="2"/><text x="${X(p.s) + 9}" y="${Y(p.r) + 4}" style="font-weight:600;fill:var(--ink)">${l}</text>` : '';
-  $('#e-graphe').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" style="display:block;width:100%;height:auto;font:12px Inter,sans-serif;fill:var(--mut)">${grille}${lmc}<path d="${courbe}" fill="none" stroke="var(--sky)" stroke-width="3"/>${pts}${marque(F.minvar, 'var(--up)', t('e_minvar_c'))}${marque(T, 'var(--or)', t('e_tangent_c'))}${marque(actuel, 'var(--ink)', t('e_actuel_c'))}</svg>`
-    + `<p class="chl">${t('e_axes')}</p>`;
+  $('#e-graphe').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" style="display:block;width:100%;height:auto;font:12px Inter,sans-serif;fill:var(--mut)">${grille}${lmc}<path d="${courbe}" fill="none" stroke="var(--sky)" stroke-width="3"/>${courbe2}${pts}${ptsR}${marque(F.minvar, 'var(--up)', t('e_minvar_c'))}${marque(T, 'var(--or)', t('e_tangent_c'))}${marque(actuel, 'var(--ink)', t('e_actuel_c'))}</svg>`
+    + `<p class="chl">${t('e_axes')}</p>` + (F2 ? `<p class="chl" style="color:var(--rouge)">${t('e_rouge', { l: rouges.map(r => r.tk).join(', '), g: pc(F2.gain) })}</p>` : '');
 }
 
 function poidsActuels(tk) {
@@ -372,6 +378,7 @@ function rendu() {
   $('#e-res').innerHTML = `
     <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${A('markowitz', t('e_frontiere'))}</h2></div>
       <p class="mut" style="margin-top:0">${t('e_frontiere_d', { n: ok.length, d: ok.length ? P.dates[ok[0]] : '' })}${opt.lw !== false ? ' ' + t('e_lw_d', { d: nb(C.delta * 100, 0) }) : ''}</p>
+      <label class="chk" style="margin-bottom:6px"><input type="checkbox" id="e-rouge" ${opt.rouge !== false ? 'checked' : ''}> <span style="color:var(--rouge)">${t('e_rouge_lbl')}</span></label>
       <div id="e-graphe"></div>${F ? `<div class="scroll" style="margin-top:12px">${tabPoids}</div>` : `<div class="empty">${t('e_singuliere')}</div>`}
       <p class="mut">${t('e_attention')}</p></div>
     ${F ? rejoindre(F, S, mu, wa, actuel, rf) : ''}
@@ -384,7 +391,16 @@ function rendu() {
     <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('e_lecture')}</h2></div>
       <p class="mut" style="margin-top:0">${t('e_lecture_d')}</p>${res.map(r => lecture(r.tk, r.st, r.m, r.apt, fs)).join('')}</div>
     ${COURS.html(ctx)}`;
-  if (F) graphe(F, actifs, actuel, rf);
+  let F2 = null, rouges = [];
+  if (F && opt.rouge !== false && IDEES_GRAPHE.length) {
+    const X2 = [...X, ...IDEES_GRAPHE.map(d => d.r)], mu2 = X2.map(a => ECO.moy(a) * 52), S2 = ECO.covariance(X2, opt.lw !== false).S.map(r => r.map(v => v * 52));
+    F2 = ECO.frontiere(S2, mu2, rf, !!opt.court, 30);
+    if (F2) { rouges = IDEES_GRAPHE.map((d, j) => ({ tk: d.tk, r: mu2[X.length + j], s: Math.sqrt(S2[X.length + j][X.length + j]) }));
+      // gain : rendement en plus au risque du portefeuille de variance minimale actuel… ou baisse de risque à rendement égal
+      const sur = (pts, sv) => { let best = -Infinity; for (const p of pts) if (p.s <= sv + 1e-9) best = Math.max(best, p.r); return best; };
+      const ref = actuel || F.tangent || F.minvar; F2.gain = sur(F2.pts, ref.s) - sur(F.pts, ref.s); }
+  }
+  if (F) graphe(F, actifs, actuel, rf, F2, rouges, wa);
 }
 
 document.addEventListener('vue', e => { if (e.detail === 'eco') rendu(); });
@@ -393,6 +409,7 @@ addEventListener('resize', () => { if (!$('#v-eco').hidden) rendu(); });
 $('#e-form').addEventListener('submit', e => { e.preventDefault(); const tk = $('#e-t').value.split(' — ')[0].trim().toUpperCase();
   if (!P?.cours[tk]) { $('#e-msg').innerHTML = esc(t('inconnu')) + ' ' + t('ajout_extra', { t: esc(tk), lien: window.lienAjout ? window.lienAjout(tk) : '#' }); return; }
   if (!choix.includes(tk)) choix.push(tk); opt.t = choix; sauver(); $('#e-t').value = ''; $('#e-msg').textContent = ''; rendu(); });
+$('#e-res').addEventListener('change', e => { if (e.target.id === 'e-rouge') { opt.rouge = e.target.checked; sauver(); rendu(); } });
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-sousval') { opt.sousval = e.target.checked; sauver(); rendu(); } });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('[data-essai]'); if (!b) return; if (!choix.includes(b.dataset.essai)) choix.push(b.dataset.essai); opt.t = choix; sauver(); rendu(); scrollTo({ top: 0, behavior: 'smooth' }); });
 $('#e-res').addEventListener('click', e => { const g = e.target.closest('[data-g]'); if (!g) return; e.preventDefault();
