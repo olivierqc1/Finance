@@ -265,7 +265,7 @@ def modeles_valeur(d: dict, et: dict, rf: float, prime: float, g_terminal: float
       - FCFF actualisé au CMPC (WACC) → valeur d'entreprise − dette + trésorerie ;
       - FCFE actualisé au coût des fonds propres → valeur des fonds propres ;
       - DDM (dividendes actualisés au coût des fonds propres), si l'entreprise verse un dividende.
-    Hypothèses : Ke = rf + β × prime (6–14 %) ; Kd = intérêts / dette (3–10 %) ; croissance de départ =
+    Hypothèses : Ke = rf + β ajusté (0,67 β + 0,33) × prime (7–14 %) ; Kd = intérêts / dette (3–10 %) ; croissance de départ =
     croissance des revenus bornée à −5/+15 %, qui converge vers g_terminal en 10 ans.
     """
     ok = lambda v: v is not None and not pd.isna(v)
@@ -273,7 +273,10 @@ def modeles_valeur(d: dict, et: dict, rf: float, prime: float, g_terminal: float
     if not ok(cap) or cap <= 0:
         return {}
     beta = d.get("beta") if ok(d.get("beta")) and d.get("beta") > 0 else 1.0
-    ke = float(np.clip(rf + beta * prime, 0.06, 0.14))
+    # bêta ajusté de Blume (0,67 β + 0,33, comme Bloomberg) : un bêta historique très bas (pharma, télécoms,
+    # assureurs) sous-estime le risque futur, donc le coût des fonds propres, et gonfle le DCF
+    beta = 0.67 * beta + 0.33
+    ke = float(np.clip(rf + beta * prime, 0.07, 0.14))
     g0 = float(np.clip((d.get("croissance") if ok(d.get("croissance")) else 0) / 100, -0.05, 0.15))
     out = {"ke": round(ke * 100, 1), "g0": round(g0 * 100, 1), "perimetre": bool(et.get("perimetre"))}
     # Les flux sont dans la devise des comptes : on ne compare à la capitalisation que si c'est la même
