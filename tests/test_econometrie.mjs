@@ -71,3 +71,12 @@ console.log('test_econometrie : OK');
   assert(I[0].tk === 'INDEP' && I.findIndex(d => d.tk === 'CHER') > I.findIndex(d => d.tk === 'INDEP'), 'idees');
   console.log('test idees : OK');
 }
+
+// Attribution : la somme des parts = le mouvement total, et un facteur connu est retrouvé
+{
+  const f1 = Array.from({ length: 120 }, () => 0.02 * norm()), y = f1.map(v => 1.5 * v + 0.004 * norm());
+  const reg = ECO.mcoMulti(y, [f1]), A = ECO.attribution(y, [f1], reg, 13);
+  proche(A.alpha + A.contrib[0] + A.residu, A.total, 1e-12, 'attribution somme');
+  assert(Math.abs(A.contrib[0]) > Math.abs(A.residu), 'facteur dominant');
+  console.log('test attribution : OK');
+}

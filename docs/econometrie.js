@@ -191,7 +191,16 @@ function idees(rp, rm, cands, rf, prime = 0.05, x = 0.1, horizon = 5) {
   return out.sort((a, b) => b.dsh - a.dsh);
 }
 
-return { moy, ecart, phi, pval, stats, mco, mcoMulti, cibles, diversifier, idees, inverse, covariance, simplexe, optLong, frontiere, point };
+// Attribution d'un mouvement : sur les h dernières semaines, rendement excédentaire cumulé (somme des rendements hebdo)
+// = α × h + Σ β_k × Σ F_k (contribution de chaque facteur) + résidu (propre à l'entreprise).
+// y et cols : séries complètes (même longueur) ; reg : résultat de mcoMulti(y, cols).
+function attribution(y, cols, reg, h) {
+  const n = y.length, d = Math.max(0, n - h), som = a => a.slice(d).reduce((s, v) => s + v, 0);
+  const total = som(y), alpha = reg.b[0] * (n - d), contrib = cols.map((c, k) => reg.b[k + 1] * som(c));
+  return { total, alpha, contrib, residu: total - alpha - contrib.reduce((s, v) => s + v, 0), h: n - d };
+}
+
+return { moy, ecart, phi, pval, stats, mco, mcoMulti, cibles, diversifier, idees, attribution, inverse, covariance, simplexe, optLong, frontiere, point };
 })();
 
 if (typeof module !== 'undefined') module.exports = ECO;
@@ -269,6 +278,28 @@ function pistes(X, w, ok, base, total, M, rf) {
   return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${COURS.aide('correl', t('d_titre'))}</h2></div>${blocI}<p class="mut" style="margin-top:0">${t('d_intro')}</p>
     <label class="chk" style="margin-bottom:8px"><input type="checkbox" id="e-sousval" ${opt.sousval ? 'checked' : ''}> <span>${t('v_filtre')}</span> ${COURS.aide('sousval', '?')}</label>
     <div class="two">${bloc(t('d_fnb'), L.filter(d => estFnb(d.tk)))}${bloc(t('d_actions'), L.filter(d => !estFnb(d.tk) && (!opt.sousval || sousEval(VU.get(d.tk)))))}</div><p class="mut">${t('d_note')}</p></div>`;
+}
+
+function attributionHtml(res, idees, fs, Mx, rfs) {
+  if (!fs.length) return '';
+  const h = +(opt.horizon || 13), cols = [Mx, ...fs.map(f => f.v)], noms = ['marche', ...fs.map(f => f.k)];
+  const lignes = [...res.filter(r => r.apt).map(r => ({ tk: r.tk, y: null, reg: r.apt, i: choix.indexOf(r.tk) })),
+    ...idees.map(d => { const y = d.r.map(v => v - rfs), reg = ECO.mcoMulti(y, cols); return reg ? { tk: d.tk, y, reg, idee: true } : null; }).filter(Boolean)];
+  const pts = v => (v > 0 ? '+' : '') + nb(v * 100, 1);
+  const bloc = l => {
+    const serie = l.y || res.find(r => r.tk === l.tk).y;
+    const A = ECO.attribution(serie, cols, l.reg, h);
+    const fac = noms.map((k, j) => ({ k, v: A.contrib[j], p: l.reg.p[j + 1] })).filter(f => Math.abs(f.v) >= 0.005).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+    const exp = A.residu + A.alpha, partSpec = Math.abs(exp) / (Math.abs(exp) + fac.reduce((s, f) => s + Math.abs(f.v), 0) + 1e-9);
+    const barre = (lib, v, sig) => `<div style="display:grid;grid-template-columns:9.5em 1fr 4.5em;gap:8px;align-items:center;font-size:14px"><span>${lib}${sig ? '' : ' <span class="mut">(n.s.)</span>'}</span><span style="height:10px;background:var(--line);border-radius:5px;position:relative"><span style="position:absolute;top:0;bottom:0;${v >= 0 ? 'left:50%' : 'right:50%'};width:${Math.min(50, Math.abs(v) * 250)}%;background:${v >= 0 ? 'var(--up)' : 'var(--rouge)'};border-radius:5px"></span></span><span class="n">${pts(v)}</span></div>`;
+    return `<div class="sea"><h3>${esc(l.tk)}${l.idee ? ' <span class="pill" style="color:var(--rouge)">★</span>' : ''} · ${t('a_total', { v: pts(A.total), h: A.h })}</h3>`
+      + fac.map(f => barre(t('f_' + f.k), f.v, f.p < 0.1)).join('') + barre(t('a_spec'), exp, true)
+      + `<p class="mut" style="margin:6px 0 0">${t(partSpec > 0.5 ? 'a_lire_spec' : 'a_lire_fact', { s: nb(partSpec * 100, 0), f: (fac.find(f => f.p < 0.1) || fac[0]) ? t('f_' + (fac.find(f => f.p < 0.1) || fac[0]).k) : '—' })}</p></div>`;
+  };
+  return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${COURS.aide('attribution', t('a_titre'))}</h2></div>
+    <p class="mut" style="margin-top:0">${t('a_intro')}</p>
+    <div class="seg" id="e-horizon" style="margin-bottom:10px">${[4, 13, 26, 52].map(x => `<button data-h="${x}" aria-pressed="${x === h}">${t('a_h' + x)}</button>`).join('')}</div>
+    ${lignes.map(bloc).join('')}</div>`;
 }
 
 function rejoindre(F, S, mu, wa, actuel, rf) {
@@ -365,7 +396,7 @@ function rendu() {
       + `<td class="n">${nb(m.b, 2)}${etoiles(m.p_b)}<br><span class="mut">(${nb(m.t_b, 1)})</span></td><td class="n">${pc(m.a * 52)}${etoiles(m.p_a)}<br><span class="mut">(${nb(m.t_a, 1)})</span></td><td class="n">${nb(m.r2 * 100, 0)} %</td><td class="n">${pc(m.vol_spec)}</td></tr>`; }).join('');
   const L = ECO.mco(X[0], M).L, fs = facteurs(ok, rfs), Mx = M.map(v => v - rfs);
   const res = choix.map((tk, i) => { const y = X[i].map(v => v - rfs), st = ECO.stats(X[i], rf), m = ECO.mco(y, Mx);
-    return { tk, st, m, apt: fs.length ? ECO.mcoMulti(y, [Mx, ...fs.map(f => f.v)]) : null }; });
+    return { tk, y, st, m, apt: fs.length ? ECO.mcoMulti(y, [Mx, ...fs.map(f => f.v)]) : null }; });
   const r0 = res[0], sd = a => Math.sqrt(S[a][a]), volm = ECO.ecart(M) * Math.sqrt(52), fmtW = w => choix.map((tk, i) => [tk, w[i]]).filter(x => x[1] >= 0.01).sort((a, b) => b[1] - a[1]).map(([tk, v]) => tk + ' ' + nb(v * 100, 0) + ' %').join(', ');
   const iMin = actifs.reduce((m, a, i) => a.s < actifs[m].s ? i : m, 0);
   const ctx = { tk: r0.tk, tk2: choix[1], k: choix.length, n: ok.length, L, rf, geo: r0.st.ann, ari: ECO.moy(X[0]) * 52, aric: Math.pow(1 + ECO.moy(X[0]), 52) - 1, vol: r0.st.vol, sdw: r0.st.vol / Math.sqrt(52), sh: (ECO.moy(X[0]) * 52 - rf) / r0.st.vol,
@@ -392,7 +423,7 @@ function rendu() {
       <p class="mut" style="margin-top:0">${t('e_frontiere_d', { n: ok.length, d: ok.length ? P.dates[ok[0]] : '' })}${opt.lw !== false ? ' ' + t('e_lw_d', { d: nb(C.delta * 100, 0) }) : ''}</p>
       <div class="seg" id="e-mode" style="margin-bottom:6px">${['prospectif', 'historique'].map(m => `<button data-m="${m}" aria-pressed="${(opt.mode || 'prospectif') === m}">${t('e_mode_' + m)}</button>`).join('')}</div>
       <p class="mut" style="margin:0 0 8px">${t('e_mode_d_' + (opt.mode || 'prospectif'))} ${COURS.aide('idees', '?')}</p>
-      <label class="chk" style="margin-bottom:6px"><input type="checkbox" id="e-rouge" ${opt.rouge !== false ? 'checked' : ''}> <span style="color:var(--rouge)">${t('e_rouge_lbl')}</span></label>
+      <label class="chk" style="margin-bottom:6px"><input type="checkbox" id="e-rouge" ${opt.rouge !== false ? 'checked' : ''}> <span style="color:var(--rouge)">${t('e_rouge_lbl')}</span> ${COURS.aide('deplacement', '?')}</label>
       <div id="e-graphe"></div>${F ? `<div class="scroll" style="margin-top:12px">${tabPoids}</div>` : `<div class="empty">${t('e_singuliere')}</div>`}
       <p class="mut">${t('e_attention')}</p></div>
     ${F ? rejoindre(F, S, mu, wa, actuel, rf) : ''}
@@ -402,6 +433,7 @@ function rendu() {
       <p class="mut">${t('e_stats_d', { L })}</p></div>
     <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${A('apt', t('e_apt'))}</h2></div>
       <p class="mut" style="margin-top:0">${t('e_apt_d')}</p>${tabApt}</div>
+    ${attributionHtml(res, IDEES_GRAPHE, fs, Mx, rfs)}
     <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('e_lecture')}</h2></div>
       <p class="mut" style="margin-top:0">${t('e_lecture_d')}</p>${res.map(r => lecture(r.tk, r.st, r.m, r.apt, fs)).join('')}</div>
     ${COURS.html(ctx)}`;
@@ -422,6 +454,7 @@ addEventListener('resize', () => { if (!$('#v-eco').hidden) rendu(); });
 $('#e-form').addEventListener('submit', e => { e.preventDefault(); const tk = $('#e-t').value.split(' — ')[0].trim().toUpperCase();
   if (!P?.cours[tk]) { $('#e-msg').innerHTML = esc(t('inconnu')) + ' ' + t('ajout_extra', { t: esc(tk), lien: window.lienAjout ? window.lienAjout(tk) : '#' }); return; }
   if (!choix.includes(tk)) choix.push(tk); opt.t = choix; sauver(); $('#e-t').value = ''; $('#e-msg').textContent = ''; rendu(); });
+$('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-horizon [data-h]'); if (!b) return; opt.horizon = +b.dataset.h; sauver(); rendu(); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-mode [data-m]'); if (!b) return; opt.mode = b.dataset.m; sauver(); rendu(); });
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-rouge') { opt.rouge = e.target.checked; sauver(); rendu(); } });
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-sousval') { opt.sousval = e.target.checked; sauver(); rendu(); } });
