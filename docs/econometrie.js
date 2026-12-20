@@ -215,12 +215,6 @@ function rejoindre(F, S, mu, wa, actuel, rf) {
     <details style="padding:6px 0"><summary style="cursor:pointer;font-weight:600">${t('j_etapes_t')}</summary><div style="margin-top:8px;font-size:15px">${t('j_etapes')}</div></details></div>`;
 }
 
-function glossaire() {
-  const k = ['frontiere_simple', 'annu', 'sharpe', 'formes', 'jb', 'mdd', 'medaf', 'ttest', 'nw', 'apt', 'cov', 'markowitz', 'tangent', 'limites'];
-  return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('g_titre')}</h2></div>`
-    + k.map(x => `<details style="border-bottom:1px solid var(--line);padding:10px 0"><summary style="cursor:pointer;font-weight:600">${t('g_' + x + '_t')}</summary><div style="margin-top:8px;font-size:15px">${t('g_' + x)}</div></details>`).join('') + '</div>';
-}
-
 const mesLignes = () => { try { return window.lignesCompte ? window.lignesCompte(opt.compte || 'tous') : []; } catch (e) { return []; } };
 
 function titresDepart() {
@@ -262,7 +256,7 @@ function rendu() {
   puces(); $('#e-compte').value = opt.compte || 'tous'; $('#e-base').value = opt.base || 'EUR'; $('#e-rf').value = opt.rf ?? 3; $('#e-ans').value = opt.ans || 3; $('#e-ref').value = opt.ref || 'SPY';
   $('#e-court').checked = !!opt.court; $('#e-lw').checked = opt.lw !== false;
   if (choix.length < 2) { $('#e-res').innerHTML = `<div class="empty">${t('e_min2')}</div>`; return; }
-  const base = opt.base || 'EUR', rf = (+opt.rf || 0) / 100, nSem = Math.round((+opt.ans || 3) * 52), refTk = opt.ref || 'SPY';
+  const base = opt.base || 'EUR', rf = (opt.rf === undefined || opt.rf === '' ? 3 : +opt.rf) / 100, nSem = Math.round((+opt.ans || 3) * 52), refTk = opt.ref || 'SPY';
   const R = choix.map(tk => rend(enBase(P.cours[tk], idx.get(tk).d, base)));
   const Rm = rend(enBase(P.reperes[refTk] || [], refTk === 'SPY' ? 'USD' : 'EUR', base));
   const T = P.dates.length, debut = Math.max(1, T - nSem);
@@ -279,28 +273,39 @@ function rendu() {
   const L = ECO.mco(X[0], M).L, fs = facteurs(ok, rfs), Mx = M.map(v => v - rfs);
   const res = choix.map((tk, i) => { const y = X[i].map(v => v - rfs), st = ECO.stats(X[i], rf), m = ECO.mco(y, Mx);
     return { tk, st, m, apt: fs.length ? ECO.mcoMulti(y, [Mx, ...fs.map(f => f.v)]) : null }; });
-  const tabApt = !fs.length ? `<div class="empty">${t('e_apt_bientot')}</div>` : `<div class="scroll"><table class="ptab"><thead><tr><th>${t('c_titre')}</th><th class="n">α ${t('e_annuel')}</th><th class="n">${t('f_marche')}</th>${fs.map(f => `<th class="n">${t('f_' + f.k)}</th>`).join('')}<th class="n">R² ${t('e_aj')}</th><th class="n">R² MEDAF</th></tr></thead><tbody>`
+  const r0 = res[0], sd = a => Math.sqrt(S[a][a]), volm = ECO.ecart(M) * Math.sqrt(52), fmtW = w => choix.map((tk, i) => [tk, w[i]]).filter(x => x[1] >= 0.01).sort((a, b) => b[1] - a[1]).map(([tk, v]) => tk + ' ' + nb(v * 100, 0) + ' %').join(', ');
+  const iMin = actifs.reduce((m, a, i) => a.s < actifs[m].s ? i : m, 0);
+  const ctx = { tk: r0.tk, tk2: choix[1], k: choix.length, n: ok.length, L, rf, geo: r0.st.ann, ari: mu[0], aric: Math.pow(1 + mu[0] / 52, 52) - 1, vol: r0.st.vol, sdw: r0.st.vol / Math.sqrt(52), sh: (mu[0] - rf) / r0.st.vol,
+    shm: (ECO.moy(M) * 52 - rf) / volm, volm, mdd: r0.st.mdd, asym: r0.st.asym, kurt: r0.st.kurt, jb: r0.st.jb, pjb: r0.st.p_jb, rho: r0.st.rho1, z: r0.st.z_rho1,
+    a: r0.m.a, b: r0.m.b, ta: r0.m.t_a, pa: r0.m.p_a, tb: r0.m.t_b, seb: r0.m.nw_b, r2: r0.m.r2, spec: r0.m.vol_spec, sys: Math.abs(r0.m.b) * volm,
+    r2apt: r0.apt ? r0.apt.r2aj : null, kf: fs.length + 1,
+    aptSig: r0.apt ? fs.map((f, j) => [f.k, r0.apt.b[j + 2], r0.apt.p[j + 2]]).filter(x => x[2] < 0.05).map(([k, b, p]) => `${t('f_' + k)} β = ${nb(b, 2)} (p = ${nb(p, 2)})`).join(', ') : '',
+    corr: S[0][1] / (sd(0) * sd(1)), v50: Math.sqrt(0.25 * S[0][0] + 0.25 * S[1][1] + 0.5 * S[0][1]), vavg: (sd(0) + sd(1)) / 2,
+    delta: C.delta, tkMin: choix[iMin], volMin: actifs[iMin].s,
+    vmin: F?.minvar.s, vmax: F ? Math.max(...F.pts.map(p => p.s)) : null, wmin: F ? fmtW(F.minvar.w) : '', wtan: F?.tangent ? fmtW(F.tangent.w) : '', rtan: F?.tangent?.r, stan: F?.tangent?.s };
+  const A = COURS.aide;
+  const tabApt = !fs.length ? `<div class="empty">${t('e_apt_bientot')}</div>` : `<div class="scroll"><table class="ptab"><thead><tr><th>${t('c_titre')}</th><th class="n">α ${t('e_annuel')}</th><th class="n">${t('f_marche')}</th>${fs.map(f => `<th class="n">${t('f_' + f.k)}</th>`).join('')}<th class="n">${A('r2aj', 'R² ' + t('e_aj'))}</th><th class="n">${A('r2', 'R² MEDAF')}</th></tr></thead><tbody>`
     + res.map(r => !r.apt ? '' : `<tr><td><b>${esc(r.tk)}</b></td>${r.apt.b.map((b, j) => `<td class="n">${j ? nb(b, 2) : pc(b * 52)}${etoiles(r.apt.p[j])}<br><span class="mut">(${nb(r.apt.t[j], 1)})</span></td>`).join('')}<td class="n">${nb(r.apt.r2aj * 100, 0)} %</td><td class="n">${nb(r.m.r2 * 100, 0)} %</td></tr>`).join('') + '</tbody></table></div>';
-  const port = [[t('e_minvar'), F?.minvar], [t('e_tangent'), F?.tangent], ...(actuel ? [[t('e_actuel'), actuel]] : [])].filter(x => x[1]);
+  const port = [[COURS.aide('tangent', t('e_minvar')), F?.minvar], [COURS.aide('tangent', t('e_tangent')), F?.tangent], ...(actuel ? [[t('e_actuel'), actuel]] : [])].filter(x => x[1]);
   const tabPoids = `<table class="cmp"><thead><tr><th></th>${port.map(([l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>`
     + choix.map((tk, i) => `<tr><td>${esc(tk)}</td>${port.map(([, p]) => `<td>${pc(p.w[i], 0)}</td>`).join('')}</tr>`).join('')
     + `<tr><td><b>${t('e_rend_att')}</b></td>${port.map(([, p]) => `<td><b>${pc(p.r)}</b></td>`).join('')}</tr>`
     + `<tr><td><b>${t('e_vol')}</b></td>${port.map(([, p]) => `<td><b>${pc(p.s)}</b></td>`).join('')}</tr>`
     + `<tr><td><b>Sharpe</b></td>${port.map(([, p]) => `<td><b>${nb((p.r - rf) / p.s, 2)}</b></td>`).join('')}</tr></tbody></table>`;
   $('#e-res').innerHTML = `
-    <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('e_frontiere')}</h2></div>
+    <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${A('markowitz', t('e_frontiere'))}</h2></div>
       <p class="mut" style="margin-top:0">${t('e_frontiere_d', { n: ok.length, d: ok.length ? P.dates[ok[0]] : '' })}${opt.lw !== false ? ' ' + t('e_lw_d', { d: nb(C.delta * 100, 0) }) : ''}</p>
       <div id="e-graphe"></div>${F ? `<div class="scroll" style="margin-top:12px">${tabPoids}</div>` : `<div class="empty">${t('e_singuliere')}</div>`}
       <p class="mut">${t('e_attention')}</p></div>
     ${F ? rejoindre(F, S, mu, wa, actuel, rf) : ''}
     <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('e_stats', { ref: refTk === 'SPY' ? 'S&P 500 (SPY)' : 'Stoxx 600' })}</h2></div>
-      <div class="scroll"><table class="ptab"><thead><tr><th>${t('c_titre')}</th><th class="n">${t('e_rend_ann')}</th><th class="n">${t('e_vol')}</th><th class="n">Sharpe</th><th class="n">${t('e_mdd')}</th><th class="n">${t('e_asym')}</th><th class="n">${t('e_kurt')}</th><th class="n">${t('e_normal')}</th><th class="n">β</th><th class="n">α ${t('e_annuel')}</th><th class="n">R²</th><th class="n">${t('e_vol_spec')}</th></tr></thead><tbody>${ligneStats}</tbody></table></div>
+      <div class="scroll"><table class="ptab"><thead><tr><th>${t('c_titre')}</th><th class="n">${A('rendement', t('e_rend_ann'))}</th><th class="n">${A('volatilite', t('e_vol'))}</th><th class="n">${A('sharpe', 'Sharpe')}</th><th class="n">${A('mdd', t('e_mdd'))}</th><th class="n">${A('formes', t('e_asym'))}</th><th class="n">${A('formes', t('e_kurt'))}</th><th class="n">${A('jb', t('e_normal'))}</th><th class="n">${A('beta', 'β')}</th><th class="n">${A('alpha', 'α ' + t('e_annuel'))}</th><th class="n">${A('r2', 'R²')}</th><th class="n">${A('spec', t('e_vol_spec'))}</th></tr></thead><tbody>${ligneStats}</tbody></table></div>
       <p class="mut">${t('e_stats_d', { L })}</p></div>
-    <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('e_apt')}</h2></div>
+    <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${A('apt', t('e_apt'))}</h2></div>
       <p class="mut" style="margin-top:0">${t('e_apt_d')}</p>${tabApt}</div>
     <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('e_lecture')}</h2></div>
       <p class="mut" style="margin-top:0">${t('e_lecture_d')}</p>${res.map(r => lecture(r.tk, r.st, r.m, r.apt, fs)).join('')}</div>
-    ${glossaire()}`;
+    ${COURS.html(ctx)}`;
   if (F) graphe(F, actifs, actuel, rf);
 }
 
@@ -310,6 +315,8 @@ addEventListener('resize', () => { if (!$('#v-eco').hidden) rendu(); });
 $('#e-form').addEventListener('submit', e => { e.preventDefault(); const tk = $('#e-t').value.split(' — ')[0].trim().toUpperCase();
   if (!P?.cours[tk]) { $('#e-msg').innerHTML = esc(t('inconnu')) + ' ' + t('ajout_extra', { t: esc(tk), lien: window.lienAjout ? window.lienAjout(tk) : '#' }); return; }
   if (!choix.includes(tk)) choix.push(tk); opt.t = choix; sauver(); $('#e-t').value = ''; $('#e-msg').textContent = ''; rendu(); });
+$('#e-res').addEventListener('click', e => { const g = e.target.closest('[data-g]'); if (!g) return; e.preventDefault();
+  const d = document.getElementById('g-' + g.dataset.g); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-cible [data-c]'); if (!b) return; opt.cible = b.dataset.c; sauver(); rendu(); });
 $('#e-puces').addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; choix = choix.filter(x => x !== b.dataset.x); opt.t = choix; sauver(); rendu(); });
 $('#e-port').addEventListener('click', () => { opt.t = null; choix = null; const l = mesLignes(); if (l.length) opt.t = l.map(x => x.t); sauver(); rendu(); });
