@@ -8,7 +8,7 @@ qui le garde dans son navigateur et calcule les risques (volatilité, VaR, corr�
 Titres ajoutés à la main : univers_extra.txt (public : tickers seulement).
 Sortie : docs/prix.json (≈ 1 Mo).
 Utilisation :  python donnees_portefeuille.py
-               python donnees_portefeuille.py --annees 5
+               python donnees_portefeuille.py --annees 5   (10 ans par défaut)
 Pas un conseil financier.
 """
 
@@ -131,7 +131,7 @@ def fiches() -> list[dict]:
     return uniques
 
 
-def ajouter(tickers: list[str], chemin: str, annees: int = 3) -> tuple[list[str], list[str]]:
+def ajouter(tickers: list[str], chemin: str, annees: int | None = None) -> tuple[list[str], list[str]]:
     """Ajoute des titres à un prix.json existant sans tout retélécharger (quelques secondes).
     Renvoie (ajoutés, introuvables)."""
     with open(chemin, encoding="utf-8") as fh:
@@ -139,6 +139,8 @@ def ajouter(tickers: list[str], chemin: str, annees: int = 3) -> tuple[list[str]
     nouveaux = [t for t in dict.fromkeys(x.strip().upper() for x in tickers) if t and t not in d["cours"]]
     if not nouveaux:
         return [], []
+    if annees is None:                              # même profondeur que le fichier existant
+        annees = int((pd.Timestamp.today() - pd.Timestamp(d["dates"][0])).days / 365.25) + 1
     try:
         prix = telecharger(nouveaux, annees)
     except RuntimeError:
@@ -160,12 +162,12 @@ def ajouter(tickers: list[str], chemin: str, annees: int = 3) -> tuple[list[str]
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--annees", type=int, default=3)
+    p.add_argument("--annees", type=int, default=10)
     p.add_argument("--sortie", default="docs/prix.json")
     p.add_argument("--ajouter", help="tickers séparés par des virgules : ajout rapide à un prix.json existant")
     a = p.parse_args()
     if a.ajouter:
-        ok, ko = ajouter(a.ajouter.replace(" ", ",").split(","), a.sortie, a.annees)
+        ok, ko = ajouter(a.ajouter.replace(" ", ",").split(","), a.sortie)
         print("AJOUTES=" + ",".join(ok)); print("INTROUVABLES=" + ",".join(ko))
         return
 

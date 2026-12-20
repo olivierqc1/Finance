@@ -416,10 +416,10 @@ function poidsActuels(tk) {
 function rendu() {
   if (!P) { $('#e-res').innerHTML = `<div class="empty">${t('chargement')}</div>`; return; }
   if (!choix) choix = titresDepart();
-  puces(); $('#e-compte').value = opt.compte || 'tous'; $('#e-base').value = opt.base || 'EUR'; $('#e-rf').value = opt.rf ?? 3; $('#e-ans').value = opt.ans || 3; $('#e-ref').value = opt.ref || 'SPY';
+  puces(); $('#e-compte').value = opt.compte || 'tous'; $('#e-base').value = opt.base || 'EUR'; $('#e-rf').value = opt.rf ?? 3; $('#e-ans').value = opt.ans || 5; $('#e-ref').value = opt.ref || 'SPY';
   $('#e-court').checked = !!opt.court; $('#e-lw').checked = opt.lw !== false;
   if (choix.length < 2) { $('#e-res').innerHTML = `<div class="empty">${t('e_min2')}</div>`; return; }
-  const base = opt.base || 'EUR', rf = (opt.rf === undefined || opt.rf === '' ? 3 : +opt.rf) / 100, nSem = Math.round((+opt.ans || 3) * 52), refTk = opt.ref || 'SPY';
+  const base = opt.base || 'EUR', rf = (opt.rf === undefined || opt.rf === '' ? 3 : +opt.rf) / 100, nSem = Math.round((+opt.ans || 5) * 52), refTk = opt.ref || 'SPY';
   const R = choix.map(tk => rend(enBase(P.cours[tk], idx.get(tk).d, base)));
   const Rm = rend(enBase(P.reperes[refTk] || [], refTk === 'SPY' ? 'USD' : 'EUR', base));
   const T = P.dates.length, debut = Math.max(1, T - nSem);
@@ -429,7 +429,7 @@ function rendu() {
   const wa = poidsActuels(choix);
   const htmlPistes = pistes(X, wa || choix.map(() => 1 / choix.length), ok, base, wa ? wa.total : 0, M, rf);   // remplit IDEES_GRAPHE
   // Rendement espéré : « prospectif » (par défaut) = MEDAF r_f + β × 5 % (+ potentiel de valeur / 5 ans pour les actions valorisées),
-  // ou « historique » = moyenne des 3 dernières années. Même définition pour la courbe bleue et la rouge.
+  // ou « historique » = moyenne de la période choisie. Même définition pour la courbe bleue et la rouge.
   const prosp = (opt.mode || 'prospectif') === 'prospectif';
   const esp = (serie, tk) => { if (!prosp) return ECO.moy(serie) * 52;
     const b = ECO.mco(serie, M).b, v = VU.get(tk), p = potRobuste(v);

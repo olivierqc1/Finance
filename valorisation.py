@@ -183,7 +183,7 @@ def moyenne(serie, n=3):
 
 
 def etats_financiers(tk: str) -> dict:
-    """FCFF, FCFE et coût de la dette moyens sur 3 ans, rémunération en actions déduite."""
+    """FCFF, FCFE et coût de la dette moyens sur tous les exercices publiés par Yahoo (4 au plus), rémunération en actions déduite."""
     try:
         t = yf.Ticker(tk)
         cf, res = t.cashflow, t.income_stmt
@@ -199,7 +199,7 @@ def etats_financiers(tk: str) -> dict:
     impot = ligne_etat(res, "Tax Rate For Calcs")
     if cfo is None:
         return {}
-    n = min(3, len(cfo))
+    n = min(4, len(cfo))
     # Changement de périmètre (scission, grosse cession) : revenus du dernier exercice < 75 % de la moyenne des
     # précédents → les anciennes années décrivent une autre entreprise : on ne garde que le dernier exercice.
     revenus = ligne_etat(res, "Total Revenue", "Operating Revenue")

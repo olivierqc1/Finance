@@ -114,7 +114,7 @@ def courbe(sig: pd.DataFrame, prix: pd.DataFrame, ref: str, pas: int) -> dict:
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--annees", type=int, default=4, help="historique téléchargé (1 an sert au premier relevé)")
+    p.add_argument("--annees", type=int, default=11, help="historique téléchargé (1 an sert au premier relevé)")
     p.add_argument("--pas", type=int, default=21, help="séances entre deux relevés simulés")
     p.add_argument("--seance-min", type=float, default=-10)
     p.add_argument("--frequence", type=int, default=7, help="jours minimum entre deux calculs")
