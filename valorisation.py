@@ -199,6 +199,14 @@ def etats_financiers(tk: str) -> dict:
     if cfo is None:
         return {}
     n = min(3, len(cfo))
+    # Changement de périmètre (scission, grosse cession) : revenus du dernier exercice < 75 % de la moyenne des
+    # précédents → les anciennes années décrivent une autre entreprise : on ne garde que le dernier exercice.
+    revenus = ligne_etat(res, "Total Revenue", "Operating Revenue")
+    perimetre = False
+    if revenus is not None and len(revenus.dropna()) >= 2:
+        rv = revenus.dropna()
+        if rv.iloc[0] < 0.75 * rv.iloc[1:n].mean():
+            n, perimetre = 1, True
     aligne = lambda x: x.reindex(cfo.index[:n]).fillna(0) if x is not None else pd.Series(0.0, index=cfo.index[:n])
     c, k_, s_, e_, i_ = cfo.iloc[:n], aligne(capex), aligne(sbc), aligne(emprunt), aligne(interets).abs()
     t_ = float(np.clip(moyenne(impot) or 0.21, 0.0, 0.35))
@@ -211,7 +219,7 @@ def etats_financiers(tk: str) -> dict:
         fcff, fcfe = fcf_base + i_ * (1 - t_), fcf_base + e_
     return {"fcff": float(fcff.mean()), "fcfe": float(fcfe.mean()),
             "sbc": float(s_.iloc[0]) if len(s_) else None, "interets": float(i_.mean()), "impot": t_,
-            "interets_en_financement": bool(interets_cff is not None and interets_cff.abs().sum() > 0)}
+            "interets_en_financement": bool(interets_cff is not None and interets_cff.abs().sum() > 0), "perimetre": perimetre}
 
 
 def modeles_valeur(d: dict, et: dict, rf: float, prime: float, g_terminal: float) -> dict:
@@ -230,7 +238,7 @@ def modeles_valeur(d: dict, et: dict, rf: float, prime: float, g_terminal: float
     beta = d.get("beta") if ok(d.get("beta")) and d.get("beta") > 0 else 1.0
     ke = float(np.clip(rf + beta * prime, 0.06, 0.14))
     g0 = float(np.clip((d.get("croissance") if ok(d.get("croissance")) else 0) / 100, -0.05, 0.15))
-    out = {"ke": round(ke * 100, 1), "g0": round(g0 * 100, 1)}
+    out = {"ke": round(ke * 100, 1), "g0": round(g0 * 100, 1), "perimetre": bool(et.get("perimetre"))}
     # Les flux sont dans la devise des comptes : on ne compare à la capitalisation que si c'est la même
     dev = (d.get("devise") or "").replace("GBp", "GBP")
     meme_devise = not d.get("devise_fin") or d.get("devise_fin") == dev

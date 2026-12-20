@@ -95,3 +95,19 @@ def test_valeur_rapide():
     assert r["AAA"]["decote"] < 0 < r["BBB"]["decote"]          # AAA moins cher que la médiane du secteur
     assert r["AAA"]["fcfe"] > 0 and r["AAA"]["ddm"] is not None and r["AAA"]["analystes"] == 20.0
     assert r["BBB"]["fcfe"] is None and r["BBB"]["pot"] is None   # FCF négatif : pas de modèle
+
+
+def test_perimetre_scission(monkeypatch):
+    import pandas as pd
+    import valorisation as v
+    cols = pd.to_datetime(["2025-12-31", "2024-12-31", "2023-12-31"])
+    cf = pd.DataFrame({c: [] for c in cols})
+    cf.loc["Operating Cash Flow"] = [1.0e9, 3.0e9, 3.0e9]
+    cf.loc["Capital Expenditure"] = [-0.3e9, -0.8e9, -0.8e9]
+    res = pd.DataFrame({c: [] for c in cols})
+    res.loc["Total Revenue"] = [12e9, 20e9, 20e9]
+    class T:
+        cashflow, income_stmt = cf, res
+    monkeypatch.setattr(v.yf, "Ticker", lambda tk: T())
+    et = v.etats_financiers("ZZZ")
+    assert et["perimetre"] and abs(et["fcff"] - 0.7e9) < 0.2e9     # seul le dernier exercice

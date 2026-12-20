@@ -145,7 +145,7 @@ function sensibiliteHtml(v) {
   let seuil = null; for (let w = w0; w < 0.4; w += 0.0025) if (pot(w, 0.025) < 0) { seuil = w; break; }
   const fcfImpl = (m.cap + net) / facteurDCF(g0, w0, 0.025);
   return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('s_titre')}</h2></div>
-    <p class="mut" style="margin-top:0">${t('s_d')}</p><div class="scroll">${tab}</div>
+    <p class="mut" style="margin-top:0">${t('s_d')}</p>${m.perimetre ? `<p class="alerte">${t('s_perim')}</p>` : ''}<div class="scroll">${tab}</div>
     <p>${t('s_inverse', { s: seuil ? nb(seuil * 100, 1) + ' %' : '> 40 %', w: nb(w0 * 100, 1) + ' %', f: mm(fcfImpl / 1e6), f0: mm(m.fcff_base / 1e6), r: nb((fcfImpl / m.fcff_base - 1) * 100, 0) })}</p>
     <p class="mut">${t('s_lire')}</p></div>`;
 }
