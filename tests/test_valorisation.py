@@ -129,3 +129,11 @@ def test_reevaluation_previsions():
                           "dette": 2e9, "tresorerie": 0.5e9, "bpa_prevu": 2.0, "actions": 200e6, "fcf": 0.3e9, "ni": 0.4e9},
                          {"fcff": 1.2e9, "fcfe": 1.0e9, "interets": 0.1e9, "impot": 0.21}, 0.04, 0.05, 0.025)
     assert m["base"] == "revision" and abs(m["fcfe_base"] - 2.0 * 200e6 * 0.75) < 1 and m["fcff_base"] < 1.2e9
+
+
+def test_marge_inverse():
+    import valorisation as v
+    imp = 10e9 / v.facteur(0.025, 0.08, 0.025)          # flux que suppose une capitalisation de 10 G$
+    assert abs(v.marge_inverse(10e9, imp * 1.3, imp * 1.5, 0.08, 0.025) - 30) < 0.2   # plus bas des deux flux
+    assert v.marge_inverse(10e9, None, None, 0.08, 0.025) is None
+    assert v.marge_inverse(10e9, -1e9, imp * 0.5, 0.08, 0.025) < 0

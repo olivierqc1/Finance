@@ -258,11 +258,13 @@ function lecture(tk, s, m, apt, fs) {
 // Potentiel robuste : médiane du DCF rapide, du DDM et de la cible des analystes (extrêmes > 150 % écartés ;
 // pas de FCF pour les banques et assureurs). Recalculé ici pour les données d'avant ce correctif.
 const potRobuste = v => { if (!v) return null; const evt = EVT[v.t] && v.base !== 'evenement';
-  // scission / fusion : le DCF sur prévisions est incertain → jamais plus optimiste que les analystes
-  const fcfe = EVT[v.t] && v.fcfe != null && v.analystes != null ? Math.min(v.fcfe, v.analystes) : v.fcfe;
+  const fcfe = v.fcfe;
   const l = [v.fin || evt ? null : fcfe, EVT[v.t] ? null : v.ddm, v.analystes].filter(x => x != null && x <= 150).sort((a, b) => a - b);
   return l.length ? (l.length % 2 ? l[(l.length - 1) / 2] : (l[l.length / 2 - 1] + l[l.length / 2]) / 2) : null; };
-const sousEvalG = v => v && (!EVT[v.t] || v.base === 'evenement') && !(v.analystes != null && v.analystes < 0) && potRobuste(v) != null && potRobuste(v) >= 10 && v.decote != null && v.decote <= 0;
+// ★ : DCF inversé (le cours suppose nettement moins que ce que l'entreprise produit déjà, marge ≥ 20 %) ;
+// banques et assureurs (pas de flux) : cible des analystes au-dessus du cours
+const testInverse = v => v.inverse != null ? v.inverse >= 20 : !(v.analystes != null && v.analystes < 0);
+const sousEvalG = v => v && (!EVT[v.t] || v.base === 'evenement') && testInverse(v) && potRobuste(v) != null && potRobuste(v) >= 10 && v.decote != null && v.decote <= 0;
 function pistes(X, w, ok, base, total, M, rf) {
   const rp = ok.map((_, k) => X.reduce((s, a, j) => s + w[j] * a[k], 0)), cands = [];
   for (const f of P.titres) {
@@ -292,6 +294,7 @@ function pistes(X, w, ok, base, total, M, rf) {
     const L = (lib, txt) => `<div style="display:grid;grid-template-columns:8.5em 1fr;gap:8px;margin-top:4px"><b>${lib}</b><span>${txt}</span></div>`;
     return `<div class="tb" style="grid-template-columns:minmax(0,1fr) auto;align-items:start"><div><b style="font-size:17px">${esc(d.tk)}</b> <span class="mut">${esc(f.n || '')} · ${esc(tg(f.s || ''))}</span>`
       + L(t('i2_prix'), t('i2_prix_txt', { pe: v.pe ? nb(v.pe, 0) + '×' : '—', ps: v.pe_sect ? nb(v.pe_sect, 0) + '×' : '—', d: v.decote == null ? '—' : Math.abs(Math.round(v.decote)) + ' % ' + t(cher ? 'i2_moins' : 'i2_plus'), p: p == null ? '—' : sg(p), a: v.analystes == null ? '—' : sg(v.analystes) }))
+      + (v.inverse != null ? L(t('i2_inverse'), t(v.inverse >= 20 ? 'i2_inverse_ok' : 'i2_inverse_non', { m: sg(v.inverse) })) : '')
       + L(t('i2_lien'), t('i2_lien_txt', { c: nb(d.corr, 2), n: t('i2_c_' + corrNiv) }))
       + L(t('i2_effet'), t('i2_effet_txt', { r0: pc(d.r_p), r: pc(d.r), v0: pc(d.vol0), v: pc(d.vol), s0: nb(d.sh0, 2), s: nb(d.sh, 2) }))
       + (EVT[d.tk] ? `<p class="alerte" style="margin:6px 0 0">${t('evt_alerte', { ty: t('evt_' + EVT[d.tk].type), d: EVT[d.tk].date })}</p>` : '')

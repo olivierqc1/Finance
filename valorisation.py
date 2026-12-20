@@ -259,6 +259,19 @@ def reevaluer(base: float | None, prosp: float | None, evt: bool, perimetre: boo
     return base, None
 
 
+def marge_inverse(cap, flux_hist, flux_prosp, ke: float, g_terminal: float):
+    """
+    DCF inversé, sans opinion de personne : flux durable que le cours suppose (croissance g_terminal dès
+    aujourd'hui, actualisé à ke) comparé au plus bas entre le flux réel et le flux prévu.
+    Renvoie la marge en % (+30 = l'entreprise produit déjà 30 % de plus que ce que le cours suppose), ou None.
+    """
+    flux = [f for f in (flux_hist, flux_prosp) if f is not None and not pd.isna(f) and f > 0]
+    if not flux or not cap or cap <= 0 or ke <= g_terminal:
+        return None
+    implicite = cap / facteur(g_terminal, ke, g_terminal)
+    return round((min(flux) / implicite - 1) * 100, 1)
+
+
 def modeles_valeur(d: dict, et: dict, rf: float, prime: float, g_terminal: float) -> dict:
     """
     Trois modèles, chacun donnant un potentiel en % par rapport à la capitalisation :
@@ -336,11 +349,14 @@ def valeur_rapide(tous: pd.DataFrame, med: pd.DataFrame, rf: float, prime: float
         # banques et assureurs : le FCF n'a pas de sens ; FCF > 20 % de la capitalisation : donnée douteuse
         # (filiales consolidées, activité de crédit, flux exceptionnels)
         fin = d["groupe"] == "Financières" and bool(re.search(r"bank|insurance|banco|seguros|capital markets", str(d.get("industrie") or ""), re.I))
-        fcf, raison = reevaluer(fcf if pd.notna(fcf) else None, flux_prospectif(d) if meme else None, d["ticker"] in EVT_PREC, False)
+        fcf_hist, prosp = (fcf if pd.notna(fcf) else None), (flux_prospectif(d) if meme else None)
+        fcf, raison = reevaluer(fcf_hist, prosp, d["ticker"] in EVT_PREC, False)
         mod["base"] = raison or "historique"
         if (pd.notna(cap) and cap > 0 and fcf is not None and fcf > 0 and meme and d.get("devise") != "GBp"
                 and not fin and fcf / cap <= 0.20):
             mod["fcfe"] = round((fcf * facteur(mod["g0"] / 100, mod["ke"] / 100, g_terminal) / cap - 1) * 100, 1)
+        inverse = (marge_inverse(cap, fcf_hist, prosp, mod["ke"] / 100, g_terminal)
+                   if "fcfe" in mod and not fin else None)
         analystes = round((d["cible"] / d["prix"] - 1) * 100, 1) if pd.notna(d["cible"]) and pd.notna(d["prix"]) and d["prix"] else None
         # potentiel = médiane DCF / DDM / cible des analystes (valeurs extrêmes > 150 % écartées)
         pots = [v for v in (mod.get("fcfe"), mod.get("ddm"), analystes) if v is not None and v <= 150]
@@ -350,7 +366,7 @@ def valeur_rapide(tous: pd.DataFrame, med: pd.DataFrame, rf: float, prime: float
                     "pe_sect": m.get("pe_prevu") if pd.notna(d["pe_prevu"]) else m.get("pe"),
                     "fcfe": mod.get("fcfe"), "ddm": mod.get("ddm"), "ke": mod.get("ke"), "g0": mod.get("g0"),
                     "pot": round(float(np.median(pots)), 1) if pots else None,
-                    "analystes": analystes})
+                    "analystes": analystes, "inverse": inverse})
     return [{k: (None if isinstance(v, float) and np.isnan(v) else v) for k, v in o.items()} for o in out]
 
 
