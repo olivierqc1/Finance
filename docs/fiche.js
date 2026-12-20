@@ -106,6 +106,7 @@ function pasApasHtml(v) {
   const pot = (fp / m.cap - 1) * 100;
   return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('p_titre')}</h2></div>
     <p class="mut" style="margin-top:0">${t('p_d', { f: M(m.fcff_base), w: nb(m.wacc, 1), ke: nb(m.ke, 1), g0: nb(m.g0, 1), gt: nb(gt * 100, 1) })}</p>
+    ${m.base && m.base !== 'historique' ? `<p class="alerte">${t('base_' + m.base)}</p>` : ''}
     <div class="scroll"><table class="ptab"><tr><th></th><th class="n">${t('p_g')}</th><th class="n">FCFF</th><th class="n">${t('p_fa')}</th><th class="n">${t('p_va')}</th></tr>${lignes}</table></div>
     <div class="scroll" style="margin-top:12px"><table class="ptab">${pont}<tr style="font-weight:600"><td>${t('p_pot')}</td><td class="n ${cls(pot)}">${pct(pot)}</td></tr></table></div>
     <p class="mut">${[m.fcfe != null ? `FCFE ${pct(m.fcfe)}` : '', m.ddm != null ? `DDM ${pct(m.ddm)}` : '', v.potentiel_dcf != null ? `${t('pot_central')} ${pct(v.potentiel_dcf)}` : ''].filter(Boolean).join(' · ')}. ${t('p_note')}</p></div>`;

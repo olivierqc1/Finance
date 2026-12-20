@@ -141,7 +141,7 @@ def borne(x, lo, hi):
 
 def score(v: dict, tech: dict, cle_cause: str, flags: list[str]) -> float:
     s = borne(-(v.get("decote") or 0), -30, 60) / 60 * 25            # décote vs secteur
-    if "evenement" not in flags:                                     # scission/fusion : DCF sur comptes non comparables
+    if "evenement" not in flags or (v.get("modeles") or {}).get("base") == "evenement":   # DCF réévalué sur les prévisions
         s += borne(v.get("potentiel_dcf"), -50, 100) / 100 * 20      # DCF ou P/B justifié
     qual = [v.get("croissance") is not None and v["croissance"] > 0,
             v.get("marge_op") is not None and v.get("marge_op_sect") is not None and v["marge_op"] >= v["marge_op_sect"],

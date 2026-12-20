@@ -108,7 +108,8 @@ def ligne(tk: str, i: dict) -> dict:
          "nom_yahoo": i.get("shortName") or i.get("longName"), "industrie": i.get("industry") or "",
          "dette": i.get("totalDebt"), "tresorerie": i.get("totalCash"), "devise_fin": i.get("financialCurrency"),
          "distribution": i.get("payoutRatio"),
-         "roe": _pct(i.get("returnOnEquity")), "rdt_div": rendement_dividende(i)}
+         "roe": _pct(i.get("returnOnEquity")), "rdt_div": rendement_dividende(i),
+         "bpa_prevu": i.get("forwardEps"), "actions": i.get("sharesOutstanding"), "ni": i.get("netIncomeToCommon")}
     for cle, (champ, _) in RATIOS.items():
         v = i.get(champ)
         r[cle] = v if isinstance(v, (int, float)) and 0 < v < 500 else None  # négatif = non significatif
@@ -222,6 +223,42 @@ def etats_financiers(tk: str) -> dict:
             "interets_en_financement": bool(interets_cff is not None and interets_cff.abs().sum() > 0), "perimetre": perimetre}
 
 
+# Titres avec un événement d'entreprise (scission, fusion…) repéré au relevé précédent par fiches.py
+EVT_PREC = set()
+
+
+def flux_prospectif(d: dict) -> float | None:
+    """
+    Flux de trésorerie des 12 prochains mois tiré des prévisions des analystes (qui intègrent les prévisions
+    de la direction) : BPA prévu × nombre d'actions × taux de conversion bénéfice → flux de trésorerie
+    (FCF / bénéfice net des 12 derniers mois, borné à 0,5–1,2 ; 0,85 par défaut).
+    """
+    ok = lambda v: v is not None and not pd.isna(v)
+    bpa, n = d.get("bpa_prevu"), d.get("actions")
+    if not (ok(bpa) and ok(n) and bpa > 0 and n > 0):
+        return None
+    fcf, ni = d.get("fcf"), d.get("ni")
+    conv = float(np.clip(fcf / ni, 0.5, 1.2)) if ok(fcf) and ok(ni) and ni > 0 and fcf > 0 else 0.85
+    return float(bpa * n * conv)
+
+
+def reevaluer(base: float | None, prosp: float | None, evt: bool, perimetre: bool) -> tuple[float | None, str | None]:
+    """
+    Réévaluation automatique du flux de départ du DCF :
+      - scission, fusion ou changement de périmètre → les comptes passés ne décrivent plus l'entreprise : prévisions ;
+      - prévisions inférieures de plus de 25 % au flux historique (prévisions abaissées, cycle) → prévisions ;
+      - sinon le flux historique est gardé.
+    Renvoie (flux retenu, raison du changement ou None).
+    """
+    if prosp is None or prosp <= 0:
+        return base, None
+    if evt or perimetre:
+        return prosp, "evenement" if evt else "perimetre"
+    if base is not None and base > 0 and prosp < 0.75 * base:
+        return prosp, "revision"
+    return base, None
+
+
 def modeles_valeur(d: dict, et: dict, rf: float, prime: float, g_terminal: float) -> dict:
     """
     Trois modèles, chacun donnant un potentiel en % par rapport à la capitalisation :
@@ -248,6 +285,13 @@ def modeles_valeur(d: dict, et: dict, rf: float, prime: float, g_terminal: float
         kd = float(np.clip((et.get("interets") or 0) / dette, 0.03, 0.10)) if dette > 0 else 0.05
         wacc = max(cap / (cap + dette) * ke + dette / (cap + dette) * kd * (1 - et.get("impot", 0.21)), g_terminal + 0.02)
         out["wacc"] = round(wacc * 100, 1)
+        # réévaluation sur les prévisions si les comptes passés ne sont plus représentatifs
+        fcfe_r, raison = reevaluer(et.get("fcfe"), flux_prospectif(d), d.get("ticker") in EVT_PREC, bool(et.get("perimetre")))
+        if raison and et.get("fcfe") and et["fcfe"] > 0:
+            et = {**et, "fcff": et.get("fcff", 0) * fcfe_r / et["fcfe"], "fcfe": fcfe_r}
+        elif raison:
+            et = {**et, "fcfe": fcfe_r, "fcff": fcfe_r + (et.get("interets") or 0) * (1 - et.get("impot", 0.21))}
+        out["base"] = raison or "historique"
         # éléments du calcul, affichés pas à pas dans la fiche (pont VE → fonds propres)
         out.update({"fcff_base": et.get("fcff"), "fcfe_base": et.get("fcfe"), "dette": dette, "treso": treso,
                     "cap": cap, "g_term": round(g_terminal * 100, 2), "devise": d.get("devise_fin") or dev})
@@ -289,13 +333,15 @@ def valeur_rapide(tous: pd.DataFrame, med: pd.DataFrame, rf: float, prime: float
         # banques et assureurs : le FCF n'a pas de sens ; FCF > 20 % de la capitalisation : donnée douteuse
         # (filiales consolidées, activité de crédit, flux exceptionnels)
         fin = d["groupe"] == "Financières" and bool(re.search(r"bank|insurance|banco|seguros|capital markets", str(d.get("industrie") or ""), re.I))
-        if (pd.notna(cap) and cap > 0 and pd.notna(fcf) and fcf > 0 and meme and d.get("devise") != "GBp"
+        fcf, raison = reevaluer(fcf if pd.notna(fcf) else None, flux_prospectif(d) if meme else None, d["ticker"] in EVT_PREC, False)
+        mod["base"] = raison or "historique"
+        if (pd.notna(cap) and cap > 0 and fcf is not None and fcf > 0 and meme and d.get("devise") != "GBp"
                 and not fin and fcf / cap <= 0.20):
             mod["fcfe"] = round((fcf * facteur(mod["g0"] / 100, mod["ke"] / 100, g_terminal) / cap - 1) * 100, 1)
         analystes = round((d["cible"] / d["prix"] - 1) * 100, 1) if pd.notna(d["cible"]) and pd.notna(d["prix"]) and d["prix"] else None
         # potentiel = médiane DCF / DDM / cible des analystes (valeurs extrêmes > 150 % écartées)
         pots = [v for v in (mod.get("fcfe"), mod.get("ddm"), analystes) if v is not None and v <= 150]
-        out.append({"t": d["ticker"], "secteur": d["groupe"], "fin": fin,
+        out.append({"t": d["ticker"], "secteur": d["groupe"], "fin": fin, "base": mod["base"],
                     "decote": round(float(np.mean(ecarts)), 1) if ecarts else None,
                     "pe": d["pe_prevu"] if pd.notna(d["pe_prevu"]) else d["pe"],
                     "pe_sect": m.get("pe_prevu") if pd.notna(d["pe_prevu"]) else m.get("pe"),
@@ -380,6 +426,11 @@ def main():
     p.add_argument("--croissance-terminale", type=float, default=2.5, help="en %%")
     p.add_argument("--sortie", default="docs/valo.json")
     a = p.parse_args()
+    try:                                     # événements repérés au relevé précédent (fiches.py)
+        with open(os.path.join(os.path.dirname(a.sortie) or ".", "evenements.json"), encoding="utf-8") as fh:
+            EVT_PREC.update(json.load(fh).keys())
+    except (OSError, ValueError):
+        pass
 
     date, releve = dernier_releve()
     source_rf = "argument"
