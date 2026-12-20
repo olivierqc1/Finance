@@ -394,7 +394,13 @@ function puces() {
 
 function graphe(F, actifs, actuel, rf, F2, rouges, poids) {
   const W = Math.max(300, $('#e-graphe').clientWidth || 640), H = Math.round(Math.min(340, Math.max(240, W * .55))), pl = 46, pr = 12, pt = 12, pb = 34;
-  const tous = [...F.pts, ...actifs, ...(actuel ? [actuel] : []), ...(F2 ? F2.pts : []), ...(rouges || [])], xs = tous.map(p => p.s), ys = tous.map(p => p.r);
+  // Zoom par défaut sur la frontière (les titres très volatils — crypto, petites capitalisations — écrasaient la courbe
+  // dans le coin) ; « vue complète » montre tout
+  const complet = !!opt.complet, coeur = [...F.pts, ...(actuel ? [actuel] : [])];
+  const xMax = complet ? Infinity : Math.max(...coeur.map(p => p.s)) * 1.6;
+  const vis = p => p.s <= xMax, horsCadre = [...actifs, ...(rouges || [])].filter(p => !vis(p)).map(p => p.tk);
+  actifs = actifs.filter(vis); const rougesV = (rouges || []).filter(vis);
+  const tous = [...coeur, ...actifs, ...(F2 ? F2.pts.filter(vis) : []), ...rougesV], xs = tous.map(p => p.s), ys = tous.map(p => p.r);
   const x0 = 0, x1 = Math.max(...xs) * 1.08, y0 = Math.min(0, rf, ...ys) - 0.02, y1 = Math.max(...ys) + 0.03;
   const X = v => pl + (v - x0) / (x1 - x0) * (W - pl - pr), Y = v => pt + (y1 - v) / (y1 - y0) * (H - pt - pb);
   const gx = [0, .25, .5, .75, 1].map(f => x0 + f * (x1 - x0)), gy = [0, .25, .5, .75, 1].map(f => y0 + f * (y1 - y0));
@@ -405,10 +411,14 @@ function graphe(F, actifs, actuel, rf, F2, rouges, poids) {
   // trop de titres : étiquettes seulement pour les positions qui pèsent au moins 5 % (ou les 8 plus gros rendements)
   const etiq = actifs.length <= 12 ? null : new Set(poids ? actifs.filter((a, i) => poids[i] >= 0.05).map(a => a.tk) : [...actifs].sort((a, b) => b.r - a.r).slice(0, 8).map(a => a.tk));
   const pts = actifs.map(p => `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="3.5" fill="var(--mut)"/>${!etiq || etiq.has(p.tk) ? `<text x="${X(p.s) + 5}" y="${Y(p.r) - 5}">${esc(p.tk)}</text>` : ''}`).join('');
-  const courbe2 = F2 ? `<path d="${F2.pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.s).toFixed(1)},${Y(p.r).toFixed(1)}`).join('')}" fill="none" stroke="var(--rouge)" stroke-width="2.5" stroke-dasharray="7 4"/>` : '';
-  const ptsR = (rouges || []).map(p => `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="4.5" fill="var(--rouge)"/><text x="${X(p.s) + 6}" y="${Y(p.r) - 6}" style="fill:var(--rouge);font-weight:600">${esc(p.tk)} ★</text>`).join('');
+  const courbe2 = F2 ? `<path clip-path="url(#e-clip)" d="${F2.pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.s).toFixed(1)},${Y(p.r).toFixed(1)}`).join('')}" fill="none" stroke="var(--rouge)" stroke-width="2.5" stroke-dasharray="7 4"/>` : '';
+  // étiquettes rouges décalées pour ne pas se chevaucher
+  let dernier = -99; const ptsR = [...rougesV].sort((a, b) => Y(a.r) - Y(b.r)).map(p => { const ly = Math.max(Y(p.r) - 6, dernier + 14); dernier = ly;
+    return `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="4.5" fill="var(--rouge)"/><text x="${X(p.s) + 6}" y="${ly}" style="fill:var(--rouge);font-weight:600">${esc(p.tk)} ★</text>`; }).join('');
   const marque = (p, c, l) => p ? `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="6.5" fill="${c}" stroke="var(--bg)" stroke-width="2"/><text x="${X(p.s) + 9}" y="${Y(p.r) + 4}" style="font-weight:600;fill:var(--ink)">${l}</text>` : '';
-  $('#e-graphe').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" style="display:block;width:100%;height:auto;font:12px Inter,sans-serif;fill:var(--mut)">${grille}${lmc}<path d="${courbe}" fill="none" stroke="var(--sky)" stroke-width="3"/>${courbe2}${pts}${ptsR}${marque(F.minvar, 'var(--up)', t('e_minvar_c'))}${marque(T, 'var(--or)', t('e_tangent_c'))}${marque(actuel, 'var(--ink)', t('e_actuel_c'))}</svg>`
+  $('#e-graphe').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" style="display:block;width:100%;height:auto;font:12px Inter,sans-serif;fill:var(--mut)"><defs><clipPath id="e-clip"><rect x="${pl}" y="${pt}" width="${W - pl - pr}" height="${H - pt - pb}"/></clipPath></defs>${grille}${lmc}<path d="${courbe}" fill="none" stroke="var(--sky)" stroke-width="3"/>${courbe2}${pts}${ptsR}${marque(F.minvar, 'var(--up)', t('e_minvar_c'))}${marque(T, 'var(--or)', t('e_tangent_c'))}${marque(actuel, 'var(--ink)', t('e_actuel_c'))}</svg>`
+    + `<label class="chk" style="margin-top:6px"><input type="checkbox" id="e-complet" ${complet ? 'checked' : ''}> ${t('e_complet')}</label>`
+    + (horsCadre.length ? `<p class="chl mut">${t('e_hors_cadre', { n: horsCadre.length, x: nb(xMax * 100, 0), l: esc(horsCadre.slice(0, 12).join(', ')) })}</p>` : '')
     + `<p class="chl">${t('e_axes')}</p>` + (F2 ? `<p class="chl" style="color:var(--rouge)">${t('e_rouge', { l: rouges.map(r => r.tk).join(', '), g: pc(F2.gain) })}</p>` : '');
 }
 
@@ -540,6 +550,7 @@ $('#e-form').addEventListener('submit', e => { e.preventDefault(); const tk = $(
   if (!choix.includes(tk)) choix.push(tk); opt.t = choix; sauver(); $('#e-t').value = ''; $('#e-msg').textContent = ''; rendu(); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-horizon [data-h]'); if (!b) return; opt.horizon = +b.dataset.h; sauver(); rendu(); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-mode [data-m]'); if (!b) return; opt.mode = b.dataset.m; sauver(); rendu(); });
+$('#e-res').addEventListener('change', e => { if (e.target.id === 'e-complet') { opt.complet = e.target.checked; sauver(); rendu(); } });
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-rouge') { opt.rouge = e.target.checked; sauver(); rendu(); } });
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-sousval') { opt.sousval = e.target.checked; sauver(); rendu(); } });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('[data-essai]'); if (!b) return; if (!choix.includes(b.dataset.essai)) choix.push(b.dataset.essai); opt.t = choix; sauver(); rendu(); scrollTo({ top: 0, behavior: 'smooth' }); });
