@@ -257,9 +257,12 @@ function lecture(tk, s, m, apt, fs) {
 
 // Potentiel robuste : médiane du DCF rapide, du DDM et de la cible des analystes (extrêmes > 150 % écartés ;
 // pas de FCF pour les banques et assureurs). Recalculé ici pour les données d'avant ce correctif.
-const potRobuste = v => { if (!v) return null; const evt = EVT[v.t] && v.base !== 'evenement'; const l = [v.fin || evt ? null : v.fcfe, EVT[v.t] ? null : v.ddm, v.analystes].filter(x => x != null && x <= 150).sort((a, b) => a - b);
+const potRobuste = v => { if (!v) return null; const evt = EVT[v.t] && v.base !== 'evenement';
+  // scission / fusion : le DCF sur prévisions est incertain → jamais plus optimiste que les analystes
+  const fcfe = EVT[v.t] && v.fcfe != null && v.analystes != null ? Math.min(v.fcfe, v.analystes) : v.fcfe;
+  const l = [v.fin || evt ? null : fcfe, EVT[v.t] ? null : v.ddm, v.analystes].filter(x => x != null && x <= 150).sort((a, b) => a - b);
   return l.length ? (l.length % 2 ? l[(l.length - 1) / 2] : (l[l.length / 2 - 1] + l[l.length / 2]) / 2) : null; };
-const sousEvalG = v => v && (!EVT[v.t] || v.base === 'evenement') && potRobuste(v) != null && potRobuste(v) >= 10 && v.decote != null && v.decote <= 0;
+const sousEvalG = v => v && (!EVT[v.t] || v.base === 'evenement') && !(v.analystes != null && v.analystes < 0) && potRobuste(v) != null && potRobuste(v) >= 10 && v.decote != null && v.decote <= 0;
 function pistes(X, w, ok, base, total, M, rf) {
   const rp = ok.map((_, k) => X.reduce((s, a, j) => s + w[j] * a[k], 0)), cands = [];
   for (const f of P.titres) {

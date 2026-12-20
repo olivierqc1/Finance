@@ -238,7 +238,7 @@ def flux_prospectif(d: dict) -> float | None:
     if not (ok(bpa) and ok(n) and bpa > 0 and n > 0):
         return None
     fcf, ni = d.get("fcf"), d.get("ni")
-    conv = float(np.clip(fcf / ni, 0.5, 1.2)) if ok(fcf) and ok(ni) and ni > 0 and fcf > 0 else 0.85
+    conv = float(np.clip(fcf / ni, 0.5, 1.0)) if ok(fcf) and ok(ni) and ni > 0 and fcf > 0 else 0.8   # BPA prévu souvent « ajusté » : jamais > 1
     return float(bpa * n * conv)
 
 
@@ -252,8 +252,8 @@ def reevaluer(base: float | None, prosp: float | None, evt: bool, perimetre: boo
     """
     if prosp is None or prosp <= 0:
         return base, None
-    if evt or perimetre:
-        return prosp, "evenement" if evt else "perimetre"
+    if evt or perimetre:                     # prudence : on garde le plus bas des deux flux
+        return (min(prosp, base) if base is not None and base > 0 else prosp), "evenement" if evt else "perimetre"
     if base is not None and base > 0 and prosp < 0.75 * base:
         return prosp, "revision"
     return base, None

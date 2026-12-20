@@ -118,12 +118,13 @@ def test_reevaluation_previsions():
     # prévisions nettement plus basses que l'historique → on les prend (prévisions abaissées)
     assert v.reevaluer(1.5e9, 0.7e9, False, False) == (0.7e9, "revision")
     # scission : toujours les prévisions, même plus hautes
-    assert v.reevaluer(1.5e9, 1.6e9, True, False) == (1.6e9, "evenement")
+    assert v.reevaluer(1.5e9, 1.6e9, True, False) == (1.5e9, "evenement")
+    assert v.reevaluer(1.5e9, 0.6e9, True, False) == (0.6e9, "evenement")
     # cas normal : historique gardé
     assert v.reevaluer(1.0e9, 0.9e9, False, False) == (1.0e9, None)
     assert v.reevaluer(1.0e9, None, True, False) == (1.0e9, None)
-    f = v.flux_prospectif({"bpa_prevu": 5.0, "actions": 200e6, "fcf": 0.8e9, "ni": 1.0e9})
-    assert abs(f - 5.0 * 200e6 * 0.8) < 1
+    f = v.flux_prospectif({"bpa_prevu": 5.0, "actions": 200e6, "fcf": 1.5e9, "ni": 1.0e9})
+    assert abs(f - 5.0 * 200e6 * 1.0) < 1
     m = v.modeles_valeur({"ticker": "AAA", "cap": 10e9, "beta": 1.0, "croissance": 3.0, "devise": "USD", "devise_fin": "USD",
                           "dette": 2e9, "tresorerie": 0.5e9, "bpa_prevu": 2.0, "actions": 200e6, "fcf": 0.3e9, "ni": 0.4e9},
                          {"fcff": 1.2e9, "fcfe": 1.0e9, "interets": 0.1e9, "impot": 0.21}, 0.04, 0.05, 0.025)
