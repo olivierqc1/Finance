@@ -53,3 +53,12 @@ console.log('test_econometrie : OK');
   assert(C.rendement.s <= act.s + 1e-9 && Math.abs(C.rendement.r - act.r) < 0.002, 'même rendement');
   console.log('test cibles : OK');
 }
+
+// Diversification : un actif peu corrélé réduit la volatilité, un clone non
+{
+  const rp = Array.from({ length: 150 }, () => 0.002 + 0.04 * norm());
+  const peu = Array.from({ length: 150 }, () => 0.002 + 0.01 * norm()), clone = rp.map(v => v * 1.01);
+  const L = ECO.diversifier(rp, [{ tk: 'PEU', r: peu }, { tk: 'CLONE', r: clone }], 0.01);
+  assert(L.length === 1 && L[0].tk === 'PEU' && L[0].volApres < L[0].volAvant && L[0].x > 0, 'diversifier');
+  console.log('test diversifier : OK');
+}
