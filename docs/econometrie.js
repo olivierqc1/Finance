@@ -270,11 +270,19 @@ function pistes(X, w, ok, base, total, M, rf) {
       + `<span class="mut">${t('d_ligne', { c: nb(d.corr, 2), v1: pc(d.volAvant), v10: pc(d.vol10), r1: pc(d.rAvant), r10: pc(d.r10), x: nb(d.x * 100, 0), v2: pc(d.volApres), r2: pc(d.rApres) })}${total ? ' · 10 % ≈ ' + nb(0.1 * total, 0) + ' ' + base : ''}</span>${valTxt(d.tk)}</div>`
       + `<button class="btn sec" style="min-height:36px" data-essai="${esc(d.tk)}">${t('d_essayer')}</button></div>`; };
   const bloc = (titre, l) => `<div><h3 style="font:600 16px Outfit,Inter,sans-serif;margin:0 0 4px">${titre}</h3>${l.length ? l.slice(0, 6).map(ligne).join('') : `<p class="mut">${t('d_rien')}</p>`}</div>`;
-  const ligneI = d => { const f = idx.get(d.tk);
-    return `<div class="tb" style="grid-template-columns:minmax(0,1fr) auto;align-items:start"><div><b>${esc(d.tk)}</b> <span class="mut">${esc(f.n || '')} · ${esc(tg(f.s || ''))}</span><br>`
-      + `<span>${t('i_ligne', { rc: pc(d.r_c), c: nb(d.corr, 2), v0: pc(d.vol0), v: pc(d.vol), r0: pc(d.r_p), r: pc(d.r), s0: nb(d.sh0, 2), s: nb(d.sh, 2) })}</span>${valTxt(d.tk)}</div>`
+  const ligneI = d => { const f = idx.get(d.tk), v = VU.get(d.tk) || {}, p = potRobuste(v);
+    const corrNiv = d.corr < 0.2 ? 'faible' : d.corr < 0.5 ? 'moyenne' : 'forte';
+    const cher = v.decote != null && v.decote <= 0, potOk = p != null && p >= 10, risqueBaisse = d.vol < d.vol0 - 0.002;
+    const verdict = t(potOk && risqueBaisse ? 'i2_v_deux' : potOk ? 'i2_v_prix' : risqueBaisse ? 'i2_v_risque' : 'i2_v_aucun');
+    const sg = x => (x > 0 ? '+' : '') + nb(x, 0) + ' %';
+    const L = (lib, txt) => `<div style="display:grid;grid-template-columns:8.5em 1fr;gap:8px;margin-top:4px"><b>${lib}</b><span>${txt}</span></div>`;
+    return `<div class="tb" style="grid-template-columns:minmax(0,1fr) auto;align-items:start"><div><b style="font-size:17px">${esc(d.tk)}</b> <span class="mut">${esc(f.n || '')} · ${esc(tg(f.s || ''))}</span>`
+      + L(t('i2_prix'), t('i2_prix_txt', { pe: v.pe ? nb(v.pe, 0) + '×' : '—', ps: v.pe_sect ? nb(v.pe_sect, 0) + '×' : '—', d: v.decote == null ? '—' : Math.abs(Math.round(v.decote)) + ' % ' + t(cher ? 'i2_moins' : 'i2_plus'), p: p == null ? '—' : sg(p), a: v.analystes == null ? '—' : sg(v.analystes) }))
+      + L(t('i2_lien'), t('i2_lien_txt', { c: nb(d.corr, 2), n: t('i2_c_' + corrNiv) }))
+      + L(t('i2_effet'), t('i2_effet_txt', { r0: pc(d.r_p), r: pc(d.r), v0: pc(d.vol0), v: pc(d.vol), s0: nb(d.sh0, 2), s: nb(d.sh, 2) }))
+      + `<div style="margin-top:6px" class="${potOk && risqueBaisse ? 'pos' : ''}"><b>→ ${verdict}</b></div></div>`
       + `<button class="btn sec" style="min-height:36px" data-essai="${esc(d.tk)}">${t('d_essayer')}</button></div>`; };
-  const blocI = VU.size ? `<div style="margin-bottom:16px"><h3 style="font:600 16px Outfit,Inter,sans-serif;margin:0 0 4px">${COURS.aide('idees', t('i_titre'))}</h3><p class="mut" style="margin:0 0 6px">${t('i_intro', { rp: I.length ? pc(I[0].r_p) : '—' })}</p>${I.length ? I.map(ligneI).join('') : `<p class="mut">${t('d_rien')}</p>`}</div>` : `<p class="mut">${t('i_bientot')}</p>`;
+  const blocI = VU.size ? `<div style="margin-bottom:16px"><h3 style="font:600 16px Outfit,Inter,sans-serif;margin:0 0 4px">${COURS.aide('idees', t('i_titre'))}</h3><p class="mut" style="margin:0 0 6px">${t('i_intro', { rp: I.length ? pc(I[0].r_p) : '—', v: I.length ? pc(I[0].vol0) : '—' })}</p>${I.length ? I.map(ligneI).join('') : `<p class="mut">${t('d_rien')}</p>`}</div>` : `<p class="mut">${t('i_bientot')}</p>`;
   return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${COURS.aide('correl', t('d_titre'))}</h2></div>${blocI}<p class="mut" style="margin-top:0">${t('d_intro')}</p>
     <label class="chk" style="margin-bottom:8px"><input type="checkbox" id="e-sousval" ${opt.sousval ? 'checked' : ''}> <span>${t('v_filtre')}</span> ${COURS.aide('sousval', '?')}</label>
     <div class="two">${bloc(t('d_fnb'), L.filter(d => estFnb(d.tk)))}${bloc(t('d_actions'), L.filter(d => !estFnb(d.tk) && (!opt.sousval || sousEval(VU.get(d.tk)))))}</div><p class="mut">${t('d_note')}</p></div>`;
