@@ -3,3 +3,5 @@
 # ATTENTION : ce fichier est PUBLIC. N'y mets que des tickers, jamais de quantités ni de montants.
 VA.TO
 XEC.TO
+ETHH.TO
+FPX.V
