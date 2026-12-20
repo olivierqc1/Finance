@@ -278,16 +278,22 @@ def valeur_rapide(tous: pd.DataFrame, med: pd.DataFrame, rf: float, prime: float
         mod = modeles_valeur(d.to_dict(), {}, rf, prime, g_terminal)          # DDM seulement (pas d'états)
         cap, fcf = d.get("cap"), d.get("fcf")
         meme = not d.get("devise_fin") or d.get("devise_fin") == str(d.get("devise") or "").replace("GBp", "GBP")
-        if pd.notna(cap) and cap > 0 and pd.notna(fcf) and fcf > 0 and meme and d.get("devise") != "GBp":
+        # banques et assureurs : le FCF n'a pas de sens ; FCF > 20 % de la capitalisation : donnée douteuse
+        # (filiales consolidées, activité de crédit, flux exceptionnels)
+        fin = d["groupe"] == "Financières" and bool(re.search(r"bank|insurance|banco|seguros|capital markets", str(d.get("industrie") or ""), re.I))
+        if (pd.notna(cap) and cap > 0 and pd.notna(fcf) and fcf > 0 and meme and d.get("devise") != "GBp"
+                and not fin and fcf / cap <= 0.20):
             mod["fcfe"] = round((fcf * facteur(mod["g0"] / 100, mod["ke"] / 100, g_terminal) / cap - 1) * 100, 1)
-        pots = [mod[k] for k in ("fcfe", "ddm") if k in mod]
-        out.append({"t": d["ticker"], "secteur": d["groupe"],
+        analystes = round((d["cible"] / d["prix"] - 1) * 100, 1) if pd.notna(d["cible"]) and pd.notna(d["prix"]) and d["prix"] else None
+        # potentiel = médiane DCF / DDM / cible des analystes (valeurs extrêmes > 150 % écartées)
+        pots = [v for v in (mod.get("fcfe"), mod.get("ddm"), analystes) if v is not None and v <= 150]
+        out.append({"t": d["ticker"], "secteur": d["groupe"], "fin": fin,
                     "decote": round(float(np.mean(ecarts)), 1) if ecarts else None,
                     "pe": d["pe_prevu"] if pd.notna(d["pe_prevu"]) else d["pe"],
                     "pe_sect": m.get("pe_prevu") if pd.notna(d["pe_prevu"]) else m.get("pe"),
                     "fcfe": mod.get("fcfe"), "ddm": mod.get("ddm"), "ke": mod.get("ke"), "g0": mod.get("g0"),
                     "pot": round(float(np.median(pots)), 1) if pots else None,
-                    "analystes": round((d["cible"] / d["prix"] - 1) * 100, 1) if pd.notna(d["cible"]) and pd.notna(d["prix"]) and d["prix"] else None})
+                    "analystes": analystes})
     return [{k: (None if isinstance(v, float) and np.isnan(v) else v) for k, v in o.items()} for o in out]
 
 

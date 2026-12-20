@@ -235,7 +235,11 @@ function lecture(tk, s, m, apt, fs) {
   return `<div class="sea"><h3>${esc(tk)}</h3><ul style="margin:0;padding-inline-start:1.2em">${l.map(x => `<li>${x}</li>`).join('')}</ul></div>`;
 }
 
-const sousEvalG = v => v && v.pot != null && v.pot >= 10 && v.pot <= 150 && v.decote != null && v.decote <= 0;
+// Potentiel robuste : médiane du DCF rapide, du DDM et de la cible des analystes (extrêmes > 150 % écartés ;
+// pas de FCF pour les banques et assureurs). Recalculé ici pour les données d'avant ce correctif.
+const potRobuste = v => { if (!v) return null; const l = [v.fin ? null : v.fcfe, v.ddm, v.analystes].filter(x => x != null && x <= 150).sort((a, b) => a - b);
+  return l.length ? (l.length % 2 ? l[(l.length - 1) / 2] : (l[l.length / 2 - 1] + l[l.length / 2]) / 2) : null; };
+const sousEvalG = v => v && potRobuste(v) != null && potRobuste(v) >= 10 && v.decote != null && v.decote <= 0;
 function pistes(X, w, ok, base, total, M, rf) {
   const rp = ok.map((_, k) => X.reduce((s, a, j) => s + w[j] * a[k], 0)), cands = [];
   for (const f of P.titres) {
@@ -244,12 +248,12 @@ function pistes(X, w, ok, base, total, M, rf) {
     if (v.every(x => x != null && isFinite(x))) cands.push({ tk: f.t, r: v });
   }
   const estAction = tk => { const f = idx.get(tk); return f.s !== 'FNB' && f.c === 'Actions'; };
-  const I = ECO.idees(rp, M, cands.filter(c => estAction(c.tk) && VU.get(c.tk)).map(c => ({ ...c, pot: VU.get(c.tk).pot, ke: VU.get(c.tk).ke })), rf)
+  const I = ECO.idees(rp, M, cands.filter(c => estAction(c.tk) && VU.get(c.tk)).map(c => ({ ...c, pot: potRobuste(VU.get(c.tk)), ke: VU.get(c.tk).ke })), rf)
     .filter(d => d.dsh > 0 && (!opt.sousval || sousEvalG(VU.get(d.tk)))).slice(0, 8);
   const L = ECO.diversifier(rp, cands), estFnb = tk => { const f = idx.get(tk); return f.s === 'FNB' || f.c !== 'Actions'; };
   const sousEval = sousEvalG;
   const valTxt = tk => { const v = VU.get(tk); if (!v) return '';
-    return `<br><span class="${sousEval(v) ? 'pos' : 'mut'}">${sousEval(v) ? '★ ' + t('v_sousev') + ' · ' : ''}${t('v_ligne', { pe: v.pe ? nb(v.pe, 0) + '×' : '—', ps: v.pe_sect ? nb(v.pe_sect, 0) + '×' : '—', d: v.decote == null ? '—' : (v.decote > 0 ? '+' : '') + nb(v.decote, 0) + ' %', p: v.pot == null ? '—' : (v.pot > 0 ? '+' : '') + nb(Math.min(v.pot, 150), 0) + ' %', a: v.analystes == null ? '—' : (v.analystes > 0 ? '+' : '') + nb(v.analystes, 0) + ' %' })}</span>`; };
+    return `<br><span class="${sousEval(v) ? 'pos' : 'mut'}">${sousEval(v) ? '★ ' + t('v_sousev') + ' · ' : ''}${t('v_ligne', { pe: v.pe ? nb(v.pe, 0) + '×' : '—', ps: v.pe_sect ? nb(v.pe_sect, 0) + '×' : '—', d: v.decote == null ? '—' : (v.decote > 0 ? '+' : '') + nb(v.decote, 0) + ' %', p: potRobuste(v) == null ? '—' : (potRobuste(v) > 0 ? '+' : '') + nb(potRobuste(v), 0) + ' %', a: v.analystes == null ? '—' : (v.analystes > 0 ? '+' : '') + nb(v.analystes, 0) + ' %' })}</span>`; };
   const ligne = d => { const f = idx.get(d.tk), cad = /\.(TO|V|NE|CN)$/.test(d.tk);
     return `<div class="tb" style="grid-template-columns:minmax(0,1fr) auto;align-items:start"><div><b>${esc(d.tk)}</b>${cad ? ' <span class="pill">CAD</span>' : ''} <span class="mut">${esc(f.n || '')}</span><br>`
       + `<span class="mut">${t('d_ligne', { c: nb(d.corr, 2), v1: pc(d.volAvant), v10: pc(d.vol10), r1: pc(d.rAvant), r10: pc(d.r10), x: nb(d.x * 100, 0), v2: pc(d.volApres), r2: pc(d.rApres) })}${total ? ' · 10 % ≈ ' + nb(0.1 * total, 0) + ' ' + base : ''}</span>${valTxt(d.tk)}</div>`
