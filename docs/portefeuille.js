@@ -11,7 +11,7 @@ const pc = v => v == null || isNaN(v) ? '—' : nb(v * 100, 1) + ' %';
 const fiche = tk => idx.get(tk);
 
 // --------------------------------------------------- comptes (CELIAPP, CELI, REER, non enregistré)
-const COMPTES = ['celiapp', 'celi', 'reer', 'nonreg'];
+const COMPTES = ['celiapp', 'celi', 'reer', 'nonreg', 'crypto'];
 const compteDe = l => COMPTES.includes(l.c) ? l.c : 'celiapp';
 // Positions d'un compte ('tous' = tous les comptes), fusionnées par titre (quantités additionnées, prix de revient moyen pondéré)
 function lignesCompte(compte, lignes) {
