@@ -552,7 +552,7 @@ function graphe(F, actifs, actuel, rf, F2, rouges, poids, propose) {
   const libre = (x, y, w) => !boites.some(([bx, by, bw, bh]) => x < bx + bw && x + w > bx && y < by + bh && y + 14 > by);
   const pts = actifs.map(p => { const x = X(p.s) + 5, y = Y(p.r) - 17, w = p.tk.length * 7;
     const ok = (!etiq || etiq.has(p.tk)) && x + w < W && libre(x, y, w); if (ok) boites.push([x, y, w, 14]);
-    return `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="3.5" fill="var(--mut)"/>${ok ? `<text x="${x}" y="${y + 12}">${esc(p.tk)}</text>` : ''}`; }).join('');
+    return `<circle data-pt="${esc(p.tk)}|${p.s}|${p.r}" cx="${X(p.s)}" cy="${Y(p.r)}" r="3.5" fill="var(--mut)"/><circle data-pt="${esc(p.tk)}|${p.s}|${p.r}" cx="${X(p.s)}" cy="${Y(p.r)}" r="12" fill="transparent"/>${ok ? `<text x="${x}" y="${y + 12}">${esc(p.tk)}</text>` : ''}`; }).join('');
   const courbe2 = F2 ? `<path clip-path="url(#e-clip)" d="${F2.pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.s).toFixed(1)},${Y(p.r).toFixed(1)}`).join('')}" fill="none" stroke="var(--rouge)" stroke-width="2.5" stroke-dasharray="7 4"/>` : '';
   // étiquettes rouges décalées pour ne pas se chevaucher
   // étiquettes rouges collées à leur point : 4 positions essayées (droite-haut, droite-bas, gauche-haut, gauche-bas)
@@ -563,9 +563,10 @@ function graphe(F, actifs, actuel, rf, F2, rouges, poids, propose) {
     if (pos) boitesR.push([pos[0], pos[1], w, 14]);
     const forme = p.div ? `<rect x="${cx - 5}" y="${cy - 5}" width="10" height="10" fill="${c}" transform="rotate(45 ${cx} ${cy})"/>`
       : `<path d="M${cx},${cy - 7}L${cx + 2},${cy - 2}L${cx + 7},${cy - 2}L${cx + 3},${cy + 1.5}L${cx + 4.5},${cy + 7}L${cx},${cy + 3.5}L${cx - 4.5},${cy + 7}L${cx - 3},${cy + 1.5}L${cx - 7},${cy - 2}L${cx - 2},${cy - 2}Z" fill="${c}"/>`;
-    return `${forme}${pos ? `<text x="${pos[0]}" y="${pos[1] + 12}" style="fill:${c};font-weight:600">${esc(txt)}</text>` : ''}`; }).join('');
+    return `${forme}<circle data-pt="${esc(p.tk)}|${p.s}|${p.r}" cx="${cx}" cy="${cy}" r="12" fill="transparent"/>${pos ? `<text x="${pos[0]}" y="${pos[1] + 12}" style="fill:${c};font-weight:600">${esc(txt)}</text>` : ''}`; }).join('');
   const marque = (p, c, l) => p ? `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="6.5" fill="${c}" stroke="var(--bg)" stroke-width="2"/><text x="${X(p.s) + 9}" y="${Y(p.r) + 4}" style="font-weight:600;fill:var(--ink)">${l}</text>` : '';
   $('#e-graphe').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" style="display:block;width:100%;height:auto;font:12px Inter,sans-serif;fill:var(--mut)"><defs><marker id="e-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--rouge)"/></marker><clipPath id="e-clip"><rect x="${pl}" y="${pt}" width="${W - pl - pr}" height="${H - pt - pb}"/></clipPath></defs>${grille}${lmc}<path clip-path="url(#e-clip)" d="${courbe}" fill="none" stroke="var(--sky)" stroke-width="3"/>${courbe2}${pts}${ptsR}${marque(F.minvar, 'var(--up)', t('e_minvar_c'))}${marque(T, 'var(--or)', t('e_tangent_c'))}${marque(actuel, 'var(--ink)', t('e_actuel_c'))}${propose ? `${actuel ? `<line x1="${X(actuel.s)}" y1="${Y(actuel.r)}" x2="${X(propose.s)}" y2="${Y(propose.r)}" stroke="var(--rouge)" stroke-width="2" marker-end="url(#e-fl)"/>` : ''}<circle cx="${X(propose.s)}" cy="${Y(propose.r)}" r="7" fill="var(--rouge)" stroke="var(--bg)" stroke-width="2"/><text x="${X(propose.s) - 9}" y="${Y(propose.r) - 10}" text-anchor="end" style="font-weight:700;fill:var(--rouge)">${t('e_propose_c')}</text>` : ''}</svg>`
+    + `<p id="e-pt" class="chl" style="font-weight:600;min-height:1.4em">${t('e_toucher')}</p>`
     + `<label class="chk" style="margin-top:6px"><input type="checkbox" id="e-complet" ${complet ? 'checked' : ''}> ${t('e_complet')}</label>`
     + (horsCadre.length ? `<p class="chl mut">${t('e_hors_cadre', { n: horsCadre.length, x: nb(xMax * 100, 0), l: esc(horsCadre.slice(0, 12).join(', ')) })}</p>` : '')
     + `<p class="chl">${t('e_axes')}</p>`
@@ -771,6 +772,8 @@ $('#e-form').addEventListener('submit', e => { e.preventDefault(); const tk = $(
   if (!P?.cours[tk]) { $('#e-msg').innerHTML = esc(t('inconnu')) + ' ' + t('ajout_extra', { t: esc(tk), lien: window.lienAjout ? window.lienAjout(tk) : '#' }); return; }
   if (!choix.includes(tk)) choix.push(tk); opt.t = choix; sauver(); $('#e-t').value = ''; $('#e-msg').textContent = ''; rendu(); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-horizon [data-h]'); if (!b) return; opt.horizon = +b.dataset.h; sauver(); rendu(); });
+$('#e-res').addEventListener('click', e => { const c = e.target.closest('[data-pt]'); if (!c) return; const [tk, s, r] = c.dataset.pt.split('|'), f = idx.get(tk);
+  $('#e-pt').innerHTML = `${esc(tk)} <span class="mut">${esc(f?.n || '')}</span> · ${t('e_vol')} ${pc(+s)} · ${t('e_rend_att')} ${pc(+r)}`; });
 $('#e-res').addEventListener('click', e => { if (!e.target.closest('#e-bt-go')) return; $('#e-bt-res').innerHTML = `<p class="mut">${t('bt_calcul')}</p>`;
   setTimeout(() => { try { $('#e-bt-res').innerHTML = BT_LANCER ? BT_LANCER() : ''; } catch (err) { $('#e-bt-res').innerHTML = `<p class="neg">${esc(String(err))}</p>`; } }, 30); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-garde [data-g2]'); if (!b) return; opt.garde = b.dataset.g2; sauver(); rendu(); setTimeout(() => document.getElementById('e-prop')?.scrollIntoView({ block: 'start' }), 50); });
