@@ -267,7 +267,7 @@ function analyseTitre(res, fs, Mx, rfs, rf) {
     [A_('autocorr', t('at_autocorr')), `ρ₁ = ${nb(s.rho1, 2)}, z = ${nb(s.z_rho1, 1)}`, nb(2 * (1 - ECO.phi(Math.abs(s.z_rho1))), 3), t(Math.abs(s.z_rho1) > 1.96 ? 'at_ac_oui' : 'at_ac_non')]];
   return `<div class="panel" id="e-titre" style="margin-bottom:20px"><div class="ph"><h2>${A_('apt', t('at_titre'))}</h2></div>
     <p class="mut" style="margin-top:0">${t('at_intro', { n: r.y.length })}</p>
-    <label class="chk">${t('at_choisir')} <select id="e-titre-sel">${liste.map(x => `<option value="${esc(x)}" ${x === tk ? 'selected' : ''}>${esc(x)}${res.some(y => y.tk === x) ? '' : ' ★'}</option>`).join('')}</select></label>
+    <label class="chk">${t('at_choisir')} <select id="e-titre-sel">${liste.map(x => `<option value="${esc(x)}" ${x === tk ? 'selected' : ''}>${esc(x)}${res.some(y => y.tk === x) ? '' : IDEES_GRAPHE.find(d => d.tk === x)?.div ? ' ◆' : ' ★'}</option>`).join('')}</select></label>
     <h3 style="margin:14px 0 4px">${t('at_moteurs', { t: esc(tk) })}</h3>
     ${moteurs.length ? `<ul style="margin:0;padding-inline-start:1.2em">${phrases.join('')}</ul>` : `<p>${t('at_aucun')}</p>`}
     <p>${t('at_r2', { m: nb(m.r2 * 100, 0), a: a ? nb(a.r2aj * 100, 0) : '—', s: nb(100 - (a ? a.r2aj : m.r2) * 100, 0) })}</p>
@@ -313,8 +313,13 @@ function pistes(X, w, ok, base, total, M, rf) {
   const I = ECO.idees(rp, M, cands.filter(c => estAction(c.tk) && VU.get(c.tk)).map(c => ({ ...c, pot: potRobuste(VU.get(c.tk)), ke: VU.get(c.tk).ke })), rf)
     .filter(d => d.dsh > 0 && (!opt.sousval || sousEvalG(VU.get(d.tk)))).slice(0, 8);
   const serie = new Map(cands.map(c => [c.tk, c.r]));
-  IDEES_GRAPHE = I.filter(d => sousEvalG(VU.get(d.tk))).slice(0, 5).map(d => ({ tk: d.tk, r: serie.get(d.tk) }));
   const L = ECO.diversifier(rp, cands), estFnb = tk => { const f = idx.get(tk); return f.s === 'FNB' || f.c !== 'Actions'; };
+  // Courbe rouge : idées ★ sous-évaluées (rendement) + 3 meilleurs FNB diversifiants ◆ (risque, partie gauche du graphe ;
+  // or exclu : longues périodes sans rendement)
+  const etoiles = I.filter(d => sousEvalG(VU.get(d.tk))).slice(0, 5).map(d => ({ tk: d.tk, r: serie.get(d.tk) }));
+  const divs = L.filter(d => estFnb(d.tk) && !/GLD|IAU|CGL|PHYS|SGOL|GOLD|SLV|XGD/i.test(d.tk) && !etoiles.some(x => x.tk === d.tk))
+    .slice(0, 3).map(d => ({ tk: d.tk, r: serie.get(d.tk), div: true }));
+  IDEES_GRAPHE = [...etoiles, ...divs];
   const sousEval = sousEvalG;
   const valTxt = tk => { const v = VU.get(tk); if (!v) return '';
     return `<br><span class="${sousEval(v) ? 'pos' : 'mut'}">${sousEval(v) ? '★ ' + t('v_sousev') + ' · ' : ''}${t('v_ligne', { pe: v.pe ? nb(v.pe, 0) + '×' : '—', ps: v.pe_sect ? nb(v.pe_sect, 0) + '×' : '—', d: v.decote == null ? '—' : (v.decote > 0 ? '+' : '') + nb(v.decote, 0) + ' %', p: potRobuste(v) == null ? '—' : (potRobuste(v) > 0 ? '+' : '') + nb(potRobuste(v), 0) + ' %', a: v.analystes == null ? '—' : (v.analystes > 0 ? '+' : '') + nb(v.analystes, 0) + ' %' })}</span>`; };
@@ -458,12 +463,13 @@ function graphe(F, actifs, actuel, rf, F2, rouges, poids) {
   const courbe2 = F2 ? `<path clip-path="url(#e-clip)" d="${F2.pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.s).toFixed(1)},${Y(p.r).toFixed(1)}`).join('')}" fill="none" stroke="var(--rouge)" stroke-width="2.5" stroke-dasharray="7 4"/>` : '';
   // étiquettes rouges décalées pour ne pas se chevaucher
   let dernier = -99; const ptsR = [...rougesV].sort((a, b) => Y(a.r) - Y(b.r)).map(p => { const ly = Math.max(Y(p.r) - 6, dernier + 14); dernier = ly;
-    return `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="4.5" fill="var(--rouge)"/><text x="${X(p.s) + 6}" y="${ly}" style="fill:var(--rouge);font-weight:600">${esc(p.tk)} ★</text>`; }).join('');
+    const c = p.div ? 'var(--up)' : 'var(--rouge)';
+    return `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="4.5" fill="${c}"/><text x="${X(p.s) + 6}" y="${ly}" style="fill:${c};font-weight:600">${esc(p.tk)} ${p.div ? '◆' : '★'}</text>`; }).join('');
   const marque = (p, c, l) => p ? `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="6.5" fill="${c}" stroke="var(--bg)" stroke-width="2"/><text x="${X(p.s) + 9}" y="${Y(p.r) + 4}" style="font-weight:600;fill:var(--ink)">${l}</text>` : '';
-  $('#e-graphe').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" style="display:block;width:100%;height:auto;font:12px Inter,sans-serif;fill:var(--mut)"><defs><clipPath id="e-clip"><rect x="${pl}" y="${pt}" width="${W - pl - pr}" height="${H - pt - pb}"/></clipPath></defs>${grille}${lmc}<path d="${courbe}" fill="none" stroke="var(--sky)" stroke-width="3"/>${courbe2}${pts}${ptsR}${marque(F.minvar, 'var(--up)', t('e_minvar_c'))}${marque(T, 'var(--or)', t('e_tangent_c'))}${marque(actuel, 'var(--ink)', t('e_actuel_c'))}</svg>`
+  $('#e-graphe').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" style="display:block;width:100%;height:auto;font:12px Inter,sans-serif;fill:var(--mut)"><defs><clipPath id="e-clip"><rect x="${pl}" y="${pt}" width="${W - pl - pr}" height="${H - pt - pb}"/></clipPath></defs>${grille}${lmc}<path clip-path="url(#e-clip)" d="${courbe}" fill="none" stroke="var(--sky)" stroke-width="3"/>${courbe2}${pts}${ptsR}${marque(F.minvar, 'var(--up)', t('e_minvar_c'))}${marque(T, 'var(--or)', t('e_tangent_c'))}${marque(actuel, 'var(--ink)', t('e_actuel_c'))}</svg>`
     + `<label class="chk" style="margin-top:6px"><input type="checkbox" id="e-complet" ${complet ? 'checked' : ''}> ${t('e_complet')}</label>`
     + (horsCadre.length ? `<p class="chl mut">${t('e_hors_cadre', { n: horsCadre.length, x: nb(xMax * 100, 0), l: esc(horsCadre.slice(0, 12).join(', ')) })}</p>` : '')
-    + `<p class="chl">${t('e_axes')}</p>` + (F2 ? `<p class="chl" style="color:var(--rouge)">${t('e_rouge', { l: rouges.map(r => r.tk).join(', '), g: pc(F2.gain) })}</p>` : '');
+    + `<p class="chl">${t('e_axes')}</p>` + (F2 ? `<p class="chl" style="color:var(--rouge)">${t('e_rouge', { l: rouges.filter(r => !r.div).map(r => r.tk + ' ★').join(', ') || '—', d: rouges.filter(r => r.div).map(r => r.tk + ' ◆').join(', ') || '—', g: pc(F2.gain) })}</p>` : '');
 }
 
 function poidsActuels(tk) {
@@ -555,7 +561,7 @@ function rendu() {
   let F2 = null, rouges = [];
   if (F && rougeOn) {
     F2 = ECO.frontiere(Sall, muAll, rf, !!opt.court, 40);
-    if (F2) { rouges = IDEES_GRAPHE.map((d, j) => ({ tk: d.tk, r: muAll[k0 + j], s: Math.sqrt(Sall[k0 + j][k0 + j]) }));
+    if (F2) { rouges = IDEES_GRAPHE.map((d, j) => ({ tk: d.tk, div: d.div, r: muAll[k0 + j], s: Math.sqrt(Sall[k0 + j][k0 + j]) }));
       // gain au niveau de risque de ton portefeuille (sinon du tangent) : rendement de la frontière rouge − bleue, interpolé
       const ref = actuel || F.tangent || F.minvar;
       F2.gain = Math.max(0, ECO.cibles(F2, Sall, muAll, ref).risque.r - ECO.cibles(F, S, mu, ref).risque.r); }
@@ -570,7 +576,7 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort) {
   // Optimum brut de la courbe rouge, puis garde-fou de diversification : 10 % max. par idée ★ (30 % au total),
   // le reste réparti comme sur la courbe bleue au même risque (tes titres seulement)
   const k0 = choix.length, brut = ECO.cibles(F2, Sall, muAll, ref).risque.w, tks = [...choix, ...IDEES_GRAPHE.map(d => d.tk)], base = opt.base || 'EUR';
-  const ideesW = brut.slice(k0).map(v => Math.min(0.10, v)), tot = ideesW.reduce((x, y) => x + y, 0), fI = tot > 0.30 ? 0.30 / tot : 1;
+  const ideesW = brut.slice(k0).map((v, j) => Math.min(IDEES_GRAPHE[j].div ? 0.20 : 0.10, v)), tot = ideesW.reduce((x, y) => x + y, 0), fI = tot > 0.40 ? 0.40 / tot : 1;
   const wi = ideesW.map(v => v * fI), si = wi.reduce((x, y) => x + y, 0);
   const S0 = Sall.slice(0, k0).map(r => r.slice(0, k0)), bleu = ECO.cibles(ECO.frontiere(S0, muAll.slice(0, k0), rf, !!opt.court, 40) || F2, S0, muAll.slice(0, k0), ref).risque.w;
   const p = ECO.point(Sall, muAll, [...bleu.slice(0, k0).map(v => v * (1 - si)), ...wi]);
@@ -583,7 +589,7 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort) {
     <h3 style="margin:0 0 6px;color:var(--rouge)">${t('pr_titre')}</h3>
     <p class="mut" style="margin-top:0">${t(aPort ? 'pr_d' : 'pr_d_sans')} ${t('pr_plafond')}</p>
     <div class="scroll"><table class="cmp"><thead><tr><th></th>${aPort ? `<th>${t('e_actuel')}</th>` : ''}<th>${t('j_cible')}</th>${aPort ? `<th>${t('j_faire')}</th>` : ''}</tr></thead><tbody>
-    ${lignes.map(l => `<tr><td><b>${l.idee ? `<a href="#fiche/${esc(l.tk)}" style="color:var(--rouge)">${esc(l.tk)} ★</a>` : esc(l.tk)}</b></td>${aPort ? `<td class="n">${pc(l.a, 0)}</td>` : ''}<td class="n"><b>${pc(l.c, 0)}</b></td>${aPort ? `<td class="n">${montant(l)}</td>` : ''}</tr>`).join('')}
+    ${lignes.map(l => `<tr><td><b>${l.idee ? (IDEES_GRAPHE.find(d => d.tk === l.tk)?.div ? `<span style="color:var(--up)">${esc(l.tk)} ◆</span>` : `<a href="#fiche/${esc(l.tk)}" style="color:var(--rouge)">${esc(l.tk)} ★</a>`) : esc(l.tk)}</b></td>${aPort ? `<td class="n">${pc(l.a, 0)}</td>` : ''}<td class="n"><b>${pc(l.c, 0)}</b></td>${aPort ? `<td class="n">${montant(l)}</td>` : ''}</tr>`).join('')}
     </tbody></table></div>
     <p>${t('pr_avant')} ${resume(ref)}<br>${t('pr_apres')} <b>${resume(p)}</b></p>
     <p class="alerte">${t('pr_note')}</p></div>`;
