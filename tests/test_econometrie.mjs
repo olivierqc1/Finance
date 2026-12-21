@@ -117,3 +117,14 @@ console.log('test_econometrie : OK');
   const st = ECO.signalTest(S, M); assert(st && st.m > 0 && st.t > 1.5, 'signal retour à la moyenne ' + JSON.stringify(st));
   console.log('test chow / signal : OK');
 }
+
+// ---------- optimisation sous contraintes de facteurs ----------
+{
+  const S = [[0.04, 0.01, 0.0], [0.01, 0.03, 0.0], [0.0, 0.0, 0.02]], mu = [0.10, 0.08, 0.05];
+  const B = [[1.5, 0.2, -0.1]];                       // exposition au facteur : forte pour l'actif 0
+  const libre = ECO.optFacteurs(S, mu, B, [null], 1, [1, 1, 1]), lim = ECO.optFacteurs(S, mu, B, [0.3], 1, [1, 1, 1]);
+  const ex = w => B[0].reduce((s, v, i) => s + v * w[i], 0);
+  assert(ex(libre) > 0.35, 'sans limite, exposition élevée ' + ex(libre)); assert(Math.abs(ex(lim)) <= 0.32, 'limite respectée ' + ex(lim));
+  proche(lim.reduce((a, b) => a + b), 1, 1e-6, 'somme 1'); assert(lim.every(v => v >= -1e-9));
+  console.log('test optimisation facteurs : OK');
+}

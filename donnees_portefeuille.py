@@ -38,6 +38,7 @@ FNB = [
     ("VUG", "Vanguard Growth", "Actions", "États-Unis"), ("MTUM", "iShares MSCI USA Momentum", "Actions", "États-Unis"),
     ("HYG", "iShares High Yield Corporate Bond", "Obligations", "États-Unis"), ("DBC", "Invesco DB Commodity", "Matières premières", "Monde"),
     ("UUP", "Invesco DB US Dollar Bullish", "Devises", "États-Unis"),
+    ("TIP", "iShares TIPS (obligations indexées)", "Obligations", "États-Unis"), ("XLE", "Energy Select Sector SPDR", "Actions", "États-Unis"),
     ("VFV.TO", "Vanguard S&P 500 (CAD)", "Actions", "États-Unis"), ("XUS.TO", "iShares S&P 500 (CAD)", "Actions", "États-Unis"),
     ("ZSP.TO", "BMO S&P 500 (CAD)", "Actions", "États-Unis"), ("VSP.TO", "Vanguard S&P 500 couvert (CAD)", "Actions", "États-Unis"),
     ("XIC.TO", "iShares S&P/TSX Capped", "Actions", "Canada"), ("XEQT.TO", "iShares All-Equity (CAD)", "Actions", "Monde"),

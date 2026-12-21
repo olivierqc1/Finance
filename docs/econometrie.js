@@ -263,6 +263,22 @@ function signalTest(series, M, seuil = -1.5, h = 13, est = 52) {
   if (moyD.length < 8) return null;
   return { ...moyNW(moyD), nEv, nDates: moyD.length };
 }
+// Optimisation sous contraintes d'exposition aux facteurs : min w'Σw − λ μ'w + ρ Σ_k (|B_k·w| − L_k)₊²
+// sur {w ≥ 0, Σw = 1, w ≤ cap} (gradient projeté, pénalité croissante). B : K × n (β de chaque actif au facteur k).
+function optFacteurs(S, mu, B, L, lam, cap, w0) {
+  const n = mu.length; let w = w0 ? [...w0] : Array(n).fill(1 / n);
+  const pas0 = 1 / (2 * Math.max(...S.map(r => r.reduce((s, v) => s + Math.abs(v), 0))));
+  for (const rho of [10, 100, 1000, 10000]) {
+    const Lip = 2 * Math.max(...S.map(r => r.reduce((s, v) => s + Math.abs(v), 0))) + 2 * rho * B.reduce((s, b, k) => s + (L[k] == null ? 0 : b.reduce((a, v) => a + v * v, 0)), 0), pas = 1 / Lip;
+    for (let it = 0; it < 400; it++) {
+      const g = S.map((r, i) => 2 * r.reduce((s, v, j) => s + v * w[j], 0) - lam * mu[i]);
+      B.forEach((b, k) => { if (L[k] == null) return; const e = b.reduce((s, v, i) => s + v * w[i], 0), ex = Math.abs(e) - L[k];
+        if (ex > 0) { const c = 2 * rho * ex * Math.sign(e); b.forEach((v, i) => { g[i] += c * v; }); } });
+      w = plafonner(simplexe(w.map((v, i) => v - pas * g[i])), cap);
+    }
+  }
+  return w;
+}
 // Plafonne les poids (cap[i]) et redistribue l'excédent sur les actifs non plafonnés, au prorata
 function plafonner(w, cap) {
   w = [...w];
@@ -295,7 +311,7 @@ function horsEchantillon(R, M, rf, regles, cap, est = 156, pas = 13) {
   }
   return { out, dates };
 }
-return { chow, signalTest, volTest, moyNW, sharpeTest, plafonner, horsEchantillon, moy, ecart, phi, pval, stats, mco, mcoMulti, cibles, diversifier, idees, attribution, moment, inverse, covariance, simplexe, optLong, frontiere, point };
+return { optFacteurs, chow, signalTest, volTest, moyNW, sharpeTest, plafonner, horsEchantillon, moy, ecart, phi, pval, stats, mco, mcoMulti, cibles, diversifier, idees, attribution, moment, inverse, covariance, simplexe, optLong, frontiere, point };
 })();
 
 if (typeof module !== 'undefined') module.exports = ECO;
@@ -317,10 +333,14 @@ const enBase = (serie, dev, base) => serie.map((v, i) => { if (v == null) return
 const rend = a => a.map((v, i) => i && v != null && a[i - 1] != null ? v / a[i - 1] - 1 : null);
 
 // Facteurs de l'APT : rendements hebdomadaires en USD (long-short : a − b ; sinon a − rf)
-const FACTEURS = [['taille', 'IWM', 'SPY'], ['valeur', 'VTV', 'VUG'], ['momentum', 'MTUM', 'SPY'], ['taux', 'IEF', null], ['credit', 'HYG', 'IEF'], ['matieres', 'DBC', null], ['dollar', 'UUP', null]];
+// Facteurs (long-short ou excédentaires) : style, taux, crédit, matières, devises, régions. '$CAD' = taux de change.
+const FACTEURS = [['taille', 'IWM', 'SPY'], ['valeur', 'VTV', 'VUG'], ['momentum', 'MTUM', 'SPY'], ['qualite', 'QUAL', 'SPY'], ['basvol', 'USMV', 'SPY'],
+  ['taux', 'IEF', null], ['credit', 'HYG', 'IEF'], ['inflation', 'TIP', 'IEF'], ['matieres', 'DBC', null], ['energie', 'XLE', 'SPY'],
+  ['dollar', 'UUP', null], ['cad', '$CAD', null], ['intl', 'VEA', 'SPY'], ['emergents', 'VWO', 'SPY']];
 function facteurs(ok, rfs) {
-  return FACTEURS.filter(([, a, b]) => P.cours[a] && (!b || P.cours[b])).map(([k, a, b]) => {
-    const ra = rend(P.cours[a]), rb = b ? rend(P.cours[b]) : null;
+  const serie = tk => tk === '$CAD' ? rend(P.dates.map((_, i) => usdPar('CAD', i))) : P.cours[tk] ? rend(P.cours[tk]) : null;
+  return FACTEURS.filter(([, a, b]) => serie(a) && (!b || serie(b))).map(([k, a, b]) => {
+    const ra = serie(a), rb = b ? serie(b) : null;
     return { k, v: ok.map(i => ra[i] == null || (rb && rb[i] == null) ? null : ra[i] - (rb ? rb[i] : rfs)) };
   }).filter(f => f.v.every(x => x != null));
 }
@@ -415,6 +435,49 @@ function validation(X, Mx, fs, rfs) {
   return `<p class="${sigOk ? 'pos' : 'mut'}" style="margin-top:0"><b>${sig ? t(sigOk ? 'va_sig_ok' : 'va_sig_non', { m: pc(sig.m), t: nb(sig.t, 1), n: sig.nEv, d: sig.nDates }) : t('va_sig_court')}</b></p>
     <div class="scroll"><table class="ptab"><thead><tr><th>${t('c_titre')}</th><th class="n">${COURS.aide('beta', t('va_chow'))}</th><th class="n">${COURS.aide('alpha', t('va_alpha'))}</th><th class="n">${t('va_z')}</th><th>${t('va_verdict')}</th></tr></thead><tbody>${lignes}</tbody></table></div>
     <p class="mut">${t('va_lecture')}</p>`;
+}
+
+// Panneau « Sensibilités aux facteurs » : expositions de ton portefeuille (β, t, part du risque) et construction
+// d'un portefeuille dont les expositions choisies sont limitées
+function sensibilites(X, Mx, fs, rfs, rf, wa, esp) {
+  const ideesI = IDEES_GRAPHE.filter(d => !choix.includes(d.tk)), tks = [...choix, ...ideesI.map(d => d.tk)], k0 = choix.length;
+  const Y = [...X, ...ideesI.map(d => d.r)], facs = [Mx, ...fs.map(f => f.v)], noms = ['marche', ...fs.map(f => f.k)];
+  const regs = Y.map(r => ECO.mcoMulti(r.map(v => v - rfs), facs));
+  if (regs.some(r => !r)) return `<p>${t('e_apt_bientot')}</p>`;
+  const B = noms.map((_, k) => regs.map(r => r.b[k + 1]));            // K × n
+  const w0 = tks.map((_, i) => i < k0 ? (wa ? wa[i] : 1 / k0) : 0);
+  const rp = Y[0].map((_, t2) => Y.reduce((s, r, i) => s + w0[i] * r[t2], 0)), regP = ECO.mcoMulti(rp.map(v => v - rfs), facs);
+  const vp = ECO.ecart(rp) ** 2;
+  const part = k => { const f = facs[k], mf = ECO.moy(f), mr = ECO.moy(rp); let c = 0; for (let i = 0; i < f.length; i++) c += (f[i] - mf) * (rp[i] - mr); return regP.b[k + 1] * c / (f.length - 1) / vp; };
+  const C = ECO.covariance(Y, opt.lw !== false), S = C.S.map(r => r.map(v => v * 52)), mu = Y.map((r, i) => esp(r, tks[i]));
+  const lim = opt.flim || {}, L = noms.map(k => lim[k] == null || lim[k] === '' ? null : +lim[k]);
+  const cap = tks.map(tk => idx.get(tk)?.s === 'FNB' ? 0.30 : 0.10);
+  let res = null;
+  if (L.some(v => v != null)) {
+    let meil = null;
+    // contrainte supplémentaire : 30 % au plus en actions individuelles (objectif : surtout des FNB larges)
+    const Bc = [...B, tks.map(tk => idx.get(tk)?.s === 'FNB' ? 0 : 1)], Lc = [...L, 0.30];
+    for (const lam of [0.05, 0.1, 0.2, 0.4, 0.8, 1.6]) { const w = ECO.optFacteurs(S, mu, Bc, Lc, lam, cap, null), q = ECO.point(S, mu, w);
+      const okL = Lc.every((l, k) => l == null || Math.abs(Bc[k].reduce((s, v, i) => s + v * w[i], 0)) <= l + 0.02);
+      const sh = (q.r - rf) / q.s; if (okL && (!meil || sh > meil.sh)) meil = { w, q, sh }; }
+    res = meil;
+  }
+  const expo = w => noms.map((_, k) => B[k].reduce((s, v, i) => s + v * w[i], 0));
+  const e0 = expo(w0), e1 = res ? expo(res.w) : null, q0 = ECO.point(S, mu, w0);
+  const sel = k => `<select data-flim="${k}" style="min-height:32px">${[['', t('sf_libre')], ['0.3', '|β| ≤ 0,3'], ['0.15', '|β| ≤ 0,15'], ['0.05', t('sf_neutre')]].map(([v, l]) => `<option value="${v}" ${String(lim[k] ?? '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  const lignes = noms.map((k, j) => { const sig = regP.p[j + 1] < 0.05, pr = part(j);
+    return `<tr><td><b>${t('f_' + k)}</b><br><span class="mut" style="font-size:12px">${t('sf_d_' + k)}</span></td><td class="n">${nb(regP.b[j + 1], 2)}${sig ? '**' : ''}<br><span class="mut">t = ${nb(regP.t[j + 1], 1)}</span></td>`
+      + `<td class="n">${pc(pr, 0)}</td><td>${sel(k)}</td>${res ? `<td class="n"><b>${nb(e1[j], 2)}</b></td>` : ''}</tr>`; }).join('');
+  const resid = 1 - noms.reduce((s, _, j) => s + part(j), 0);
+  const poids = res ? tks.map((tk, i) => [tk, res.w[i], w0[i]]).filter(x => x[1] >= 0.01 || x[2] >= 0.01).sort((a, b) => b[1] - a[1]) : [];
+  return `<p class="mut" style="margin-top:0">${t('sf_intro', { k: fs.length, r2: nb(regP.r2aj * 100, 0), res: pc(resid, 0) })}</p>
+    <div class="scroll"><table class="ptab"><thead><tr><th>${t('sf_facteur')}</th><th class="n">${t('sf_beta')}</th><th class="n">${t('sf_part')}</th><th>${t('sf_limite')}</th>${res ? `<th class="n">${t('sf_apres')}</th>` : ''}</tr></thead><tbody>${lignes}</tbody></table></div>
+    <p class="mut">${t('sf_lecture')}</p>
+    ${res ? `<h3 style="margin:12px 0 4px">${t('sf_resultat')}</h3>
+      <p>${t('pr_avant')} ${pc(q0.r)} <span class="mut">· ${pc(q0.s)} · Sharpe ${nb((q0.r - rf) / q0.s, 2)}</span><br>${t('pr_apres')} <b>${pc(res.q.r)} · ${pc(res.q.s)} · Sharpe ${nb(res.sh, 2)}</b></p>
+      <div class="scroll"><table class="cmp"><thead><tr><th></th><th>${t('e_actuel')}</th><th>${t('j_cible')}</th></tr></thead><tbody>
+      ${poids.map(([tk, c, a]) => `<tr><td><b>${esc(tk)}</b></td><td class="n">${pc(a, 0)}</td><td class="n"><b>${pc(c, 0)}</b></td></tr>`).join('')}</tbody></table></div>`
+      : L.some(v => v != null) ? `<p class="alerte">${t('sf_impossible')}</p>` : `<p>${t('sf_choisir')}</p>`}`;
 }
 
 function lecture(tk, s, m, apt, fs) {
@@ -712,7 +775,7 @@ function rendu() {
     + `<tr><td><b>${t('e_rend_att')}</b></td>${port.map(([, p]) => `<td><b>${pc(p.r)}</b></td>`).join('')}</tr>`
     + `<tr><td><b>${t('e_vol')}</b></td>${port.map(([, p]) => `<td><b>${pc(p.s)}</b></td>`).join('')}</tr>`
     + `<tr><td><b>Sharpe</b></td>${port.map(([, p]) => `<td><b>${nb((p.r - rf) / p.s, 2)}</b></td>`).join('')}</tr></tbody></table>`;
-  const nav = [['e-front', 'nav_front'], ['e-bt', 'nav_bt'], ['e-va', 'nav_va'], ['e-titre', 'nav_titre'], ['e-stats', 'nav_stats'], ['e-apt', 'nav_apt'], ['e-moment', 'nav_moment'], ['e-attrib', 'nav_attrib']];
+  const nav = [['e-front', 'nav_front'], ['e-sf', 'nav_sf'], ['e-bt', 'nav_bt'], ['e-va', 'nav_va'], ['e-titre', 'nav_titre'], ['e-stats', 'nav_stats'], ['e-apt', 'nav_apt'], ['e-moment', 'nav_moment'], ['e-attrib', 'nav_attrib']];
   $('#e-res').innerHTML = `
     <div class="seg" style="margin-bottom:12px;flex-wrap:wrap">${nav.map(([id, k]) => `<button data-aller="${id}">${t(k)}</button>`).join('')}</div>
     <div class="panel" id="e-front" style="margin-bottom:20px"><div class="ph"><h2>${A('markowitz', t('e_frontiere'))}</h2></div>
@@ -722,6 +785,7 @@ function rendu() {
       <label class="chk" style="margin-bottom:6px"><input type="checkbox" id="e-rouge" ${opt.rouge !== false ? 'checked' : ''}> <span style="color:var(--rouge)">${t('e_rouge_lbl')}</span> ${COURS.aide('deplacement', '?')}</label>
       <div id="e-graphe"></div><div id="e-prop"></div>${F ? `<div class="scroll" style="margin-top:12px">${tabPoids}</div>` : `<div class="empty">${t('e_singuliere')}</div>`}
       <p class="mut">${t('e_attention')}</p></div>
+    <div class="panel" id="e-sf" style="margin-bottom:20px"><div class="ph"><h2>${t('sf_titre')}</h2></div>${sensibilites(X, Mx, fs, rfs, rf, wa, esp)}</div>
     <div class="panel" id="e-bt" style="margin-bottom:20px"><div class="ph"><h2>${t('bt_titre')}</h2></div>
       <p style="margin-top:0">${t('bt_intro')}</p><div id="e-bt-res"><button class="btn" id="e-bt-go">${t('bt_lancer')}</button></div></div>
     <div class="panel" id="e-va" style="margin-bottom:20px"><div class="ph"><h2>${t('va_titre')}</h2></div>
@@ -837,6 +901,7 @@ $('#e-res').addEventListener('click', e => { if (!e.target.closest('#e-bt-go')) 
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-garde [data-g2]'); if (!b) return; opt.garde = b.dataset.g2; sauver(); rendu(); setTimeout(() => document.getElementById('e-prop')?.scrollIntoView({ block: 'start' }), 50); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-prop-mode [data-p]'); if (!b) return; opt.prop = b.dataset.p; sauver(); rendu(); setTimeout(() => document.getElementById('e-prop')?.scrollIntoView({ block: 'start' }), 50); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-mode [data-m]'); if (!b) return; opt.mode = b.dataset.m; sauver(); rendu(); });
+$('#e-res').addEventListener('change', e => { const k = e.target.dataset?.flim; if (!k) return; opt.flim = { ...(opt.flim || {}), [k]: e.target.value }; if (!e.target.value) delete opt.flim[k]; sauver(); rendu(); setTimeout(() => document.getElementById('e-sf')?.scrollIntoView({ block: 'start' }), 50); });
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-titre-sel') { opt.titre = e.target.value; sauver(); rendu(); setTimeout(() => document.getElementById('e-titre')?.scrollIntoView({ block: 'start' }), 50); } });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('[data-aller]'); if (!b) return; document.getElementById(b.dataset.aller)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-complet') { opt.complet = e.target.checked; sauver(); rendu(); } });
