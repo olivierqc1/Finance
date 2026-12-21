@@ -236,6 +236,33 @@ function volTest(a, b) {
   const r = c / (n - 1) / (ecart(s) * ecart(d)), tt = r * Math.sqrt((n - 2) / Math.max(1e-12, 1 - r * r));
   return { r: ecart(a) / ecart(b), t: tt, p: pval(tt) };
 }
+// Test de Chow (rupture structurelle du MEDAF au milieu de la période, ou à l'indice `coupe`) : grand échantillon,
+// 2 × F ~ χ²(2), p = exp(−χ²/2). Rupture = le comportement du titre a changé (scission, fusion, nouveau métier).
+function chow(y, x, coupe) {
+  const n = y.length, c = coupe || Math.floor(n / 2);
+  const rss = (yy, xx) => { const m = mco(yy, xx); return yy.reduce((s, v, i) => s + (v - m.a - m.b * xx[i]) ** 2, 0); };
+  const p0 = rss(y, x), p1 = rss(y.slice(0, c), x.slice(0, c)), p2 = rss(y.slice(c), x.slice(c));
+  const F = ((p0 - p1 - p2) / 2) / ((p1 + p2) / (n - 4)), chi = 2 * F;
+  return { F, p: Math.exp(-chi / 2), b1: mco(y.slice(0, c), x.slice(0, c)).b, b2: mco(y.slice(c), x.slice(c)).b };
+}
+// Étude d'événements sur tout l'univers : quand un titre a baissé « plus que son β ne l'explique » sur 13 semaines
+// (résidu cumulé en z ≤ seuil, β et écart-type estimés sur les 52 semaines d'avant), que fait-il les 13 suivantes ?
+// Échantillons non chevauchants ; moyenne par date puis t de Newey-West entre dates (dépendance croisée).
+function signalTest(series, M, seuil = -1.5, h = 13, est = 52) {
+  const T = M.length, parDate = new Map(); let nEv = 0;
+  for (const r of series) for (let t = est + h; t + h <= T; t += h) {
+    const fen = [...Array(est).keys()].map(j => t - h - est + j), av = [...Array(h).keys()].map(j => t - h + j), ap = [...Array(h).keys()].map(j => t + j);
+    if ([...fen, ...av, ...ap].some(i => r[i] == null || M[i] == null)) continue;
+    const m = mco(fen.map(i => r[i]), fen.map(i => M[i])), sd = Math.sqrt(m.vol_spec ** 2 / 52);
+    const z = av.reduce((s, i) => s + r[i] - m.a - m.b * M[i], 0) / (sd * Math.sqrt(h));
+    if (z > seuil) continue;
+    const fut = ap.reduce((s, i) => s + r[i] - m.b * M[i], 0);
+    if (!parDate.has(t)) parDate.set(t, []); parDate.get(t).push(fut); nEv++;
+  }
+  const moyD = [...parDate.keys()].sort((a, b) => a - b).map(t => moy(parDate.get(t)));
+  if (moyD.length < 8) return null;
+  return { ...moyNW(moyD), nEv, nDates: moyD.length };
+}
 // Plafonne les poids (cap[i]) et redistribue l'excédent sur les actifs non plafonnés, au prorata
 function plafonner(w, cap) {
   w = [...w];
@@ -268,14 +295,14 @@ function horsEchantillon(R, M, rf, regles, cap, est = 156, pas = 13) {
   }
   return { out, dates };
 }
-return { volTest, moyNW, sharpeTest, plafonner, horsEchantillon, moy, ecart, phi, pval, stats, mco, mcoMulti, cibles, diversifier, idees, attribution, moment, inverse, covariance, simplexe, optLong, frontiere, point };
+return { chow, signalTest, volTest, moyNW, sharpeTest, plafonner, horsEchantillon, moy, ecart, phi, pval, stats, mco, mcoMulti, cibles, diversifier, idees, attribution, moment, inverse, covariance, simplexe, optLong, frontiere, point };
 })();
 
 if (typeof module !== 'undefined') module.exports = ECO;
 
 // ------------------------------------------------------------ interface
 if (typeof document !== 'undefined') (() => {
-let BT_LANCER = null, GAUCHE = new Set(), CANDS = [], P = null, idx = new Map(), choix = null, VU = new Map(), EVT = {}, IDEES_GRAPHE = [], X_COUR = [], CAL_ECO = new Map();
+let GAUCHE_ACT = [], FS_COUR = [], VA_LANCER = null, BT_LANCER = null, GAUCHE = new Set(), CANDS = [], P = null, idx = new Map(), choix = null, VU = new Map(), EVT = {}, IDEES_GRAPHE = [], X_COUR = [], CAL_ECO = new Map();
 const CLE = 'radar-eco', opt = (() => { try { return JSON.parse(localStorage.getItem(CLE)) || {}; } catch (e) { return {}; } })();
 const sauver = () => { try { localStorage.setItem(CLE, JSON.stringify(opt)); } catch (e) {} };
 const pc = (v, d = 1) => v == null || isNaN(v) ? '—' : nb(v * 100, d) + ' %';
@@ -369,6 +396,25 @@ function testHors(Rfull, Mfull, wa, rf, base) {
   return `<p class="mut" style="margin-top:0">${t('bt_periode', { d0, d1, n: ref.length })}</p>
     <div class="scroll"><table class="ptab"><thead><tr><th>${t('bt_regle')}</th><th class="n">${t('e_rend_ann')}</th><th class="n">${t('e_vol')}</th><th class="n">Sharpe</th><th class="n">${t('e_mdd')}</th><th class="n">${t('bt_dsharpe')}</th><th class="n">${t('bt_drend')}</th><th class="n">${t('bt_dvol')}</th></tr></thead><tbody>${lignes}</tbody></table></div>
     <p class="mut">${t('bt_lecture')}</p><p class="alerte">${t('bt_limites')}</p>`;
+}
+
+// Panneau « Valider les idées par l'économétrie » : rupture structurelle (Chow), stabilité du β, α APT,
+// et test sur tout l'univers du signal « baisse excessive propre au titre » (étude d'événements)
+function validation(X, Mx, fs, rfs) {
+  const titres = [...IDEES_GRAPHE.filter(d => !d.div).map(d => ({ tk: d.tk, r: d.r, idee: true })),
+    ...choix.map((tk, i) => ({ tk, r: X[i] })).filter(d => idx.get(d.tk)?.s !== 'FNB')];
+  const actions = CANDS.filter(c => idx.get(c.tk)?.s !== 'FNB' && idx.get(c.tk)?.c === 'Actions').map(c => c.r.map(v => v - rfs));
+  const sig = ECO.signalTest(actions, Mx), sigOk = sig && sig.m > 0 && sig.p < 0.05;
+  const lignes = titres.map(d => { const y = d.r.map(v => v - rfs), ch = ECO.chow(y, Mx), apt = fs.length ? ECO.mcoMulti(y, [Mx, ...fs.map(f => f.v)]) : null;
+    const m = ECO.mco(y.slice(-65, -13), Mx.slice(-65, -13)), sd = m.vol_spec / Math.sqrt(52);
+    const z = y.slice(-13).reduce((s, v, j) => s + v - m.a - m.b * Mx[Mx.length - 13 + j], 0) / (sd * Math.sqrt(13));
+    const rupture = ch.p < 0.05, aNeg = apt && apt.b[0] < 0 && apt.p[0] < 0.05, signal = z <= -1.5;
+    const verdict = rupture || aNeg ? `<span class="neg">${t('va_prudence')}</span>` : signal && sigOk ? `<span class="pos"><b>${t('va_fort')}</b></span>` : `<span class="pos">${t('va_ok')}</span>`;
+    return `<tr><td><b>${esc(d.tk)}${d.idee ? ' ★' : ''}</b></td><td class="n">${nb(ch.b1, 2)} → ${nb(ch.b2, 2)}<br><span class="mut">p = ${nb(ch.p, 3)}</span>${rupture ? ` <span class="neg">${t('va_rupture')}</span>` : ''}</td>`
+      + `<td class="n">${apt ? `${pc(apt.b[0] * 52)}<br><span class="mut">t = ${nb(apt.t[0], 1)}</span>` : '—'}</td><td class="n">${nb(z, 1)}${signal ? ` <span class="pos">${t('va_signal')}</span>` : ''}</td><td>${verdict}</td></tr>`; }).join('');
+  return `<p class="${sigOk ? 'pos' : 'mut'}" style="margin-top:0"><b>${sig ? t(sigOk ? 'va_sig_ok' : 'va_sig_non', { m: pc(sig.m), t: nb(sig.t, 1), n: sig.nEv, d: sig.nDates }) : t('va_sig_court')}</b></p>
+    <div class="scroll"><table class="ptab"><thead><tr><th>${t('c_titre')}</th><th class="n">${COURS.aide('beta', t('va_chow'))}</th><th class="n">${COURS.aide('alpha', t('va_alpha'))}</th><th class="n">${t('va_z')}</th><th>${t('va_verdict')}</th></tr></thead><tbody>${lignes}</tbody></table></div>
+    <p class="mut">${t('va_lecture')}</p>`;
 }
 
 function lecture(tk, s, m, apt, fs) {
@@ -571,7 +617,9 @@ function graphe(F, actifs, actuel, rf, F2, rouges, poids, propose) {
     + (horsCadre.length ? `<p class="chl mut">${t('e_hors_cadre', { n: horsCadre.length, x: nb(xMax * 100, 0), l: esc(horsCadre.slice(0, 12).join(', ')) })}</p>` : '')
     + `<p class="chl">${t('e_axes')}</p>`
     + (rouges && rouges.length ? (() => { const g = rouges.filter(r => GAUCHE.has(r.tk));
-        return `<p class="chl" style="font-weight:600">${g.length ? t('e_gauche', { l: g.map(r => `${esc(r.tk)} ${r.div ? '◆' : '★'} (${pc(r.s)} · ${pc(r.r)})`).join(', ') }) : t('e_gauche_rien')}</p>`; })() : '')
+        const autres = GAUCHE_ACT.filter(a => !a.et);
+        return `<p class="chl" style="font-weight:600">${g.length ? t('e_gauche', { l: g.map(r => `${esc(r.tk)} ${r.div ? '◆' : '★'} (${pc(r.s)} · ${pc(r.r)})`).join(', ') }) : t('e_gauche_rien')}</p>`
+          + `<p class="chl mut">${autres.length ? t('e_gauche_act', { l: autres.map(a => `${esc(a.tk)} (${pc(a.s)} · ${pc(a.m)})`).join(', ') }) : t('e_gauche_act_rien')}</p>`; })() : '')
     + (F2 ? `<p class="chl" style="color:var(--rouge)">${t('e_rouge', { l: rouges.filter(r => !r.div).map(r => r.tk + ' ★').join(', ') || '—', d: rouges.filter(r => r.div).map(r => r.tk + ' ◆').join(', ') || '—', g: pc(F2.gain) })}</p>` : '');
 }
 
@@ -615,6 +663,7 @@ function rendu() {
       const ev = CANDS.map(c => { const s = ECO.ecart(c.r) * Math.sqrt(52), m = esp(c.r, c.tk); return { ...c, s, m, ecart: sF(m) - s }; }).filter(c => c.ecart > 0.005 && isFinite(c.s) && c.s > 0);
       const fnb = tk => idx.get(tk)?.s === 'FNB', orRe = /GLD|IAU|CGL|PHYS|SGOL|GOLD|SLV|XGD/i;
       const etG = ev.filter(c => !fnb(c.tk) && sousEvalG(VU.get(c.tk))).sort((a, b) => b.ecart - a.ecart).slice(0, 5);
+      GAUCHE_ACT = ev.filter(c => !fnb(c.tk)).sort((a, b) => b.ecart - a.ecart).slice(0, 10).map(c => ({ tk: c.tk, s: c.s, m: c.m, et: sousEvalG(VU.get(c.tk)) }));
       const divG = ev.filter(c => fnb(c.tk) && !orRe.test(c.tk)).sort((a, b) => (b.m - rf) / b.s - (a.m - rf) / a.s).slice(0, 3);
       GAUCHE = new Set([...etG, ...divG].map(c => c.tk));
       const anciens = IDEES_GRAPHE.filter(d => !GAUCHE.has(d.tk));
@@ -624,6 +673,7 @@ function rendu() {
     } }
   const rougeOn = opt.rouge !== false && IDEES_GRAPHE.length > 0;
   BT_LANCER = () => testHors(R, Rm, wa, rf, base);
+  VA_LANCER = () => validation(X, M.map(v => v - rf / 52), FS_COUR, rf / 52);
   const Xall = rougeOn ? [...X, ...IDEES_GRAPHE.map(d => d.r)] : X;
   const C = ECO.covariance(Xall, opt.lw !== false), Sall = C.S.map(r => r.map(v => v * 52)), k0 = X.length;
   const S = Sall.slice(0, k0).map(r => r.slice(0, k0));                 // même covariance pour les deux courbes
@@ -634,7 +684,7 @@ function rendu() {
   const ligneStats = choix.map((tk, i) => { const s = ECO.stats(X[i], rf), m = ECO.mco(X[i].map(v => v - rfs), M.map(v => v - rfs));
     return `<tr><td><b>${esc(tk)}</b><br><span class="mut">${esc(idx.get(tk).n || '')}</span></td><td class="n">${pc(s.ann)}</td><td class="n">${pc(s.vol)}</td><td class="n">${nb(s.sharpe, 2)}</td><td class="n">${pc(s.mdd, 0)}</td><td class="n">${nb(s.asym, 2)}</td><td class="n">${nb(s.kurt, 1)}</td><td class="n">${s.p_jb < 0.05 ? t('e_non') : t('e_oui')}</td>`
       + `<td class="n">${nb(m.b, 2)}${etoiles(m.p_b)}<br><span class="mut">(${nb(m.t_b, 1)})</span></td><td class="n">${pc(m.a * 52)}${etoiles(m.p_a)}<br><span class="mut">(${nb(m.t_a, 1)})</span></td><td class="n">${nb(m.r2 * 100, 0)} %</td><td class="n">${pc(m.vol_spec)}</td></tr>`; }).join('');
-  const L = ECO.mco(X[0], M).L, fs = facteurs(ok, rfs), Mx = M.map(v => v - rfs);
+  const L = ECO.mco(X[0], M).L, fs = facteurs(ok, rfs), Mx = M.map(v => v - rfs); FS_COUR = fs;
   const res = choix.map((tk, i) => { const y = X[i].map(v => v - rfs), st = ECO.stats(X[i], rf), m = ECO.mco(y, Mx);
     return { tk, y, st, m, apt: fs.length ? ECO.mcoMulti(y, [Mx, ...fs.map(f => f.v)]) : null }; });
   const r0 = res[0], sd = a => Math.sqrt(S[a][a]), volm = ECO.ecart(M) * Math.sqrt(52), fmtW = w => choix.map((tk, i) => [tk, w[i]]).filter(x => x[1] >= 0.01).sort((a, b) => b[1] - a[1]).map(([tk, v]) => tk + ' ' + nb(v * 100, 0) + ' %').join(', ');
@@ -658,7 +708,7 @@ function rendu() {
     + `<tr><td><b>${t('e_rend_att')}</b></td>${port.map(([, p]) => `<td><b>${pc(p.r)}</b></td>`).join('')}</tr>`
     + `<tr><td><b>${t('e_vol')}</b></td>${port.map(([, p]) => `<td><b>${pc(p.s)}</b></td>`).join('')}</tr>`
     + `<tr><td><b>Sharpe</b></td>${port.map(([, p]) => `<td><b>${nb((p.r - rf) / p.s, 2)}</b></td>`).join('')}</tr></tbody></table>`;
-  const nav = [['e-front', 'nav_front'], ['e-bt', 'nav_bt'], ['e-titre', 'nav_titre'], ['e-stats', 'nav_stats'], ['e-apt', 'nav_apt'], ['e-moment', 'nav_moment'], ['e-attrib', 'nav_attrib']];
+  const nav = [['e-front', 'nav_front'], ['e-bt', 'nav_bt'], ['e-va', 'nav_va'], ['e-titre', 'nav_titre'], ['e-stats', 'nav_stats'], ['e-apt', 'nav_apt'], ['e-moment', 'nav_moment'], ['e-attrib', 'nav_attrib']];
   $('#e-res').innerHTML = `
     <div class="seg" style="margin-bottom:12px;flex-wrap:wrap">${nav.map(([id, k]) => `<button data-aller="${id}">${t(k)}</button>`).join('')}</div>
     <div class="panel" id="e-front" style="margin-bottom:20px"><div class="ph"><h2>${A('markowitz', t('e_frontiere'))}</h2></div>
@@ -670,6 +720,8 @@ function rendu() {
       <p class="mut">${t('e_attention')}</p></div>
     <div class="panel" id="e-bt" style="margin-bottom:20px"><div class="ph"><h2>${t('bt_titre')}</h2></div>
       <p style="margin-top:0">${t('bt_intro')}</p><div id="e-bt-res"><button class="btn" id="e-bt-go">${t('bt_lancer')}</button></div></div>
+    <div class="panel" id="e-va" style="margin-bottom:20px"><div class="ph"><h2>${t('va_titre')}</h2></div>
+      <p style="margin-top:0">${t('va_intro')}</p><div id="e-va-res"><button class="btn" id="e-va-go">${t('bt_lancer')}</button></div></div>
     ${analyseTitre(res, fs, Mx, rfs, rf)}
     ${F ? rejoindre(F, S, mu, wa, actuel, rf) : ''}
     ${htmlPistes}
@@ -774,6 +826,8 @@ $('#e-form').addEventListener('submit', e => { e.preventDefault(); const tk = $(
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-horizon [data-h]'); if (!b) return; opt.horizon = +b.dataset.h; sauver(); rendu(); });
 $('#e-res').addEventListener('click', e => { const c = e.target.closest('[data-pt]'); if (!c) return; const [tk, s, r] = c.dataset.pt.split('|'), f = idx.get(tk);
   $('#e-pt').innerHTML = `${esc(tk)} <span class="mut">${esc(f?.n || '')}</span> · ${t('e_vol')} ${pc(+s)} · ${t('e_rend_att')} ${pc(+r)}`; });
+$('#e-res').addEventListener('click', e => { if (!e.target.closest('#e-va-go')) return; $('#e-va-res').innerHTML = `<p class="mut">${t('bt_calcul')}</p>`;
+  setTimeout(() => { try { $('#e-va-res').innerHTML = VA_LANCER ? VA_LANCER() : ''; } catch (err) { $('#e-va-res').innerHTML = `<p class="neg">${esc(String(err))}</p>`; } }, 30); });
 $('#e-res').addEventListener('click', e => { if (!e.target.closest('#e-bt-go')) return; $('#e-bt-res').innerHTML = `<p class="mut">${t('bt_calcul')}</p>`;
   setTimeout(() => { try { $('#e-bt-res').innerHTML = BT_LANCER ? BT_LANCER() : ''; } catch (err) { $('#e-bt-res').innerHTML = `<p class="neg">${esc(String(err))}</p>`; } }, 30); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-garde [data-g2]'); if (!b) return; opt.garde = b.dataset.g2; sauver(); rendu(); setTimeout(() => document.getElementById('e-prop')?.scrollIntoView({ block: 'start' }), 50); });

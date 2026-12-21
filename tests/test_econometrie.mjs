@@ -105,3 +105,15 @@ console.log('test_econometrie : OK');
   const nw = ECO.moyNW(Array.from({ length: 300 }, () => 0.01 + 0.001 * n())); assert(nw.p < 0.001, 'moyenne NW');
   console.log('test hors échantillon : OK');
 }
+
+// ---------- Chow + étude d'événements ----------
+{
+  const n = 300, x = Array.from({ length: n }, () => 0.02 * norm());
+  const y = x.map((v, i) => (i < 150 ? 0.5 : 1.8) * v + 0.01 * norm()), y0 = x.map(v => 1.0 * v + 0.01 * norm());
+  assert(ECO.chow(y, x).p < 0.01, 'rupture détectée'); assert(ECO.chow(y0, x).p > 0.01, 'pas de rupture');
+  // titres avec retour à la moyenne marqué : le signal doit donner un rendement futur positif et significatif
+  const M = Array.from({ length: 520 }, () => 0.002 + 0.02 * norm());
+  const S = Array.from({ length: 40 }, () => { let choc = 0; return M.map((m, t) => { const e = 0.03 * norm(); const v = m + e - 0.08 * choc; choc = 0.92 * choc + e; return v; }); });
+  const st = ECO.signalTest(S, M); assert(st && st.m > 0 && st.t > 1.5, 'signal retour à la moyenne ' + JSON.stringify(st));
+  console.log('test chow / signal : OK');
+}
