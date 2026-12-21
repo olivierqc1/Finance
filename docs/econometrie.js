@@ -485,6 +485,8 @@ function poidsActuels(tk) {
 function rendu() {
   if (!P) { $('#e-res').innerHTML = `<div class="empty">${t('chargement')}</div>`; return; }
   if (!choix) choix = titresDepart();
+  { const ex = window.tickersExclus ? window.tickersExclus() : new Set();      // crypto et positions hors analyse
+    const ch = choix.filter(tk => !ex.has(tk)); if (ch.length !== choix.length) { choix = ch; opt.t = ch; sauver(); } }
   puces(); $('#e-compte').value = opt.compte || 'tous'; $('#e-base').value = opt.base || 'EUR'; $('#e-rf').value = opt.rf ?? 3; $('#e-ans').value = opt.ans || 5; $('#e-ref').value = opt.ref || 'SPY';
   $('#e-court').checked = !!opt.court; $('#e-lw').checked = opt.lw !== false;
   if (choix.length < 2) { $('#e-res').innerHTML = `<div class="empty">${t('e_min2')}</div>`; return; }

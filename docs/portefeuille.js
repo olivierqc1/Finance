@@ -14,9 +14,16 @@ const fiche = tk => idx.get(tk);
 const COMPTES = ['celiapp', 'celi', 'reer', 'nonreg', 'crypto'];
 const compteDe = l => COMPTES.includes(l.c) ? l.c : 'celiapp';
 // Positions d'un compte ('tous' = tous les comptes), fusionnées par titre (quantités additionnées, prix de revient moyen pondéré)
+// Crypto (compte crypto, paires -USD, FNB crypto comme ETHH) : affichée mais hors analyse par défaut ;
+// l.x === false = réincluse à la main, l.x === true = exclue à la main (ex. conviction)
+const FNB_CRYPTO = /^(ETHH|ETHX|ETHR|ETHY|BTCC|BTCX|BTCQ|QBTC|QETH|EBIT|FBTC|IBIT|ETHA|ETHE|GBTC|BITO|SOLQ|XRPQ)\b/;
+const estCrypto = l => compteDe(l) === 'crypto' || /-USD$/.test(l.t) || FNB_CRYPTO.test(l.t);
+const exclu = l => l.x === true || (l.x !== false && estCrypto(l));
+window.estExclu = exclu;
+window.tickersExclus = () => { try { return new Set(lire().lignes.filter(exclu).map(l => l.t)); } catch (e) { return new Set(); } };
 function lignesCompte(compte, lignes) {
   const m = new Map();
-  for (const l of lignes.filter(l => l.q > 0 && !l.x && (compte === 'tous' || compteDe(l) === compte))) {   // l.x : hors analyse (ex. conviction)
+  for (const l of lignes.filter(l => l.q > 0 && !exclu(l) && (compte === 'tous' || compteDe(l) === compte))) {   // l.x : hors analyse (ex. conviction)
     const x = m.get(l.t);
     if (!x) { m.set(l.t, { t: l.t, q: l.q, ...(l.pr > 0 ? { pr: l.pr } : {}), cs: [compteDe(l)] }); continue; }
     x.pr = x.pr > 0 && l.pr > 0 ? (x.pr * x.q + l.pr * l.q) / (x.q + l.q) : undefined; x.q += l.q; x.cs.push(compteDe(l));
@@ -99,7 +106,7 @@ function rendu() {
   const brutes = etat.lignes.filter(l => P.cours[l.t] && l.q > 0 && (vueCompte() === 'tous' || compteDe(l) === vueCompte()));
   $('#p-lignes').innerHTML = brutes.map(l => { const f = fiche(l.t), [px] = dernier(enBase(P.cours[l.t], f.d, b)), [natif] = dernier(P.cours[l.t]), v = px == null ? 0 : px * l.q, g = l.pr ? natif / l.pr - 1 : null;
     const cle = esc(l.t + '|' + compteDe(l));
-    return `<tr style="${l.x ? 'opacity:.55' : ''}"><td>${lienTk(l.t)} <span class="pill">${t('cpt_' + compteDe(l))}</span>${l.x ? ` <span class="pill res">${t('hors_analyse')}</span>` : ''}<br><span class="mut">${esc(f.n)}</span><br><button class="lien" style="padding:0;min-height:24px;font-size:13px" data-x="${cle}">${l.x ? t('inclure') : t('exclure')}</button></td><td class="n">${nb(l.q, l.q % 1 ? 2 : 0)}</td><td class="n">${nb(natif, 2)} ${esc(f.d)}</td><td class="n">${fmtV(v)}</td><td class="n">${l.x ? '—' : pc(A.total ? v / A.total : 0)}</td><td class="n ${cls(g)}">${g == null ? '—' : pct(g * 100)}${resultatsProches(l.t)}</td><td><button class="btn x" data-del="${esc(l.t + '|' + compteDe(l))}" aria-label="${t('supprimer')}">✕</button></td></tr>`; }).join('');
+    return `<tr style="${exclu(l) ? 'opacity:.55' : ''}"><td>${lienTk(l.t)} <span class="pill">${t('cpt_' + compteDe(l))}</span>${exclu(l) ? ` <span class="pill res">${t(estCrypto(l) && l.x !== true ? 'hors_analyse_crypto' : 'hors_analyse')}</span>` : ''}<br><span class="mut">${esc(f.n)}</span><br><button class="lien" style="padding:0;min-height:24px;font-size:13px" data-x="${cle}">${exclu(l) ? t('inclure') : t('exclure')}</button></td><td class="n">${nb(l.q, l.q % 1 ? 2 : 0)}</td><td class="n">${nb(natif, 2)} ${esc(f.d)}</td><td class="n">${fmtV(v)}</td><td class="n">${exclu(l) ? '—' : pc(A.total ? v / A.total : 0)}</td><td class="n ${cls(g)}">${g == null ? '—' : pct(g * 100)}${resultatsProches(l.t)}</td><td><button class="btn x" data-del="${esc(l.t + '|' + compteDe(l))}" aria-label="${t('supprimer')}">✕</button></td></tr>`; }).join('');
   if (A.lignes.length < 2 || !A.ok) { $('#p-risques').innerHTML = `<div class="empty">${A.trop_court ? t('court') + ' ' + esc((A.courts || []).join(', ')) : t('port_vide')}</div>`; return; }
 
   const K = (l, v, d = '', c = '') => `<div class="kpi1"><div class="l">${l}</div><div class="v ${c}">${v}</div>${d ? `<div class="d mut">${d}</div>` : ''}</div>`;
@@ -166,7 +173,7 @@ $('#p-form').addEventListener('submit', e => {
   if (ex) { ex.q = q; ex.c = c; if (pr > 0) ex.pr = pr; } else etat.lignes.push({ t: tk, q, c, ...(pr > 0 ? { pr } : {}) });
   ecrire(); $('#p-form').reset(); msg(''); rendu();
 });
-$('#p-lignes').addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const l = etat.lignes.find(l => l.t + '|' + compteDe(l) === b.dataset.x); if (l) { l.x = !l.x; if (!l.x) delete l.x; } ecrire(); rendu(); });
+$('#p-lignes').addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const l = etat.lignes.find(l => l.t + '|' + compteDe(l) === b.dataset.x); if (l) { const ex = !exclu(l); if (ex === estCrypto(l)) delete l.x; else l.x = ex; } ecrire(); rendu(); });
 $('#p-lignes').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; etat.lignes = etat.lignes.filter(l => l.t + '|' + compteDe(l) !== b.dataset.del); ecrire(); rendu(); });
 $('#p-vue').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; etat.vue = b.dataset.c; if (b.dataset.c !== 'tous') $('#p-compte').value = b.dataset.c; ecrire(); rendu(); });
 $('#p-base').addEventListener('change', () => { etat.base = $('#p-base').value; ecrire(); rendu(); });
@@ -174,7 +181,7 @@ $('#p-exp').addEventListener('click', () => { const s = JSON.stringify(etat); $(
   (navigator.clipboard ? navigator.clipboard.writeText(s) : Promise.reject()).then(() => msg(t('copie'))).catch(() => { $('#p-json').select(); }); });
 $('#p-imp').addEventListener('click', () => { $('#p-zone').hidden = false; $('#p-json').value = ''; $('#p-json').focus(); });
 $('#p-ok').addEventListener('click', () => { try { const e = JSON.parse($('#p-json').value); if (!Array.isArray(e.lignes)) throw 0;
-  etat = { base: ['EUR', 'CAD', 'USD'].includes(e.base) ? e.base : 'EUR', lignes: e.lignes.filter(l => l && typeof l.t === 'string' && l.q > 0).map(l => ({ t: l.t, q: +l.q, c: COMPTES.includes(l.c) ? l.c : 'celiapp', ...(l.pr > 0 ? { pr: +l.pr } : {}), ...(l.x ? { x: true } : {}) })) };
+  etat = { base: ['EUR', 'CAD', 'USD'].includes(e.base) ? e.base : 'EUR', lignes: e.lignes.filter(l => l && typeof l.t === 'string' && l.q > 0).map(l => ({ t: l.t, q: +l.q, c: COMPTES.includes(l.c) ? l.c : 'celiapp', ...(l.pr > 0 ? { pr: +l.pr } : {}), ...(l.x === true ? { x: true } : l.x === false ? { x: false } : {}) })) };
   ecrire(); $('#p-zone').hidden = true; msg(t('import_ok')); rendu(); } catch (err) { msg(t('import_err'), true); } });
 $('#p-ex').addEventListener('click', () => { etat = { base: 'EUR', lignes: [{ t: 'VFV.TO', q: 40 }, { t: 'SAN.MC', q: 300 }, { t: 'ITX.MC', q: 40 }, { t: 'IBE.MC', q: 100 }, { t: 'ASML.AS', q: 3 }, { t: 'INTU', q: 4 }, { t: 'LULU', q: 10 }, { t: 'IWDA.AS', q: 30 }].filter(l => P && P.cours[l.t]) }; ecrire(); rendu(); });
 $('#p-vider').addEventListener('click', () => { if (confirm(t('confirmer_vider'))) { etat = { base: etat.base, lignes: etat.lignes.filter(l => vueCompte() !== 'tous' && compteDe(l) !== vueCompte()) }; ecrire(); rendu(); } });
