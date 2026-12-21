@@ -341,23 +341,32 @@ function facteurs(ok, rfs) {
   const serie = tk => tk === '$CAD' ? rend(P.dates.map((_, i) => usdPar('CAD', i))) : P.cours[tk] ? rend(P.cours[tk]) : null;
   return FACTEURS.filter(([, a, b]) => serie(a) && (!b || serie(b))).map(([k, a, b]) => {
     const ra = serie(a), rb = b ? serie(b) : null;
-    return { k, v: ok.map(i => ra[i] == null || (rb && rb[i] == null) ? null : ra[i] - (rb ? rb[i] : rfs)) };
+    return { k, a, b, v: ok.map(i => ra[i] == null || (rb && rb[i] == null) ? null : ra[i] - (rb ? rb[i] : rfs)) };
   }).filter(f => f.v.every(x => x != null));
 }
 
 
 // Analyse économétrique d'UN titre (tes titres ou une idée ★) : MEDAF + APT, coefficients, t de Newey-West,
 // p, significativité, R², tests de normalité et d'autocorrélation, et lecture en clair de ce qui le fait bouger.
+// APT d'un titre sans les facteurs construits avec lui-même (HYG dans « crédit » = HYG − IEF, IEF dans « taux »…) :
+// sinon la régression est une identité comptable (R² = 100 %, t de plusieurs centaines). Les coefficients retirés valent 0, p = 1.
+function aptDe(tk, y, Mx, fs) {
+  if (!fs.length) return null;
+  const garde = fs.map(f => f.a !== tk && f.b !== tk), reg = ECO.mcoMulti(y, [Mx, ...fs.filter((_, j) => garde[j]).map(f => f.v)]);
+  if (!reg || garde.every(Boolean)) return reg;
+  const exp = (arr, z) => { const o = [arr[0], arr[1]]; let k = 2; garde.forEach(g => o.push(g ? arr[k++] : z)); return o; };
+  return { ...reg, b: exp(reg.b, 0), se: exp(reg.se, 0), t: exp(reg.t, 0), p: exp(reg.p, 1), exclus: fs.filter((_, j) => !garde[j]).map(f => f.k) };
+}
 function analyseTitre(res, fs, Mx, rfs, rf) {
   const liste = [...res.map(r => r.tk), ...IDEES_GRAPHE.filter(d => !choix.includes(d.tk)).map(d => d.tk)];
   const tk = liste.includes(opt.titre) ? opt.titre : liste[0];
   let r = res.find(x => x.tk === tk);
   if (!r) { const d = IDEES_GRAPHE.find(x => x.tk === tk), y = d.r.map(v => v - rfs);
-    r = { tk, y, st: ECO.stats(d.r, rf), m: ECO.mco(y, Mx), apt: fs.length ? ECO.mcoMulti(y, [Mx, ...fs.map(f => f.v)]) : null }; }
+    r = { tk, y, st: ECO.stats(d.r, rf), m: ECO.mco(y, Mx), apt: aptDe(tk, y, Mx, fs) }; }
   const sig = p => p < 0.01 ? '***' : p < 0.05 ? '**' : p < 0.10 ? '*' : '';
   const oui = p => p < 0.05 ? `<span class="pos"><b>${t('at_oui')}</b></span>` : p < 0.10 ? `<span class="mut">${t('at_faible')}</span>` : `<span class="mut">${t('at_non')}</span>`;
   const noms = [t('at_alpha'), t('f_marche'), ...fs.map(f => t('f_' + f.k))], cles = ['alpha', 'marche', ...fs.map(f => f.k)];
-  const a = r.apt, lignes = a ? a.b.map((b, j) => ({ n: noms[j], k: cles[j], b: j ? b : b * 52, t: a.t[j], p: a.p[j] })) : [];
+  const a = r.apt, lignes = a ? a.b.map((b, j) => ({ n: noms[j], k: cles[j], b: j ? b : b * 52, t: a.t[j], p: a.p[j] })).filter(l => !(a.exclus || []).includes(l.k)) : [];
   const tab = a ? `<div class="scroll"><table class="ptab"><thead><tr><th>${t('at_variable')}</th><th class="n">${t('at_coef')}</th><th class="n">${A_('nw', 't')}</th><th class="n">p</th><th>${A_('ttest', t('at_sig'))}</th></tr></thead><tbody>`
     + lignes.map(l => `<tr><td>${l.n}</td><td class="n"><b>${l.k === 'alpha' ? pc(l.b) : nb(l.b, 2)}</b>${sig(l.p)}</td><td class="n">${nb(l.t, 2)}</td><td class="n">${nb(l.p, 3)}</td><td>${oui(l.p)}</td></tr>`).join('')
     + `</tbody></table></div>` : `<div class="empty">${t('e_apt_bientot')}</div>`;
@@ -375,6 +384,7 @@ function analyseTitre(res, fs, Mx, rfs, rf) {
     <h3 style="margin:14px 0 4px">${t('at_moteurs', { t: esc(tk) })}</h3>
     ${moteurs.length ? `<ul style="margin:0;padding-inline-start:1.2em">${phrases.join('')}</ul>` : `<p>${t('at_aucun')}</p>`}
     <p>${t('at_r2', { m: nb(m.r2 * 100, 0), a: a ? nb(a.r2aj * 100, 0) : '—', s: nb(100 - (a ? a.r2aj : m.r2) * 100, 0) })}</p>
+    ${a && a.exclus ? `<p class="mut">${t('at_exclus', { tk: esc(tk), l: a.exclus.map(k => t('f_' + k)).join(', ') })}</p>` : ''}
     <h3 style="margin:14px 0 4px">${t('at_reg')}</h3>${tab}
     <p class="mut">${t('at_legende')}</p>
     <h3 style="margin:14px 0 4px">${t('at_tests')}</h3>
@@ -425,7 +435,7 @@ function validation(X, Mx, fs, rfs) {
     ...choix.map((tk, i) => ({ tk, r: X[i] })).filter(d => idx.get(d.tk)?.s !== 'FNB')];
   const actions = CANDS.filter(c => idx.get(c.tk)?.s !== 'FNB' && idx.get(c.tk)?.c === 'Actions').map(c => c.r.map(v => v - rfs));
   const sig = ECO.signalTest(actions, Mx), sigOk = sig && sig.m > 0 && sig.p < 0.05;
-  const lignes = titres.map(d => { const y = d.r.map(v => v - rfs), ch = ECO.chow(y, Mx), apt = fs.length ? ECO.mcoMulti(y, [Mx, ...fs.map(f => f.v)]) : null;
+  const lignes = titres.map(d => { const y = d.r.map(v => v - rfs), ch = ECO.chow(y, Mx), apt = aptDe(d.tk, y, Mx, fs);
     const m = ECO.mco(y.slice(-65, -13), Mx.slice(-65, -13)), sd = m.vol_spec / Math.sqrt(52);
     const z = y.slice(-13).reduce((s, v, j) => s + v - m.a - m.b * Mx[Mx.length - 13 + j], 0) / (sd * Math.sqrt(13));
     const rupture = ch.p < 0.05, aNeg = apt && apt.b[0] < 0 && apt.p[0] < 0.05, signal = z <= -1.5;
@@ -488,7 +498,7 @@ function modeleReduit(y, facs) {
 function sensibilites(X, Mx, fs, rfs, rf, wa, esp) {
   const ideesI = IDEES_GRAPHE.filter(d => !choix.includes(d.tk)), tks = [...choix, ...ideesI.map(d => d.tk)], k0 = choix.length;
   const Y = [...X, ...ideesI.map(d => d.r)], facs = [Mx, ...fs.map(f => f.v)], noms = ['marche', ...fs.map(f => f.k)];
-  const regs = Y.map(r => ECO.mcoMulti(r.map(v => v - rfs), facs));
+  const regs = Y.map((r, i) => aptDe(tks[i], r.map(v => v - rfs), Mx, fs));
   if (regs.some(r => !r)) return `<p>${t('e_apt_bientot')}</p>`;
   const B = noms.map((_, k) => regs.map(r => r.b[k + 1]));            // K × n
   const w0 = tks.map((_, i) => i < k0 ? (wa ? wa[i] : 1 / k0) : 0);
@@ -598,7 +608,7 @@ function pistes(X, w, ok, base, total, M, rf) {
   }
   const estAction = tk => { const f = idx.get(tk); return f.s !== 'FNB' && f.c === 'Actions'; };
   const I = ECO.idees(rp, M, cands.filter(c => estAction(c.tk) && VU.get(c.tk)).map(c => ({ ...c, pot: potRobuste(VU.get(c.tk)), ke: VU.get(c.tk).ke })), rf)
-    .filter(d => d.dsh > 0 && (!opt.sousval || sousEvalG(VU.get(d.tk)))).slice(0, 8);
+    .filter(d => d.dsh > 0 && !EVT[d.tk] && (!opt.sousval || sousEvalG(VU.get(d.tk)))).slice(0, 8);
   const serie = new Map(cands.map(c => [c.tk, c.r])); CANDS = cands;
   const L = ECO.diversifier(rp, cands), estFnb = tk => { const f = idx.get(tk); return f.s === 'FNB' || f.c !== 'Actions'; };
   // Courbe rouge : idées ★ sous-évaluées (rendement) + 3 meilleurs FNB diversifiants ◆ (risque, partie gauche du graphe ;
@@ -611,24 +621,26 @@ function pistes(X, w, ok, base, total, M, rf) {
   const valTxt = tk => { const v = VU.get(tk); if (!v) return '';
     return `<br><span class="${sousEval(v) ? 'pos' : 'mut'}">${sousEval(v) ? '★ ' + t('v_sousev') + ' · ' : ''}${t('v_ligne', { pe: v.pe ? nb(v.pe, 0) + '×' : '—', ps: v.pe_sect ? nb(v.pe_sect, 0) + '×' : '—', d: v.decote == null ? '—' : (v.decote > 0 ? '+' : '') + nb(v.decote, 0) + ' %', p: potRobuste(v) == null ? '—' : (potRobuste(v) > 0 ? '+' : '') + nb(potRobuste(v), 0) + ' %', a: v.analystes == null ? '—' : (v.analystes > 0 ? '+' : '') + nb(v.analystes, 0) + ' %' })}</span>`; };
   const ligne = d => { const f = idx.get(d.tk), cad = /\.(TO|V|NE|CN)$/.test(d.tk);
-    return `<div class="tb" style="grid-template-columns:minmax(0,1fr) auto;align-items:start"><div><b>${esc(d.tk)}</b>${cad ? ' <span class="pill">CAD</span>' : ''} <span class="mut">${esc(f.n || '')}</span><br>`
+    return `<div style="border-top:1px solid var(--line);padding:10px 0"><div><b>${esc(d.tk)}</b>${cad ? ' <span class="pill">CAD</span>' : ''} <span class="mut">${esc(f.n || '')}</span><br>`
       + `<span class="mut">${t('d_ligne', { c: nb(d.corr, 2), v1: pc(d.volAvant), v10: pc(d.vol10), r1: pc(d.rAvant), r10: pc(d.r10), x: nb(d.x * 100, 0), v2: pc(d.volApres), r2: pc(d.rApres) })}${total ? ' · 10 % ≈ ' + nb(0.1 * total, 0) + ' ' + base : ''}</span>${valTxt(d.tk)}</div>`
-      + `<button class="btn sec" style="min-height:36px" data-essai="${esc(d.tk)}">${t('d_essayer')}</button></div>`; };
+      + `<button class="btn sec" style="min-height:32px;width:auto;display:inline-block;margin-top:6px;padding:4px 14px" data-essai="${esc(d.tk)}">${t('d_essayer')}</button></div>`; };
   const bloc = (titre, l) => `<div><h3 style="font:600 16px Outfit,Inter,sans-serif;margin:0 0 4px">${titre}</h3>${l.length ? l.slice(0, 6).map(ligne).join('') : `<p class="mut">${t('d_rien')}</p>`}</div>`;
   const ligneI = d => { const f = idx.get(d.tk), v = VU.get(d.tk) || {}, p = potRobuste(v);
     const corrNiv = d.corr < 0.2 ? 'faible' : d.corr < 0.5 ? 'moyenne' : 'forte';
     const cher = v.decote != null && v.decote <= 0, potOk = p != null && p >= 10, risqueBaisse = d.vol < d.vol0 - 0.002;
-    const verdict = t(potOk && risqueBaisse ? 'i2_v_deux' : potOk ? 'i2_v_prix' : risqueBaisse ? 'i2_v_risque' : 'i2_v_aucun');
+    const etoile = sousEvalG(v);   // potentiel seul ≠ ★ : il faut aussi passer multiples, DCF inversé et validation
+    const verdict = potOk && !etoile ? t('i2_v_pasetoile')
+      : t(potOk && risqueBaisse ? 'i2_v_deux' : potOk ? 'i2_v_prix' : risqueBaisse ? 'i2_v_risque' : 'i2_v_aucun');
     const sg = x => (x > 0 ? '+' : '') + nb(x, 0) + ' %';
-    const L = (lib, txt) => `<div style="display:grid;grid-template-columns:8.5em 1fr;gap:8px;margin-top:4px"><b>${lib}</b><span>${txt}</span></div>`;
-    return `<div class="tb" style="grid-template-columns:minmax(0,1fr) auto;align-items:start"><div><b style="font-size:17px">${esc(d.tk)}</b> <span class="mut">${esc(f.n || '')} · ${esc(tg(f.s || ''))}</span>`
+    const L = (lib, txt) => `<div style="margin-top:4px"><b>${lib} :</b> ${txt}</div>`;
+    return `<div style="border-top:1px solid var(--line);padding:10px 0"><div><b style="font-size:17px">${esc(d.tk)}${sousEvalG(v) ? ' <span style="color:var(--rouge)">★</span>' : ''}</b> <span class="mut">${esc(f.n || '')} · ${esc(tg(f.s || ''))}</span>`
       + L(t('i2_prix'), t('i2_prix_txt', { pe: v.pe ? nb(v.pe, 0) + '×' : '—', ps: v.pe_sect ? nb(v.pe_sect, 0) + '×' : '—', d: v.decote == null ? '—' : Math.abs(Math.round(v.decote)) + ' % ' + t(cher ? 'i2_moins' : 'i2_plus'), p: p == null ? '—' : sg(p), a: v.analystes == null ? '—' : sg(v.analystes) }))
       + (v.inverse != null ? L(t('i2_inverse'), t(v.inverse >= 20 ? 'i2_inverse_ok' : 'i2_inverse_non', { m: sg(v.inverse) })) : '')
       + L(t('i2_lien'), t('i2_lien_txt', { c: nb(d.corr, 2), n: t('i2_c_' + corrNiv) }))
       + L(t('i2_effet'), t('i2_effet_txt', { r0: pc(d.r_p), r: pc(d.r), v0: pc(d.vol0), v: pc(d.vol), s0: nb(d.sh0, 2), s: nb(d.sh, 2) }))
       + (EVT[d.tk] ? `<p class="alerte" style="margin:6px 0 0">${t('evt_alerte', { ty: t('evt_' + EVT[d.tk].type), d: EVT[d.tk].date })}</p>` : '')
       + `<div style="margin-top:6px" class="${potOk && risqueBaisse ? 'pos' : ''}"><b>→ ${verdict}</b></div></div>`
-      + `<button class="btn sec" style="min-height:36px" data-essai="${esc(d.tk)}">${t('d_essayer')}</button></div>`; };
+      + `<button class="btn sec" style="min-height:32px;width:auto;display:inline-block;margin-top:6px;padding:4px 14px" data-essai="${esc(d.tk)}">${t('d_essayer')}</button></div>`; };
   const blocI = VU.size ? `<div style="margin-bottom:16px"><h3 style="font:600 16px Outfit,Inter,sans-serif;margin:0 0 4px">${COURS.aide('idees', t('i_titre'))}</h3><p class="mut" style="margin:0 0 6px">${t('i_intro', { rp: I.length ? pc(I[0].r_p) : '—', v: I.length ? pc(I[0].vol0) : '—' })}</p>${I.length ? I.map(ligneI).join('') : `<p class="mut">${t('d_rien')}</p>`}</div>` : `<p class="mut">${t('i_bientot')}</p>`;
   return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${COURS.aide('correl', t('d_titre'))}</h2></div>${blocI}<p class="mut" style="margin-top:0">${t('d_intro')}</p>
     <label class="chk" style="margin-bottom:8px"><input type="checkbox" id="e-sousval" ${opt.sousval ? 'checked' : ''}> <span>${t('v_filtre')}</span> ${COURS.aide('sousval', '?')}</label>
@@ -643,7 +655,7 @@ function momentHtml(res, idees, fs, Mx, rfs) {
   const lignes = [...idees.map(d => ({ tk: d.tk, r: d.r, idee: true })), ...res.map(r => ({ tk: r.tk, r: X_COUR[choix.indexOf(r.tk)], reg: r.apt, y: r.y }))]
     .filter((l, i, a) => a.findIndex(x => x.tk === l.tk) === i);
   const out = lignes.map(l => {
-    const y = l.y || l.r.map(v => v - rfs), reg = l.reg || ECO.mcoMulti(y, cols); if (!reg) return null;
+    const y = l.y || l.r.map(v => v - rfs), reg = l.reg || aptDe(l.tk, y, Mx, fs); if (!reg) return null;
     const A = ECO.attribution(y, cols, reg, h), z = (A.residu + A.alpha) / (reg.se_e * Math.sqrt(A.h)), m = ECO.moment(l.r), v = VU.get(l.tk);
     const raisons = []; let sc = 0;
     if (sousEvalG(v)) { sc++; raisons.push(['+', t('m_val', { p: nb(potRobuste(v), 0) })]); }
@@ -670,7 +682,7 @@ function attributionHtml(res, idees, fs, Mx, rfs) {
   if (!fs.length) return '';
   const h = +(opt.horizon || 13), cols = [Mx, ...fs.map(f => f.v)], noms = ['marche', ...fs.map(f => f.k)];
   const lignes = [...res.filter(r => r.apt).map(r => ({ tk: r.tk, y: null, reg: r.apt, i: choix.indexOf(r.tk) })),
-    ...idees.map(d => { const y = d.r.map(v => v - rfs), reg = ECO.mcoMulti(y, cols); return reg ? { tk: d.tk, y, reg, idee: true } : null; }).filter(Boolean)];
+    ...idees.map(d => { const y = d.r.map(v => v - rfs), reg = aptDe(d.tk, y, Mx, fs); return reg ? { tk: d.tk, y, reg, idee: true } : null; }).filter(Boolean)];
   const pts = v => (v > 0 ? '+' : '') + nb(v * 100, 1);
   const bloc = l => {
     const serie = l.y || res.find(r => r.tk === l.tk).y;
@@ -854,7 +866,7 @@ function rendu() {
       + `<td class="n">${nb(m.b, 2)}${etoiles(m.p_b)}<br><span class="mut">(${nb(m.t_b, 1)})</span></td><td class="n">${pc(m.a * 52)}${etoiles(m.p_a)}<br><span class="mut">(${nb(m.t_a, 1)})</span></td><td class="n">${nb(m.r2 * 100, 0)} %</td><td class="n">${pc(m.vol_spec)}</td></tr>`; }).join('');
   const L = ECO.mco(X[0], M).L, fs = facteurs(ok, rfs), Mx = M.map(v => v - rfs); FS_COUR = fs;
   const res = choix.map((tk, i) => { const y = X[i].map(v => v - rfs), st = ECO.stats(X[i], rf), m = ECO.mco(y, Mx);
-    return { tk, y, st, m, apt: fs.length ? ECO.mcoMulti(y, [Mx, ...fs.map(f => f.v)]) : null }; });
+    return { tk, y, st, m, apt: aptDe(tk, y, Mx, fs) }; });
   const r0 = res[0], sd = a => Math.sqrt(S[a][a]), volm = ECO.ecart(M) * Math.sqrt(52), fmtW = w => choix.map((tk, i) => [tk, w[i]]).filter(x => x[1] >= 0.01).sort((a, b) => b[1] - a[1]).map(([tk, v]) => tk + ' ' + nb(v * 100, 0) + ' %').join(', ');
   const iMin = actifs.reduce((m, a, i) => a.s < actifs[m].s ? i : m, 0);
   const ctx = { tk: r0.tk, tk2: choix[1], k: choix.length, n: ok.length, L, rf, geo: r0.st.ann, ari: ECO.moy(X[0]) * 52, aric: Math.pow(1 + ECO.moy(X[0]), 52) - 1, vol: r0.st.vol, sdw: r0.st.vol / Math.sqrt(52), sh: (ECO.moy(X[0]) * 52 - rf) / r0.st.vol,
