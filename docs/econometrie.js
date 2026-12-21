@@ -88,12 +88,14 @@ function covariance(X, shrink) {          // X : k séries de même longueur
   const k = X.length, T = X[0].length, m = X.map(moy), Y = X.map((a, i) => a.map(v => v - m[i]));
   const S = Y.map(a => Y.map(b => pd(a, b) / T));
   if (!shrink) return { S: S.map(r => r.map(v => v * T / (T - 1))), delta: 0 };
-  const mu = S.reduce((s, r, i) => s + r[i], 0) / k;
-  let d2 = 0; for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) d2 += (S[i][j] - (i === j ? mu : 0)) ** 2;
-  let b2 = 0; for (let t = 0; t < T; t++) for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) b2 += (Y[i][t] * Y[j][t] - S[i][j]) ** 2;
+  // Cible diagonale (variances de chaque titre gardées, covariances rétrécies vers 0 ; Schäfer-Strimmer 2005,
+  // intensité optimale à la Ledoit-Wolf). L'ancienne cible μI ramenait toutes les variances vers la moyenne :
+  // avec de la crypto dans la liste, une obligation à 5 % de volatilité en affichait plus de 20 %.
+  let d2 = 0; for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) if (i !== j) d2 += S[i][j] ** 2;
+  let b2 = 0; for (let t = 0; t < T; t++) for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) if (i !== j) b2 += (Y[i][t] * Y[j][t] - S[i][j]) ** 2;
   b2 = Math.min(b2 / T / T, d2);
   const delta = d2 ? b2 / d2 : 0;
-  return { S: S.map((r, i) => r.map((v, j) => delta * (i === j ? mu : 0) + (1 - delta) * v)), delta };
+  return { S: S.map((r, i) => r.map((v, j) => i === j ? v : (1 - delta) * v)), delta };
 }
 
 // Projection euclidienne sur le simplexe {w ≥ 0, Σw = 1} (Duchi et al. 2008)
@@ -434,13 +436,13 @@ function puces() {
   $('#e-puces').innerHTML = choix.map(tk => `<button class="lien" data-x="${esc(tk)}">${esc(tk)} ✕</button>`).join('');
 }
 
-function graphe(F, actifs, actuel, rf, F2, rouges, poids) {
+function graphe(F, actifs, actuel, rf, F2, rouges, poids, propose) {
   const W = Math.max(300, $('#e-graphe').clientWidth || 640), H = Math.round(Math.min(460, Math.max(300, W * (W < 600 ? 0.85 : 0.55)))), pl = 46, pr = 44, pt = 12, pb = 34;
   // Zoom par défaut sur la frontière (les titres très volatils — crypto, petites capitalisations — écrasaient la courbe
   // dans le coin) ; « vue complète » montre tout
   // cadre centré sur la zone utile : variance minimale, tangent et ton portefeuille (la fin de la frontière, vers le
   // titre le plus risqué, est coupée)
-  const complet = !!opt.complet, coeur = [F.minvar, F.tangent, actuel].filter(Boolean);
+  const complet = !!opt.complet, coeur = [F.minvar, F.tangent, actuel, propose].filter(Boolean);
   const xMax = complet ? Infinity : Math.max(...coeur.map(p => p.s)) * 1.5;
   const vis = p => p.s <= xMax, horsCadre = [...actifs, ...(rouges || [])].filter(p => !vis(p)).map(p => p.tk);
   actifs = actifs.filter(vis); const rougesV = (rouges || []).filter(vis);
@@ -466,7 +468,7 @@ function graphe(F, actifs, actuel, rf, F2, rouges, poids) {
     const c = p.div ? 'var(--up)' : 'var(--rouge)';
     return `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="4.5" fill="${c}"/><text x="${X(p.s) + 6}" y="${ly}" style="fill:${c};font-weight:600">${esc(p.tk)} ${p.div ? '◆' : '★'}</text>`; }).join('');
   const marque = (p, c, l) => p ? `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="6.5" fill="${c}" stroke="var(--bg)" stroke-width="2"/><text x="${X(p.s) + 9}" y="${Y(p.r) + 4}" style="font-weight:600;fill:var(--ink)">${l}</text>` : '';
-  $('#e-graphe').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" style="display:block;width:100%;height:auto;font:12px Inter,sans-serif;fill:var(--mut)"><defs><clipPath id="e-clip"><rect x="${pl}" y="${pt}" width="${W - pl - pr}" height="${H - pt - pb}"/></clipPath></defs>${grille}${lmc}<path clip-path="url(#e-clip)" d="${courbe}" fill="none" stroke="var(--sky)" stroke-width="3"/>${courbe2}${pts}${ptsR}${marque(F.minvar, 'var(--up)', t('e_minvar_c'))}${marque(T, 'var(--or)', t('e_tangent_c'))}${marque(actuel, 'var(--ink)', t('e_actuel_c'))}</svg>`
+  $('#e-graphe').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" style="display:block;width:100%;height:auto;font:12px Inter,sans-serif;fill:var(--mut)"><defs><marker id="e-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--rouge)"/></marker><clipPath id="e-clip"><rect x="${pl}" y="${pt}" width="${W - pl - pr}" height="${H - pt - pb}"/></clipPath></defs>${grille}${lmc}<path clip-path="url(#e-clip)" d="${courbe}" fill="none" stroke="var(--sky)" stroke-width="3"/>${courbe2}${pts}${ptsR}${marque(F.minvar, 'var(--up)', t('e_minvar_c'))}${marque(T, 'var(--or)', t('e_tangent_c'))}${marque(actuel, 'var(--ink)', t('e_actuel_c'))}${propose ? `${actuel ? `<line x1="${X(actuel.s)}" y1="${Y(actuel.r)}" x2="${X(propose.s)}" y2="${Y(propose.r)}" stroke="var(--rouge)" stroke-width="2" marker-end="url(#e-fl)"/>` : ''}<circle cx="${X(propose.s)}" cy="${Y(propose.r)}" r="7" fill="var(--rouge)" stroke="var(--bg)" stroke-width="2"/><text x="${X(propose.s) - 9}" y="${Y(propose.r) - 10}" text-anchor="end" style="font-weight:700;fill:var(--rouge)">${t('e_propose_c')}</text>` : ''}</svg>`
     + `<label class="chk" style="margin-top:6px"><input type="checkbox" id="e-complet" ${complet ? 'checked' : ''}> ${t('e_complet')}</label>`
     + (horsCadre.length ? `<p class="chl mut">${t('e_hors_cadre', { n: horsCadre.length, x: nb(xMax * 100, 0), l: esc(horsCadre.slice(0, 12).join(', ')) })}</p>` : '')
     + `<p class="chl">${t('e_axes')}</p>` + (F2 ? `<p class="chl" style="color:var(--rouge)">${t('e_rouge', { l: rouges.filter(r => !r.div).map(r => r.tk + ' ★').join(', ') || '—', d: rouges.filter(r => r.div).map(r => r.tk + ' ◆').join(', ') || '—', g: pc(F2.gain) })}</p>` : '');
@@ -475,8 +477,9 @@ function graphe(F, actifs, actuel, rf, F2, rouges, poids) {
 function poidsActuels(tk) {
   try { const l = mesLignes();
     const val = tk.map(x => { const p = l.find(y => y.t === x), f = idx.get(x); if (!p || !f) return 0; const c = enBase(P.cours[x], f.d, opt.base || 'EUR'); const v = c.filter(z => z != null).at(-1); return v ? v * p.q : 0; });
-    const s = val.reduce((a, b) => a + b, 0); if (!s || val.filter(v => v > 0).length !== tk.length) return null;
-    const w = val.map(v => v / s); w.total = s; w.q = tk.map(x => l.find(y => y.t === x).q); return w; } catch (e) { return null; }
+    // titres ajoutés à l'analyse sans être détenus : poids 0 (ton portefeuille reste affiché)
+    const s = val.reduce((a, b) => a + b, 0); if (!s) return null;
+    const w = val.map(v => v / s); w.total = s; w.q = tk.map(x => l.find(y => y.t === x)?.q || 0); return w; } catch (e) { return null; }
 }
 
 function rendu() {
@@ -566,8 +569,9 @@ function rendu() {
       const ref = actuel || F.tangent || F.minvar;
       F2.gain = Math.max(0, ECO.cibles(F2, Sall, muAll, ref).risque.r - ECO.cibles(F, S, mu, ref).risque.r); }
   }
-  if (F) graphe(F, actifs, actuel, rf, F2, rouges, wa);
-  if (F2) $('#e-prop').innerHTML = proposition(F2, Sall, muAll, wa, actuel || F.tangent || F.minvar, rf, !!actuel);
+  const prop = F2 ? proposition(F2, Sall, muAll, wa, actuel || F.tangent || F.minvar, rf, !!actuel) : null;
+  if (F) graphe(F, actifs, actuel, rf, F2, rouges, wa, prop?.p);
+  if (prop) $('#e-prop').innerHTML = prop.html;
 }
 
 // Portefeuille proposé sur la courbe rouge : même risque que le portefeuille actuel (sinon le tangent),
@@ -605,7 +609,7 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort) {
   const montant = l => { if (!aPort) return ''; const d = (l.c - l.a) * wa.total;
     return Math.abs(d) < wa.total * 0.005 ? '<span class="mut">=</span>' : `<span class="${d > 0 ? 'pos' : 'neg'}">${d > 0 ? '+' : '−'}${nb(Math.abs(d), 0)} ${base}</span>`; };
   const resume = q => `${pc(q.r)} <span class="mut">· ${pc(q.s)} · Sharpe ${nb((q.r - rf) / q.s, 2)}</span>`;
-  return `<div style="margin-top:14px;padding:12px;border:2px dashed var(--rouge);border-radius:10px">
+  return { p, html: `<div style="margin-top:14px;padding:12px;border:2px dashed var(--rouge);border-radius:10px">
     <h3 style="margin:0 0 6px;color:var(--rouge)">${t('pr_titre')}</h3>
     <div class="seg" id="e-prop-mode" style="margin-bottom:8px;flex-wrap:wrap">${['deux', 'risque', 'rendement'].map(m => `<button data-p="${m}" aria-pressed="${m === mode}">${t('pr_m_' + m)}</button>`).join('')}</div>
     <p class="mut" style="margin-top:0">${t('pr_md_' + mode)} ${t('pr_plafond')}</p>
@@ -615,7 +619,7 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort) {
     <p>${t('pr_avant')} ${resume(ref)}<br>${t('pr_apres')} <b>${resume(p)}</b></p>
     <p><b class="${p.s < ref.s ? 'pos' : 'neg'}">${t('pr_vol', { a: pc(ref.s), b: pc(p.s) })}</b> · <b class="${p.r > ref.r ? 'pos' : 'neg'}">${t('pr_rend', { a: pc(ref.r), b: pc(p.r) })}</b></p>
     ${mode === 'deux' && !domine ? `<p class="alerte">${t('pr_pas_dom')}</p>` : ''}
-    <p class="alerte">${t('pr_note')}</p></div>`;
+    <p class="alerte">${t('pr_note')}</p></div>` };
 }
 
 document.addEventListener('vue', e => { if (e.detail === 'eco') rendu(); });
