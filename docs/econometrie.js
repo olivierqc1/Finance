@@ -318,7 +318,7 @@ if (typeof module !== 'undefined') module.exports = ECO;
 
 // ------------------------------------------------------------ interface
 if (typeof document !== 'undefined') (() => {
-let FICHES = new Set(), GAUCHE_ACT = [], FS_COUR = [], VA_LANCER = null, BT_LANCER = null, GAUCHE = new Set(), CANDS = [], P = null, idx = new Map(), choix = null, VU = new Map(), EVT = {}, IDEES_GRAPHE = [], X_COUR = [], CAL_ECO = new Map();
+let REC_COUV = [], FICHES = new Set(), GAUCHE_ACT = [], FS_COUR = [], VA_LANCER = null, BT_LANCER = null, GAUCHE = new Set(), CANDS = [], P = null, idx = new Map(), choix = null, VU = new Map(), EVT = {}, IDEES_GRAPHE = [], X_COUR = [], CAL_ECO = new Map();
 const CLE = 'radar-eco', opt = (() => { try { return JSON.parse(localStorage.getItem(CLE)) || {}; } catch (e) { return {}; } })();
 const sauver = () => { try { localStorage.setItem(CLE, JSON.stringify(opt)); } catch (e) {} };
 const pc = (v, d = 1) => v == null || isNaN(v) ? '—' : nb(v * 100, d) + ' %';
@@ -437,6 +437,40 @@ function validation(X, Mx, fs, rfs) {
     <p class="mut">${t('va_lecture')}</p>`;
 }
 
+// Cartes lisibles sur téléphone : nom et explication en pleine largeur, effet chiffré dessous, bouton Essayer
+const carte = (tk, lignes, effet) => { const f = idx.get(tk) || {};
+  return `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+    <div><b>${esc(tk)}</b> <span class="mut">${esc(f.n || '')}</span></div><button class="btn sec" style="min-height:32px;flex:none" data-essai="${esc(tk)}">${t('d_essayer')}</button></div>
+    ${lignes.map(l => `<div class="mut" style="font-size:13px">${l}</div>`).join('')}${effet ? `<div style="font-size:14px;margin-top:2px">${effet}</div>` : ''}</div>`; };
+const carteCouv = (o, x, volP, muP) => carte(o.tk, [t('sf_red_l', { bc: nb(o.bc, 2), c: nb(o.corr, 2) })],
+  t('rc_effet10', { f: t('f_' + x.k), b0: nb(x.b, 2), b1: nb(o.b2, 2), v0: pc(volP), v1: pc(o.v2), r0: pc(muP), r1: pc(o.m2) }));
+
+// Panneau « Recommandations » : 1) actions sous-évaluées ★ ; 2) pour chacun de tes titres, des équivalents
+// (corrélation ≥ 0,75) moins volatils ; 3) ce qui réduit tes expositions aux facteurs (calculé par sensibilites())
+function recommandations(X, wa, esp, rf) {
+  const vol = r => ECO.ecart(r) * Math.sqrt(52), corr = (a, b) => { const ma = ECO.moy(a), mb = ECO.moy(b); let c = 0; for (let i = 0; i < a.length; i++) c += (a[i] - ma) * (b[i] - mb); return c / (a.length - 1) / (ECO.ecart(a) * ECO.ecart(b)); };
+  // 1. sous-évaluées
+  const et = IDEES_GRAPHE.filter(d => !d.div);
+  const b1 = et.length ? et.map(d => { const v = VU.get(d.tk) || {}, f = idx.get(d.tk) || {}, p = potRobuste(v);
+    return carte(d.tk, [`${esc(tg(f.s || ''))} · ${t('e_vol')} ${pc(vol(d.r), 0)} · ${t('e_rend_att')} ${pc(esp(d.r, d.tk))}`,
+      t('py_et', { p: p == null ? '—' : (p > 0 ? '+' : '') + nb(p, 0) + ' %', pe: v.pe ? nb(v.pe, 0) + '×' : '—', ps: v.pe_sect ? nb(v.pe_sect, 0) + '×' : '—', m: v.inverse == null ? '—' : (v.inverse > 0 ? '+' : '') + nb(v.inverse, 0) + ' %' })], ''); }).join('')
+    : `<p class="mut">${t('rc_aucune_et')}</p>`;
+  // 2. équivalents moins volatils de tes titres (les plus gros d'abord)
+  const ordre = [...choix.map((tk, i) => ({ tk, r: X[i], w: wa ? wa[i] : 1 / choix.length })).filter(x => x.w >= 0.02).sort((a, b) => b.w - a.w).slice(0, 6),
+    ...et.map(d => ({ tk: d.tk, r: d.r, et: true }))];
+  const b2 = ordre.map(({ tk, r, et: e }) => { const v0 = vol(r), m0 = esp(r, tk);
+    const sim = CANDS.filter(c => !choix.includes(c.tk) && c.tk !== tk).map(c => ({ tk: c.tk, r: c.r, v: vol(c.r) })).filter(c => c.v <= v0 * 0.85)
+      .map(c => ({ ...c, c: corr(r, c.r) })).filter(c => c.c >= (e ? 0.55 : 0.75)).map(c => ({ ...c, m: esp(c.r, c.tk) })).sort((a, b) => (b.m - rf) / b.v - (a.m - rf) / a.v).slice(0, 2);
+    return `<div class="sea" style="margin-top:8px"><b>${t('rc_pour', { t: esc(tk) + (e ? ' ★' : ''), v: pc(v0, 0), r: pc(m0) })}</b>
+      ${sim.length ? sim.map(c => carte(c.tk, [t('rc_sim_l', { c: nb(c.c, 2) })], t('rc_sim_e', { v0: pc(v0, 0), v1: pc(c.v, 0), r0: pc(m0), r1: pc(c.m) }))).join('') : `<p class="mut">${t('rc_sim_rien')}</p>`}</div>`; }).join('');
+  // 3. expositions
+  const b3 = REC_COUV.length ? REC_COUV.map(({ x, opp, volP, muP }) => `<div class="sea" style="margin-top:8px"><b>${t('sf_red_t', { f: t('f_' + x.k), b: nb(x.b, 2), p: pc(x.p, 0) })}</b>
+      ${opp.length ? opp.map(o => carteCouv(o, x, volP, muP)).join('') : `<p class="mut">${t('sf_red_rien')}</p>`}</div>`).join('') : `<p class="mut">${t('sf_red_aucune')}</p>`;
+  return `<h3 style="margin:0 0 2px">1. ${t('rc_t1')}</h3><p class="mut" style="margin:0 0 4px">${t('rc_d1')}</p>${b1}
+    <h3 style="margin:16px 0 2px">2. ${t('rc_t2')}</h3><p class="mut" style="margin:0 0 4px">${t('rc_d2')}</p>${b2 || `<p class="mut">${t('rc_sim_rien')}</p>`}
+    <h3 style="margin:16px 0 2px">3. ${t('rc_t3')}</h3><p class="mut" style="margin:0 0 4px">${t('rc_d3')}</p>${b3}
+    <p class="alerte">${t('rc_note')}</p>`;
+}
 // Modèle parcimonieux : on retire un à un les facteurs non significatifs (p > 0,05), le marché reste toujours.
 // Renvoie les indices gardés (dans `facs`) et la régression finale.
 function modeleReduit(y, facs) {
@@ -488,6 +522,7 @@ function sensibilites(X, Mx, fs, rfs, rf, wa, esp) {
   const aReduire = noms.map((k, j) => ({ k, j, b: regP.b[j + 1], t: regP.t[j + 1], p: part(j) })).filter(x => Math.abs(x.t) > 1.96 && x.p > 0.02).sort((a, b) => b.p - a.p).slice(0, 4);
   const volP = ECO.ecart(rp) * Math.sqrt(52), muP = w0.reduce((s, v, i) => s + v * mu[i], 0);
   const candReg = aReduire.length ? CANDS.filter(c => !tks.includes(c.tk)).slice(0, 1200).map(c => ({ c, reg: ECO.mcoMulti(c.r.map(v => v - rfs), facs) })).filter(x => x.reg) : [];
+  REC_COUV = [];
   const couv = aReduire.map(x => {
     // marché : on cherche des actifs à β faible (obligations, défensifs) ; autres facteurs : β de signe opposé et significatif
     const opp = candReg.filter(o => x.k === 'marche' ? o.reg.b[1] < 0.3 && o.reg.b[1] < x.b - 0.4 : Math.sign(o.reg.b[x.j + 1]) === -Math.sign(x.b) && Math.abs(o.reg.t[x.j + 1]) > 1.96).map(o => {
@@ -495,9 +530,9 @@ function sensibilites(X, Mx, fs, rfs, rf, wa, esp) {
       const vr = ECO.ecart(r) ** 2, v2 = Math.sqrt((0.81 * vp + 0.01 * vr + 0.18 * cv) * 52), b2 = 0.9 * x.b + 0.1 * o.reg.b[x.j + 1], m2 = 0.9 * muP + 0.1 * esp(r, o.c.tk);
       return { tk: o.c.tk, bc: o.reg.b[x.j + 1], b2, v2, m2, corr: cv / Math.sqrt(vr * vp) };
     }).filter(o => o.v2 <= volP + 0.002).sort((a, b) => Math.abs(a.b2) - Math.abs(b.b2) || a.v2 - b.v2).slice(0, 3);
+    REC_COUV.push({ x, opp, volP, muP });
     return `<div class="sea" style="margin-top:8px"><b>${t('sf_red_t', { f: t('f_' + x.k), b: nb(x.b, 2), p: pc(x.p, 0) })}</b>
-      ${opp.length ? `<table class="cmp" style="margin-top:4px"><tbody>${opp.map(o => { const f = idx.get(o.tk) || {};
-        return `<tr><td><b>${esc(o.tk)}</b> <span class="mut" style="font-size:12px">${esc(f.n || '')}</span><br><span class="mut" style="font-size:12px">${t('sf_red_l', { bc: nb(o.bc, 2), c: nb(o.corr, 2) })}</span></td><td class="n" style="font-size:13px">β ${nb(x.b, 2)} → <b>${nb(o.b2, 2)}</b><br>${t('e_vol')} ${pc(volP)} → <b>${pc(o.v2)}</b><br>${t('e_rend_att')} ${pc(muP)} → ${pc(o.m2)}</td><td><button class="btn sec" style="min-height:32px" data-essai="${esc(o.tk)}">${t('d_essayer')}</button></td></tr>`; }).join('')}</tbody></table>` : `<p class="mut">${t('sf_red_rien')}</p>`}</div>`;
+      ${opp.length ? opp.map(o => carteCouv(o, x, volP, muP)).join('') : `<p class="mut">${t('sf_red_rien')}</p>`}</div>`;
   }).join('');
   const poids = res ? tks.map((tk, i) => [tk, res.w[i], w0[i]]).filter(x => x[1] >= 0.01 || x[2] >= 0.01).sort((a, b) => b[1] - a[1]) : [];
   // Ton équation : modèle réduit aux facteurs significatifs, intervalles de confiance à 95 % (± 1,96 × erreur de Newey-West)
@@ -826,7 +861,8 @@ function rendu() {
     + `<tr><td><b>${t('e_rend_att')}</b></td>${port.map(([, p]) => `<td><b>${pc(p.r)}</b></td>`).join('')}</tr>`
     + `<tr><td><b>${t('e_vol')}</b></td>${port.map(([, p]) => `<td><b>${pc(p.s)}</b></td>`).join('')}</tr>`
     + `<tr><td><b>Sharpe</b></td>${port.map(([, p]) => `<td><b>${nb((p.r - rf) / p.s, 2)}</b></td>`).join('')}</tr></tbody></table>`;
-  const nav = [['e-front', 'nav_front'], ['e-sf', 'nav_sf'], ['e-bt', 'nav_bt'], ['e-va', 'nav_va'], ['e-titre', 'nav_titre'], ['e-stats', 'nav_stats'], ['e-apt', 'nav_apt'], ['e-moment', 'nav_moment'], ['e-attrib', 'nav_attrib']];
+  const htmlSf = sensibilites(X, Mx, fs, rfs, rf, wa, esp);
+  const nav = [['e-front', 'nav_front'], ['e-rec', 'nav_rec'], ['e-sf', 'nav_sf'], ['e-bt', 'nav_bt'], ['e-va', 'nav_va'], ['e-titre', 'nav_titre'], ['e-stats', 'nav_stats'], ['e-apt', 'nav_apt'], ['e-moment', 'nav_moment'], ['e-attrib', 'nav_attrib']];
   $('#e-res').innerHTML = `
     <div class="seg" style="margin-bottom:12px;flex-wrap:wrap">${nav.map(([id, k]) => `<button data-aller="${id}">${t(k)}</button>`).join('')}</div>
     <div class="panel" id="e-front" style="margin-bottom:20px"><div class="ph"><h2>${A('markowitz', t('e_frontiere'))}</h2></div>
@@ -836,7 +872,8 @@ function rendu() {
       <label class="chk" style="margin-bottom:6px"><input type="checkbox" id="e-rouge" ${opt.rouge !== false ? 'checked' : ''}> <span style="color:var(--rouge)">${t('e_rouge_lbl')}</span> ${COURS.aide('deplacement', '?')}</label>
       <div id="e-graphe"></div><div id="e-prop"></div>${F ? `<div class="scroll" style="margin-top:12px">${tabPoids}</div>` : `<div class="empty">${t('e_singuliere')}</div>`}
       <p class="mut">${t('e_attention')}</p></div>
-    <div class="panel" id="e-sf" style="margin-bottom:20px"><div class="ph"><h2>${t('sf_titre')}</h2></div>${sensibilites(X, Mx, fs, rfs, rf, wa, esp)}</div>
+    <div class="panel" id="e-rec" style="margin-bottom:20px"><div class="ph"><h2>${t('rc_titre')}</h2></div>${recommandations(X, wa, esp, rf)}</div>
+    <div class="panel" id="e-sf" style="margin-bottom:20px"><div class="ph"><h2>${t('sf_titre')}</h2></div>${htmlSf}</div>
     <div class="panel" id="e-bt" style="margin-bottom:20px"><div class="ph"><h2>${t('bt_titre')}</h2></div>
       <p style="margin-top:0">${t('bt_intro')}</p><div id="e-bt-res"><button class="btn" id="e-bt-go">${t('bt_lancer')}</button></div></div>
     <div class="panel" id="e-va" style="margin-bottom:20px"><div class="ph"><h2>${t('va_titre')}</h2></div>
