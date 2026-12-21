@@ -596,7 +596,9 @@ const potRobuste = v => { if (!v) return null; const evt = EVT[v.t] && v.base !=
 // ★ : DCF inversé (le cours suppose nettement moins que ce que l'entreprise produit déjà, marge ≥ 20 %) ;
 // banques et assureurs (pas de flux) : cible des analystes au-dessus du cours
 const testInverse = v => v.inverse != null ? v.inverse >= 20 : !(v.analystes != null && v.analystes < 0);
-const sousEvalG = v => v && !EVT[v.t] && testInverse(v) && potRobuste(v) != null && potRobuste(v) >= 10 && v.decote != null && v.decote <= 0;
+// nombre de méthodes derrière le potentiel : une seule (souvent la cible des analystes) ne suffit pas pour une ★ (voir CORRECTIONS.md)
+const voix = v => [v.fin || EVT[v.t] ? null : v.fcfe, EVT[v.t] ? null : v.ddm, v.analystes].filter(x => x != null && x <= 150).length;
+const sousEvalG = v => v && !EVT[v.t] && voix(v) >= 2 && testInverse(v) && potRobuste(v) != null && potRobuste(v) >= 10 && v.decote != null && v.decote <= 0;
 // Validation économétrique minimale d'une idée ★ : pas de rupture structurelle (Chow) ni d'α MEDAF négatif significatif
 const valide = (r, M) => { try { if (ECO.chow(r, M).p < 0.05) return false; const m = ECO.mco(r, M); return !(m.a < 0 && m.p_a < 0.05); } catch (e) { return true; } };
 function pistes(X, w, ok, base, total, M, rf) {

@@ -7,6 +7,11 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-21
 
+**★ accordées sur une seule méthode (SMCI, UAL, Solaria, Fiserv…)**
+- Pourquoi : quand ni le DCF ni le DDM ne sont calculables, le « potentiel » n'était que la cible des analystes, et suffisait pour une ★.
+- Correction : `voix()` dans `docs/econometrie.js` : une ★ exige au moins deux méthodes (DCF/FCFE, DDM, analystes).
+- Vérification après correction du dividende : Crédit Agricole passe de +59 % à +25 % (DDM +16 %, analystes +35 %), P/E 6,3× contre 8,6× pour les banques.
+
 **DDM de Crédit Agricole gonflé (+82 % au lieu d'environ +12 %)**
 - Pourquoi : le rendement du dividende vient de Yahoo, qui additionne les versements des 12 derniers mois. En 2026, Crédit Agricole est passé à un acompte (0,57 € en octobre) en plus du solde annuel (1,13 € en mai) : deux exercices comptés ensemble, environ 1,70 € au lieu de 1,13 €. Avec un rendement de 6,5 %, une erreur de 50 % sur le dividende change complètement le DDM. Cela gonflait aussi le potentiel affiché (+59 %) et la ★.
 - Correction : `dividende_prudent()` = le plus bas entre les versements des 12 derniers mois et ceux des 12 mois d'avant ; `rdt_div_prudent()` plafonne le rendement Yahoo avec ce montant (`valorisation.py`). Test : `test_dividende_prudent_acompte`.
