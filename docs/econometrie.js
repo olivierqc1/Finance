@@ -940,6 +940,31 @@ function rendu() {
 
 // Portefeuille proposé sur la courbe rouge : même risque que le portefeuille actuel (sinon le tangent),
 // avec les meilleures idées ★. Montants à acheter ou vendre si les positions sont connues.
+// Zoom autour de toi : une flèche par idée = où 10 % de cette idée déplacent ton portefeuille.
+// En haut à gauche (vert) = moins de risque ET plus de rendement ; en bas à droite (rouge) = pire.
+function grapheFleches(L) {
+  if (!L.length) return '';
+  const W = 340, H = 270, m = 34, cx = W / 2, cy = H / 2;
+  const ex = Math.max(...L.map(o => Math.abs(o.ds)), 0.002) * 1.35, ey = Math.max(...L.map(o => Math.abs(o.dr)), 0.002) * 1.35;
+  const X = v => cx + v / ex * (W / 2 - m), Y = v => cy - v / ey * (H / 2 - m);
+  const pris = [];
+  const fl = L.map(o => { const x = X(o.ds), y = Y(o.dr), c = o.d.div ? 'var(--up)' : 'var(--rouge)';
+    let ly = y + (o.dr >= 0 ? -8 : 16); while (pris.some(p => Math.abs(p.x - x) < 70 && Math.abs(p.y - ly) < 14)) ly += o.dr >= 0 ? -14 : 14;
+    pris.push({ x, y: ly }); const ancre = x > W - 70 ? 'end' : x < 70 ? 'start' : 'middle';
+    return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${c}" stroke-width="2.5" marker-end="url(#pf-${o.d.div ? 'v' : 'r'})"/>
+      <text x="${x}" y="${ly}" text-anchor="${ancre}" style="font-size:12px;font-weight:700;fill:${c}">${esc(o.d.tk)} ${o.d.div ? '◆' : '★'}</text>`; }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:460px;display:block;margin:6px auto" role="img" aria-label="${t('rp_titre')}">
+    <defs>${['r', 'v'].map(k => `<marker id="pf-${k}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--${k === 'r' ? 'rouge' : 'up'})"/></marker>`).join('')}</defs>
+    <rect x="${m}" y="${m}" width="${cx - m}" height="${cy - m}" fill="var(--up)" opacity=".09"/>
+    <rect x="${cx}" y="${cy}" width="${W / 2 - m}" height="${H / 2 - m}" fill="var(--rouge)" opacity=".07"/>
+    <line x1="${m}" y1="${cy}" x2="${W - m}" y2="${cy}" stroke="var(--line)"/><line x1="${cx}" y1="${m}" x2="${cx}" y2="${H - m}" stroke="var(--line)"/>
+    <text x="${m + 4}" y="${m + 14}" style="font-size:11px;fill:var(--up);font-weight:700">${t('pf_mieux')}</text>
+    <text x="${W - m - 4}" y="${H - m - 6}" text-anchor="end" style="font-size:11px;fill:var(--rouge);font-weight:700">${t('pf_pire')}</text>
+    <text x="${m}" y="${H - 8}" style="font-size:11px;fill:var(--mut)">← ${t('pf_moinsrisque')}</text><text x="${W - m}" y="${H - 8}" text-anchor="end" style="font-size:11px;fill:var(--mut)">${t('pf_plusrisque')} →</text>
+    <text x="${cx + 4}" y="${m - 6}" style="font-size:11px;fill:var(--mut)">↑ ${t('pf_plusrend')}</text>
+    ${fl}<circle cx="${cx}" cy="${cy}" r="6" fill="var(--ink)" stroke="var(--bg)" stroke-width="2"/><text x="${cx - 8}" y="${cy + 18}" text-anchor="end" style="font-size:12px;font-weight:700;fill:var(--ink)">${t('e_actuel_c')}</text></svg>
+    <p class="mut" style="font-size:12px;margin:0 0 6px;text-align:center"><span style="color:var(--rouge);font-weight:700">★</span> ${t('pf_etoile')} · <span style="color:var(--up);font-weight:700">◆</span> ${t('pf_losange')}</p>`;
+}
 function proposition(F2, Sall, muAll, wa, ref, rf, aPort) {
   const base = opt.base || 'EUR';
   // Optimum brut de la courbe rouge, puis garde-fou de diversification : 10 % max. par idée ★ (30 % au total),
@@ -1024,6 +1049,7 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort) {
     const pt = v => (v >= 0 ? '+' : '−') + nb(Math.abs(v) * 100, 1) + ' pt';
     rapproche = `<div style="margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:10px">
       <h3 style="margin:0 0 4px">${t('rp_titre')}</h3><p class="mut" style="font-size:13px;margin:0 0 6px">${t('rp_expl')}</p>
+      ${grapheFleches(L)}
       ${L.map(o => `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${fl(o)} ${o.d.div ? `<span style="color:var(--up)">${esc(o.d.tk)} ◆</span>` : `<span style="color:var(--rouge)">${esc(o.d.tk)} ★</span>`}</b><span>${t('rp_effet', { s: pt(o.ds), r: pt(o.dr) })}</span></div>
         <div class="mut" style="font-size:13px">${esc(idx.get(o.d.tk)?.n || '')} · ${t(o.dsh > 0.002 ? 'rp_oui' : o.dsh > -0.002 ? 'rp_neutre' : 'rp_non')} <button class="lien" data-voir="${esc(o.d.tk)}" style="font-size:13px">${t('py_analyse')}</button></div></div>`).join('')}
       <p class="mut" style="font-size:13px;margin:6px 0 0">${t('rp_fleches')}</p></div>`;
