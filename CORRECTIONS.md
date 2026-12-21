@@ -23,6 +23,8 @@ Revue à la main des 37 titres qui passaient les filtres ★ (données du relev�
 - Exemples : Charter (DCF +122 %, analystes −4 %), Imperial Brands (DDM +54 %, analystes +5 %).
 - Correction : `coherent()` dans `docs/econometrie.js` : pas de ★ si les méthodes retenues s'écartent de plus de 50 points.
 
+Résultat après le relevé recalculé : 19 titres passent les filtres (contre 37). Ils sont tous relus à la main dans la conversation du 21 décembre. Charter, SanDisk, CVS, T-Mobile, Fidelity National et Imperial Brands sortent. Edison International (risque juridique lié aux incendies) et Pernod Ricard (une méthode négative) passent les filtres mais restent à surveiller.
+
 **P/E anormalement bas**
 - Exemples : SanDisk 2,6× (sommet du cycle de la mémoire), Charter 3,9×, Fidelity National 4,6× (plus-value de cession).
 - Pourquoi : un P/E sous 5 vient presque toujours d'un bénéfice exceptionnel, qui ne se répétera pas.
