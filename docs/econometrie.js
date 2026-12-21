@@ -437,6 +437,18 @@ function validation(X, Mx, fs, rfs) {
     <p class="mut">${t('va_lecture')}</p>`;
 }
 
+// Modèle parcimonieux : on retire un à un les facteurs non significatifs (p > 0,05), le marché reste toujours.
+// Renvoie les indices gardés (dans `facs`) et la régression finale.
+function modeleReduit(y, facs) {
+  let garde = facs.map((_, j) => j), reg = ECO.mcoMulti(y, garde.map(j => facs[j]));
+  for (let it = 0; reg && it < facs.length; it++) {
+    let pire = -1, pmax = 0.05;
+    garde.forEach((j, n) => { if (j !== 0 && reg.p[n + 1] > pmax) { pmax = reg.p[n + 1]; pire = n; } });
+    if (pire < 0) break;
+    garde = garde.filter((_, n) => n !== pire); reg = ECO.mcoMulti(y, garde.map(j => facs[j]));
+  }
+  return { garde, reg };
+}
 // Panneau « Sensibilités aux facteurs » : expositions de ton portefeuille (β, t, part du risque) et construction
 // d'un portefeuille dont les expositions choisies sont limitées
 function sensibilites(X, Mx, fs, rfs, rf, wa, esp) {
@@ -488,7 +500,22 @@ function sensibilites(X, Mx, fs, rfs, rf, wa, esp) {
         return `<tr><td><b>${esc(o.tk)}</b> <span class="mut" style="font-size:12px">${esc(f.n || '')}</span><br><span class="mut" style="font-size:12px">${t('sf_red_l', { bc: nb(o.bc, 2), c: nb(o.corr, 2) })}</span></td><td class="n" style="font-size:13px">β ${nb(x.b, 2)} → <b>${nb(o.b2, 2)}</b><br>${t('e_vol')} ${pc(volP)} → <b>${pc(o.v2)}</b><br>${t('e_rend_att')} ${pc(muP)} → ${pc(o.m2)}</td><td><button class="btn sec" style="min-height:32px" data-essai="${esc(o.tk)}">${t('d_essayer')}</button></td></tr>`; }).join('')}</tbody></table>` : `<p class="mut">${t('sf_red_rien')}</p>`}</div>`;
   }).join('');
   const poids = res ? tks.map((tk, i) => [tk, res.w[i], w0[i]]).filter(x => x[1] >= 0.01 || x[2] >= 0.01).sort((a, b) => b[1] - a[1]) : [];
+  // Ton équation : modèle réduit aux facteurs significatifs, intervalles de confiance à 95 % (± 1,96 × erreur de Newey-West)
+  const MR = modeleReduit(rp.map(v => v - rfs), facs), rg = MR.reg, total = wa ? wa.total : 0, devB = opt.base || 'EUR';
+  const terme = (j, n) => { const b = rg.b[n + 1], e = 1.96 * rg.se[n + 1]; return `<span style="white-space:nowrap">${b < 0 ? '−' : '+'} ${nb(Math.abs(b), 2)} <span class="mut">(± ${nb(e, 2)})</span> × ${t('f_' + noms[j])}</span>`; };
+  const equation = `<div class="sea" style="font-size:15px;line-height:1.9"><b>${t('sf_eq_r')}</b> = ${pc(rg.b[0] * 52)} <span class="mut">(± ${pc(1.96 * rg.se[0] * 52)})</span> ${MR.garde.map(terme).join(' ')} <span style="white-space:nowrap">+ ε</span></div>
+    <p class="mut" style="margin:4px 0">${t('sf_eq_d', { r2: nb(rg.r2aj * 100, 0), e: pc(rg.se_e * Math.sqrt(52)), n: rg.n, k: MR.garde.length, K: noms.length })}</p>`;
+  // Scénarios : impact = Σ β × choc, intervalle à 95 % = incertitude des β (Σ choc² × se²) + part propre sur un mois (σ_ε × √4)
+  const SCEN = [['krach', [[0, -0.20]]], ['usd', [['dollar', 0.05]]], ['cad', [['cad', 0.05]]], ['emerg', [['emergents', -0.10]]], ['taux', [['taux', -0.05]]]];
+  const scen = SCEN.map(([k, chocs]) => { let m = 0, v = 0, ok = true;
+    chocs.forEach(([f, c]) => { const j = f === 0 ? 0 : noms.indexOf(f), n = MR.garde.indexOf(j); if (j < 0) { ok = false; return; } if (n >= 0) { m += rg.b[n + 1] * c; v += (c * rg.se[n + 1]) ** 2; } });
+    if (!ok) return '';
+    const e = 1.96 * Math.sqrt(v + 4 * rg.se_e ** 2);
+    return `<tr><td>${t('sf_sc_' + k)}</td><td class="n"><b class="${m < 0 ? 'neg' : 'pos'}">${m > 0 ? '+' : ''}${pc(m)}</b><br><span class="mut">${pc(m - e)} … ${pc(m + e)}</span></td>${total ? `<td class="n">${m > 0 ? '+' : '−'}${nb(Math.abs(m * total), 0)} ${devB}</td>` : ''}</tr>`; }).join('');
   return `<p style="margin-top:0"><b>${resume}</b></p>
+    <h3 style="margin:10px 0 4px">${t('sf_eq_titre')}</h3>${equation}
+    <h3 style="margin:12px 0 4px">${t('sf_sc_titre')}</h3><p class="mut" style="margin:0 0 4px">${t('sf_sc_d')}</p>
+    <div class="scroll"><table class="cmp"><thead><tr><th>${t('sf_sc_choc')}</th><th class="n">${t('sf_sc_impact')}</th>${total ? `<th class="n">${t('sf_sc_montant')}</th>` : ''}</tr></thead><tbody>${scen}</tbody></table></div>
     ${aReduire.length ? `<h3 style="margin:10px 0 0">${t('sf_red_titre')}</h3><p class="mut" style="margin:2px 0">${t('sf_red_d')}</p>${couv}` : `<p>${t('sf_red_aucune')}</p>`}
     <h3 style="margin:14px 0 4px">${t('sf_detail')}</h3>
     <p class="mut" style="margin-top:0">${t('sf_intro', { k: fs.length, r2: nb(regP.r2aj * 100, 0), res: pc(resid, 0) })}</p>
