@@ -7,6 +7,10 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-21
 
+**Kraft Heinz (KHC) pouvait être ★ malgré sa scission annoncée**
+- Pourquoi : les événements viennent seulement des titres d'articles des fiches ; KHC n'avait pas de fiche.
+- Correction : `EVT_MANUELS` dans `docs/econometrie.js` (KHC, KDP) : pas de ★ tant que la séparation n'est pas faite et digérée.
+
 **★ accordées sur une seule méthode (SMCI, UAL, Solaria, Fiserv…)**
 - Pourquoi : quand ni le DCF ni le DDM ne sont calculables, le « potentiel » n'était que la cible des analystes, et suffisait pour une ★.
 - Correction : `voix()` dans `docs/econometrie.js` : une ★ exige au moins deux méthodes (DCF/FCFE, DDM, analystes).

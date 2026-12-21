@@ -1075,7 +1075,10 @@ $('#e-compte').addEventListener('change', () => { opt.compte = $('#e-compte').va
 [['#e-court', 'court'], ['#e-lw', 'lw']].forEach(([s, k]) => $(s).addEventListener('change', () => { opt[k] = $(s).checked; sauver(); rendu(); }));
 
 chargerJSON('fiches/index.json').then(l => { FICHES = new Set(Array.isArray(l) ? l : []); }).catch(() => {});
-chargerJSON('evenements.json').then(e => { EVT = e || {}; if (P && !$('#v-eco').hidden) rendu(); }).catch(() => {});
+// scissions annoncées que la détection par titres d'articles peut rater (à retirer une fois l'opération faite et digérée)
+const EVT_MANUELS = { KHC: { type: 'scission', note: 'séparation en deux sociétés annoncée' }, KDP: { type: 'scission', note: 'rachat de JDE Peet’s puis séparation annoncés' } };
+EVT = { ...EVT_MANUELS };
+chargerJSON('evenements.json').then(e => { EVT = { ...EVT_MANUELS, ...(e || {}) }; if (P && !$('#v-eco').hidden) rendu(); }).catch(() => {});
 chargerJSON('calendrier.json').then(c => { CAL_ECO = new Map((c?.resultats || []).map(x => [x.ticker, x.date])); }).catch(() => {});
 chargerJSON('valeur_univers.json').then(v => { VU = new Map((v?.titres || []).map(x => [x.t, x])); if (P && !$('#v-eco').hidden) rendu(); }).catch(() => {});
 chargerJSON('prix.json').then(d => { P = d; idx = new Map(d.titres.map(f => [f.t, f]));
