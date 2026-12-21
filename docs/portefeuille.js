@@ -33,6 +33,8 @@ function lignesCompte(compte, lignes) {
 window.lienAjout = tk => 'https://github.com/olivierqc1/Finance/issues/new?title=' + encodeURIComponent('Ajouter ' + tk) + '&body=' + encodeURIComponent('Ajout automatique au site (cours sur 3 ans).');
 const lienAjout = window.lienAjout;
 window.lignesCompte = compte => lignesCompte(compte, lire().lignes);
+// Liquidités par compte (argent disponible, pas encore investi) : { compte: { m: montant, d: devise } }
+window.liquidites = compte => { const c = lire().cash || {}; return Object.entries(c).filter(([k, v]) => v && v.m > 0 && (compte === 'tous' || k === compte)).map(([k, v]) => ({ c: k, m: +v.m, d: v.d || 'CAD' })); };
 const vueCompte = () => etat.vue && (etat.vue === 'tous' || COMPTES.includes(etat.vue)) ? etat.vue : 'tous';
 
 // --------------------------------------------------- conversion de devises
@@ -102,6 +104,8 @@ function rendu() {
   $('#p-base').value = etat.base;
   const A = analyser(), b = etat.base;
   const fmtV = v => nb(v, 0) + ' ' + b;
+  const liq = Object.entries(etat.cash || {}).filter(([, v]) => v && v.m > 0);
+  $('#p-cash-l').innerHTML = liq.length ? t('liq_liste', { l: liq.map(([k, v]) => `${t('cpt_' + k)} : <b>${nb(v.m, 0)} ${v.d}</b>`).join(' · ') }) : t('liq_aucune');
   $('#p-vue').innerHTML = ['tous', ...COMPTES].map(c => `<button data-c="${c}" aria-pressed="${c === vueCompte()}">${t('cpt_' + c)}</button>`).join('');
   const brutes = etat.lignes.filter(l => P.cours[l.t] && l.q > 0 && (vueCompte() === 'tous' || compteDe(l) === vueCompte()));
   $('#p-lignes').innerHTML = brutes.map(l => { const f = fiche(l.t), [px] = dernier(enBase(P.cours[l.t], f.d, b)), [natif] = dernier(P.cours[l.t]), v = px == null ? 0 : px * l.q, g = l.pr ? natif / l.pr - 1 : null;
@@ -175,16 +179,19 @@ $('#p-form').addEventListener('submit', e => {
 });
 $('#p-lignes').addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const l = etat.lignes.find(l => l.t + '|' + compteDe(l) === b.dataset.x); if (l) { const ex = !exclu(l); if (ex === estCrypto(l)) delete l.x; else l.x = ex; } ecrire(); rendu(); });
 $('#p-lignes').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; etat.lignes = etat.lignes.filter(l => l.t + '|' + compteDe(l) !== b.dataset.del); ecrire(); rendu(); });
+$('#p-cash-c').addEventListener('change', () => { const v = (etat.cash || {})[$('#p-cash-c').value]; $('#p-cash-m').value = v ? v.m : ''; if (v) $('#p-cash-d').value = v.d; });
+$('#p-cash-form').addEventListener('submit', e => { e.preventDefault(); const c = $('#p-cash-c').value, m = +$('#p-cash-m').value;
+  etat.cash = { ...(etat.cash || {}) }; if (m > 0) etat.cash[c] = { m, d: $('#p-cash-d').value }; else delete etat.cash[c]; ecrire(); rendu(); });
 $('#p-vue').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; etat.vue = b.dataset.c; if (b.dataset.c !== 'tous') $('#p-compte').value = b.dataset.c; ecrire(); rendu(); });
 $('#p-base').addEventListener('change', () => { etat.base = $('#p-base').value; ecrire(); rendu(); });
 $('#p-exp').addEventListener('click', () => { const s = JSON.stringify(etat); $('#p-zone').hidden = false; $('#p-json').value = s;
   (navigator.clipboard ? navigator.clipboard.writeText(s) : Promise.reject()).then(() => msg(t('copie'))).catch(() => { $('#p-json').select(); }); });
 $('#p-imp').addEventListener('click', () => { $('#p-zone').hidden = false; $('#p-json').value = ''; $('#p-json').focus(); });
 $('#p-ok').addEventListener('click', () => { try { const e = JSON.parse($('#p-json').value); if (!Array.isArray(e.lignes)) throw 0;
-  etat = { base: ['EUR', 'CAD', 'USD'].includes(e.base) ? e.base : 'EUR', lignes: e.lignes.filter(l => l && typeof l.t === 'string' && l.q > 0).map(l => ({ t: l.t, q: +l.q, c: COMPTES.includes(l.c) ? l.c : 'celiapp', ...(l.pr > 0 ? { pr: +l.pr } : {}), ...(l.x === true ? { x: true } : l.x === false ? { x: false } : {}) })) };
+  etat = { base: ['EUR', 'CAD', 'USD'].includes(e.base) ? e.base : 'EUR', ...(e.cash && typeof e.cash === 'object' ? { cash: e.cash } : {}), lignes: e.lignes.filter(l => l && typeof l.t === 'string' && l.q > 0).map(l => ({ t: l.t, q: +l.q, c: COMPTES.includes(l.c) ? l.c : 'celiapp', ...(l.pr > 0 ? { pr: +l.pr } : {}), ...(l.x === true ? { x: true } : l.x === false ? { x: false } : {}) })) };
   ecrire(); $('#p-zone').hidden = true; msg(t('import_ok')); rendu(); } catch (err) { msg(t('import_err'), true); } });
 $('#p-ex').addEventListener('click', () => { etat = { base: 'EUR', lignes: [{ t: 'VFV.TO', q: 40 }, { t: 'SAN.MC', q: 300 }, { t: 'ITX.MC', q: 40 }, { t: 'IBE.MC', q: 100 }, { t: 'ASML.AS', q: 3 }, { t: 'INTU', q: 4 }, { t: 'LULU', q: 10 }, { t: 'IWDA.AS', q: 30 }].filter(l => P && P.cours[l.t]) }; ecrire(); rendu(); });
-$('#p-vider').addEventListener('click', () => { if (confirm(t('confirmer_vider'))) { etat = { base: etat.base, lignes: etat.lignes.filter(l => vueCompte() !== 'tous' && compteDe(l) !== vueCompte()) }; ecrire(); rendu(); } });
+$('#p-vider').addEventListener('click', () => { if (confirm(t('confirmer_vider'))) { etat = { base: etat.base, ...(etat.cash ? { cash: etat.cash } : {}), lignes: etat.lignes.filter(l => vueCompte() !== 'tous' && compteDe(l) !== vueCompte()) }; ecrire(); rendu(); } });
 document.addEventListener('langue', rendu);
 document.addEventListener('fiches', rendu);
 addEventListener('resize', () => { if (!$('#v-port').hidden && P) rendu(); });

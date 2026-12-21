@@ -142,6 +142,13 @@ a.tk{color:inherit;text-decoration:underline;text-decoration-color:var(--sky);te
         <button class="btn" type="submit" data-t="ajouter"></button>
       </form>
       <datalist id="p-liste"></datalist>
+      <form class="form" id="p-cash-form" autocomplete="off" style="margin-top:8px">
+        <label><span data-t="liq_compte"></span><select id="p-cash-c"><option value="celiapp" data-t="cpt_celiapp"></option><option value="celi" data-t="cpt_celi"></option><option value="reer" data-t="cpt_reer"></option><option value="nonreg" data-t="cpt_nonreg"></option></select></label>
+        <label><span data-t="liq_montant"></span><input type="number" id="p-cash-m" step="any" min="0" inputmode="decimal"></label>
+        <label><span data-t="liq_devise"></span><select id="p-cash-d"><option>CAD</option><option>EUR</option><option>USD</option></select></label>
+        <button class="btn sec" type="submit" data-t="liq_ok"></button>
+      </form>
+      <p class="mut" id="p-cash-l"></p>
       <div class="seg" id="p-vue" style="margin:10px 0"></div>
       <p class="msg" id="p-msg"></p>
       <div class="scroll"><table class="ptab"><thead><tr><th data-t="c_titre"></th><th class="n" data-t="c_qte"></th><th class="n" data-t="c_prix"></th><th class="n" data-t="c_valeur"></th><th class="n" data-t="c_poids"></th><th class="n" data-t="c_gain"></th><th></th></tr></thead><tbody id="p-lignes"></tbody></table></div>
@@ -183,12 +190,12 @@ a.tk{color:inherit;text-decoration:underline;text-decoration-color:var(--sky);te
   <p class="mut" style="margin-top:36px" data-t="pied"></p>
 </div></main>
 <script src="lib/lightweight-charts.standalone.production.js"></script>
-<script src="i18n.js?v=20261221r"></script>
-<script src="app.js?v=20261221r"></script>
-<script src="portefeuille.js?v=20261221r"></script>
-<script src="fiche.js?v=20261221r"></script>
-<script src="cours.js?v=20261221r"></script>
-<script src="econometrie.js?v=20261221r"></script>
-<p class="mut" style="text-align:center;font-size:12px;margin:24px 0">Version 20261221r</p>
+<script src="i18n.js?v=20261221s"></script>
+<script src="app.js?v=20261221s"></script>
+<script src="portefeuille.js?v=20261221s"></script>
+<script src="fiche.js?v=20261221s"></script>
+<script src="cours.js?v=20261221s"></script>
+<script src="econometrie.js?v=20261221s"></script>
+<p class="mut" style="text-align:center;font-size:12px;margin:24px 0">Version 20261221s</p>
 </body>
 </html>

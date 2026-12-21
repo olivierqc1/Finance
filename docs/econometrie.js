@@ -819,12 +819,20 @@ function rendu() {
 // Portefeuille proposé sur la courbe rouge : même risque que le portefeuille actuel (sinon le tangent),
 // avec les meilleures idées ★. Montants à acheter ou vendre si les positions sont connues.
 function proposition(F2, Sall, muAll, wa, ref, rf, aPort) {
+  const base = opt.base || 'EUR';
   // Optimum brut de la courbe rouge, puis garde-fou de diversification : 10 % max. par idée ★ (30 % au total),
   // le reste réparti comme sur la courbe bleue au même risque (tes titres seulement)
   // niveau de garde-fous (opt.garde) : prudent (défaut), équilibré, libre
   const NIV = { prudent: { act: 0.10, fnb: 0.20, idees: 0.40, tot: 0.30 }, equilibre: { act: 0.15, fnb: 0.30, idees: 0.60, tot: 0.50 }, libre: { act: 1, fnb: 1, idees: 1, tot: 1 } };
-  const garde = NIV[opt.garde] ? opt.garde : 'prudent', G = NIV[garde];
-  const k0 = choix.length, tks = [...choix, ...IDEES_GRAPHE.map(d => d.tk)], base = opt.base || 'EUR';
+  // objectif du compte choisi (opt.objectifs[compte]) : prudent (vol. ≤ 10 %), équilibré (≤ 16 %), croissance (sans plafond,
+  // garde-fous équilibrés). Un bouton de garde-fous choisi à la main reste prioritaire.
+  const OBJ = { prudent: { garde: 'prudent', vmax: 0.10 }, equilibre: { garde: 'prudent', vmax: 0.16 }, croissance: { garde: 'equilibre', vmax: null } };
+  const cpt = opt.compte || 'tous', obj = OBJ[(opt.objectifs || {})[cpt]] ? (opt.objectifs || {})[cpt] : null;
+  const garde = NIV[opt.garde] ? opt.garde : obj ? OBJ[obj].garde : 'prudent', G = NIV[garde], vmax = obj ? OBJ[obj].vmax : null;
+  // liquidités du compte (onglet Portefeuille), converties dans la devise de base
+  const der = dev => { for (let i = P.dates.length - 1; i >= 0; i--) { const v = usdPar(dev, i); if (v != null) return v; } return null; };
+  const cashB = (window.liquidites ? window.liquidites(cpt) : []).reduce((s, c) => { const a = der(c.d), b = der(base); return s + (a && b ? c.m * a / b : 0); }, 0);
+  const k0 = choix.length, tks = [...choix, ...IDEES_GRAPHE.map(d => d.tk)];
   const S0 = Sall.slice(0, k0).map(r => r.slice(0, k0)), mu0 = muAll.slice(0, k0), Fb = ECO.frontiere(S0, mu0, rf, !!opt.court, 40) || F2;
   // portefeuille plafonné visé pour une volatilité cible s
   const construire = s => { const q = { s, r: 0 }, brut = ECO.cibles(F2, Sall, muAll, q).risque.w;
@@ -859,6 +867,11 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort) {
     for (let i = 0; i < k0; i++) if (estAct(i) && w[i] > Math.max(w0[i], G.act) + 1e-9) return false;
     return t <= G.idees + 1e-9 && w.reduce((a, v, i) => a + (estAct(i) ? v : 0), 0) <= Math.max(act0, G.tot) + 1e-9; };
   if (ref.w) for (const c of F2.pts) for (let a = 0.05; a < 0.99; a += 0.05) { const w = w0.map((v, i) => (1 - a) * v + a * c.w[i]); if (okIdees(w)) grille.push(ECO.point(Sall, muAll, w)); }
+  // objectif : plafond de volatilité ; s'il est hors d'atteinte avec ces titres, on garde les mélanges les moins risqués
+  let horsObj = null;
+  if (vmax) { const g2 = grille.filter(q => q.s <= vmax + 1e-4);
+    if (g2.length) grille.splice(0, grille.length, ...g2);
+    else { const smin = Math.min(...grille.map(q => q.s)); horsObj = smin; grille.splice(0, grille.length, ...grille.filter(q => q.s <= smin * 1.05)); } }
   const sh = q => (q.r - rf) / q.s, dom = grille.filter(q => q.r >= ref.r + 1e-3 && q.s <= ref.s - 1e-3);
   const max = (l, f) => l.reduce((a, b) => f(b) > f(a) ? b : a);
   let p, domine = dom.length > 0;
@@ -868,21 +881,40 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort) {
   else p = dom.length ? max(dom, sh) : max(grille, sh);
   const lignes = tks.map((tk, i) => ({ tk, a: aPort && i < choix.length ? wa[i] : 0, c: p.w[i] || 0, idee: i >= choix.length }))
     .filter(l => l.c >= 0.01 || l.a >= 0.01).sort((x, y) => y.c - x.c);
-  const montant = l => { if (!aPort) return ''; const d = (l.c - l.a) * wa.total;
+  const T0 = aPort ? wa.total : 0, T1 = T0 + cashB;
+  const montant = l => { if (!aPort) return ''; const d = l.c * T1 - l.a * T0;
     return Math.abs(d) < wa.total * 0.005 ? '<span class="mut">=</span>' : `<span class="${d > 0 ? 'pos' : 'neg'}">${d > 0 ? '+' : '−'}${nb(Math.abs(d), 0)} ${base}</span>`; };
   const resume = q => `${pc(q.r)} <span class="mut">· ${pc(q.s)} · Sharpe ${nb((q.r - rf) / q.s, 2)}</span>`;
   return { p, html: `<div style="margin-top:14px;padding:12px;border:2px dashed var(--rouge);border-radius:10px">
     <h3 style="margin:0 0 6px;color:var(--rouge)">${t('pr_titre')}</h3>
     <div class="seg" id="e-prop-mode" style="margin-bottom:8px;flex-wrap:wrap">${['deux', 'risque', 'rendement'].map(m => `<button data-p="${m}" aria-pressed="${m === mode}">${t('pr_m_' + m)}</button>`).join('')}</div>
     <div class="seg" id="e-garde" style="margin-bottom:8px;flex-wrap:wrap">${Object.keys(NIV).map(g => `<button data-g2="${g}" aria-pressed="${g === garde}">${t('pr_g_' + g)}</button>`).join('')}</div>
-    <p class="mut" style="margin-top:0">${t('pr_md_' + mode)} ${t('pr_plafond_' + garde)}</p>
+    <label class="chk" style="margin-bottom:6px">${t('ob_label', { c: t('cpt_' + cpt) })} <select id="e-objectif">${['', 'prudent', 'equilibre', 'croissance'].map(o => `<option value="${o}" ${(obj || '') === o ? 'selected' : ''}>${t('ob_' + (o || 'aucun'))}</option>`).join('')}</select></label>
+    ${horsObj ? `<p class="alerte">${t('ob_hors', { v: pc(vmax, 0), s: pc(horsObj) })}</p>` : ''}
+    ${cashB > 0 ? `<p><b>${t('pr_cash', { m: nb(cashB, 0) + ' ' + base })}</b></p>` : ''}
+    <p class="mut" style="margin-top:0">${obj ? t('ob_d_' + obj) + ' ' : ''}${t('pr_md_' + mode)} ${t('pr_plafond_' + garde)}</p>
     <div class="scroll"><table class="cmp"><thead><tr><th></th>${aPort ? `<th>${t('e_actuel')}</th>` : ''}<th>${t('j_cible')}</th>${aPort ? `<th>${t('j_faire')}</th>` : ''}</tr></thead><tbody>
     ${lignes.map(l => `<tr><td><b>${l.idee ? (IDEES_GRAPHE.find(d => d.tk === l.tk)?.div ? `<span style="color:var(--up)">${esc(l.tk)} ◆</span>` : `<a href="#fiche/${esc(l.tk)}" style="color:var(--rouge)">${esc(l.tk)} ★</a>`) : esc(l.tk)}</b></td>${aPort ? `<td class="n">${pc(l.a, 0)}</td>` : ''}<td class="n"><b>${pc(l.c, 0)}</b></td>${aPort ? `<td class="n">${montant(l)}</td>` : ''}</tr>`).join('')}
     </tbody></table></div>
     <p>${t('pr_avant')} ${resume(ref)}<br>${t('pr_apres')} <b>${resume(p)}</b></p>
     <p><b class="${p.s < ref.s ? 'pos' : 'neg'}">${t('pr_vol', { a: pc(ref.s), b: pc(p.s) })}</b> · <b class="${p.r > ref.r ? 'pos' : 'neg'}">${t('pr_rend', { a: pc(ref.r), b: pc(p.r) })}</b></p>
     ${mode === 'deux' && !domine ? `<p class="alerte">${t('pr_pas_dom')}</p>` : ''}
+    ${placer()}
     <p class="alerte">${t('pr_note')}</p></div>` };
+  // « Placer mes liquidités sans rien vendre » : nouveau portefeuille = actuel + liquidités réparties selon une cible
+  function placer() {
+    if (!(cashB > 0) || !aPort) return '';
+    const wv = w0.map(v => v * T0), cand = cibles.map(c => { const w = wv.map((v, i) => (v + cashB * c.w[i]) / T1); return { c, q: ECO.point(Sall, muAll, w) }; })
+      ;
+    const dansObj = cand.filter(x => !vmax || x.q.s <= vmax + 1e-4);
+    if (!cand.length) return '';
+    if (dansObj.length) cand.splice(0, cand.length, ...dansObj); else { const smin = Math.min(...cand.map(x => x.q.s)); cand.splice(0, cand.length, ...cand.filter(x => x.q.s <= smin * 1.05)); }
+    const m = cand.reduce((a, b) => sh(b.q) > sh(a.q) ? b : a), achats = tks.map((tk, i) => [tk, cashB * m.c.w[i]]).filter(x => x[1] >= cashB * 0.02).sort((a, b) => b[1] - a[1]);
+    return `<div style="margin-top:12px;padding:10px;border-radius:8px;background:var(--panel2, rgba(0,0,0,.03))"><h3 style="margin:0 0 6px">${t('pl_titre', { m: nb(cashB, 0) + ' ' + base })}</h3>
+      <p class="mut" style="margin-top:0">${t('pl_d')}</p>
+      <table class="cmp"><tbody>${achats.map(([tk, v]) => `<tr><td><b>${esc(tk)}</b></td><td class="n pos">+${nb(v, 0)} ${base}</td></tr>`).join('')}</tbody></table>
+      <p>${t('pr_avant')} ${resume(ref)}<br>${t('pr_apres')} <b>${resume(m.q)}</b></p></div>`;
+  }
 }
 
 document.addEventListener('vue', e => { if (e.detail === 'eco') rendu(); });
@@ -898,6 +930,7 @@ $('#e-res').addEventListener('click', e => { if (!e.target.closest('#e-va-go')) 
   setTimeout(() => { try { $('#e-va-res').innerHTML = VA_LANCER ? VA_LANCER() : ''; } catch (err) { $('#e-va-res').innerHTML = `<p class="neg">${esc(String(err))}</p>`; } }, 30); });
 $('#e-res').addEventListener('click', e => { if (!e.target.closest('#e-bt-go')) return; $('#e-bt-res').innerHTML = `<p class="mut">${t('bt_calcul')}</p>`;
   setTimeout(() => { try { $('#e-bt-res').innerHTML = BT_LANCER ? BT_LANCER() : ''; } catch (err) { $('#e-bt-res').innerHTML = `<p class="neg">${esc(String(err))}</p>`; } }, 30); });
+$('#e-res').addEventListener('change', e => { if (e.target.id !== 'e-objectif') return; const c = opt.compte || 'tous'; opt.objectifs = { ...(opt.objectifs || {}), [c]: e.target.value }; if (!e.target.value) delete opt.objectifs[c]; delete opt.garde; sauver(); rendu(); setTimeout(() => document.getElementById('e-prop')?.scrollIntoView({ block: 'start' }), 50); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-garde [data-g2]'); if (!b) return; opt.garde = b.dataset.g2; sauver(); rendu(); setTimeout(() => document.getElementById('e-prop')?.scrollIntoView({ block: 'start' }), 50); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-prop-mode [data-p]'); if (!b) return; opt.prop = b.dataset.p; sauver(); rendu(); setTimeout(() => document.getElementById('e-prop')?.scrollIntoView({ block: 'start' }), 50); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-mode [data-m]'); if (!b) return; opt.mode = b.dataset.m; sauver(); rendu(); });
