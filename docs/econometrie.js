@@ -439,9 +439,9 @@ function validation(X, Mx, fs, rfs) {
 
 // Cartes lisibles sur téléphone : nom et explication en pleine largeur, effet chiffré dessous, bouton Essayer
 const carte = (tk, lignes, effet) => { const f = idx.get(tk) || {};
-  return `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
-    <div><b>${esc(tk)}</b> <span class="mut">${esc(f.n || '')}</span></div><button class="btn sec" style="min-height:32px;flex:none" data-essai="${esc(tk)}">${t('d_essayer')}</button></div>
-    ${lignes.map(l => `<div class="mut" style="font-size:13px">${l}</div>`).join('')}${effet ? `<div style="font-size:14px;margin-top:2px">${effet}</div>` : ''}</div>`; };
+  return `<div style="border-top:1px solid var(--line);padding:10px 0"><div><b>${esc(tk)}</b> <span class="mut">${esc(f.n || '')}</span></div>
+    ${lignes.map(l => `<div class="mut" style="font-size:13px">${l}</div>`).join('')}${effet ? `<div style="font-size:14px;margin-top:2px">${effet}</div>` : ''}
+    <button class="btn sec" style="min-height:32px;width:auto;display:inline-block;margin-top:6px;padding:4px 14px" data-essai="${esc(tk)}">${t('d_essayer')}</button></div>`; };
 const carteCouv = (o, x, volP, muP) => carte(o.tk, [t('sf_red_l', { bc: nb(o.bc, 2), c: nb(o.corr, 2) })],
   t('rc_effet10', { f: t('f_' + x.k), b0: nb(x.b, 2), b1: nb(o.b2, 2), v0: pc(volP), v1: pc(o.v2), r0: pc(muP), r1: pc(o.m2) }));
 
@@ -753,6 +753,12 @@ function graphe(F, actifs, actuel, rf, F2, rouges, poids, propose) {
   // étiquettes rouges décalées pour ne pas se chevaucher
   // étiquettes rouges collées à leur point : 4 positions essayées (droite-haut, droite-bas, gauche-haut, gauche-bas)
   const boitesR = coeur.map(p => [X(p.s) - 8, Y(p.r) - 14, 100, 20]);
+  const repT = [];   // une étiquette par groupe de points proches (« Moi · Tangent · Var. min. »)
+  [[actuel, t('e_actuel_c')], [T, t('e_tangent_c')], [F.minvar, t('e_minvar_c')]].forEach(([p, l]) => { if (!p) return;
+    const g = repT.find(q => Math.abs(X(q.p.s) - X(p.s)) < 45 && Math.abs(Y(q.p.r) - Y(p.r)) < 16); if (g) g.l.push(l); else repT.push({ p, l: [l] }); });
+  const etiqM = repT.map(q => { const txt = q.l.join(' · '), x = X(q.p.s), dep = x + 9 + txt.length * 6.8 > W;   // trop à droite : texte à gauche du point
+    const bx = dep ? x - 9 - txt.length * 6.8 : x + 9; boitesR.push([bx, Y(q.p.r) + 5, txt.length * 6.8, 16]);
+    return `<text x="${dep ? x - 9 : x + 9}" y="${Y(q.p.r) + 18}" text-anchor="${dep ? 'end' : 'start'}" style="font-weight:600;fill:var(--ink)">${txt}</text>`; }).join('');
   const ptsR = rougesV.map(p => { const c = p.div ? 'var(--up)' : 'var(--rouge)', txt = p.tk, w = txt.length * 7.5, cx = X(p.s), cy = Y(p.r);
     const pos = [[cx + 7, cy - 18], [cx + 7, cy + 4], [cx - 7 - w, cy - 18], [cx - 7 - w, cy + 4], [cx - w / 2, cy - 28], [cx - w / 2, cy + 14]]
       .find(([x, y]) => x > pl && x + w < W && !boitesR.some(([bx, by, bw, bh]) => x < bx + bw && x + w > bx && y < by + bh && y + 14 > by));
@@ -762,10 +768,18 @@ function graphe(F, actifs, actuel, rf, F2, rouges, poids, propose) {
     return `${forme}<circle data-pt="${esc(p.tk)}|${p.s}|${p.r}" cx="${cx}" cy="${cy}" r="12" fill="transparent"/>${pos ? `<text x="${pos[0]}" y="${pos[1] + 12}" style="fill:${c};font-weight:600">${esc(txt)}</text>` : ''}`; }).join('');
   const fleches = bord.map((p, j) => { const y = Math.min(H - pb - 6, Math.max(pt + 8, Y(p.r))) + j * 0, x = W - pr - 2;
     return `<path data-pt="${esc(p.tk)}|${p.s}|${p.r}" d="M${x - 10},${y - 6}L${x},${y}L${x - 10},${y + 6}Z" fill="var(--ink)"/><text x="${x - 13}" y="${y + 4}" text-anchor="end" style="font-weight:600;fill:var(--ink)">${esc(p.tk)} (${nb(p.s * 100, 0)} %)</text>`; }).join('');
-  const marque = (p, c, l) => p ? `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="6.5" fill="${c}" stroke="var(--bg)" stroke-width="2"/><text x="${X(p.s) + 9}" y="${Y(p.r) + 4}" style="font-weight:600;fill:var(--ink)">${l}</text>` : '';
-  $('#e-graphe').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" style="display:block;width:100%;height:auto;font:12px Inter,sans-serif;fill:var(--mut)"><defs><marker id="e-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--rouge)"/></marker><clipPath id="e-clip"><rect x="${pl}" y="${pt}" width="${W - pl - pr}" height="${H - pt - pb}"/></clipPath></defs>${grille}${lmc}<path clip-path="url(#e-clip)" d="${courbe}" fill="none" stroke="var(--sky)" stroke-width="3"/>${courbe2}${pts}${fleches}${ptsR}${marque(F.minvar, 'var(--up)', t('e_minvar_c'))}${marque(T, 'var(--or)', t('e_tangent_c'))}${marque(actuel, 'var(--ink)', t('e_actuel_c'))}${propose ? `${actuel ? `<line x1="${X(actuel.s)}" y1="${Y(actuel.r)}" x2="${X(propose.s)}" y2="${Y(propose.r)}" stroke="var(--rouge)" stroke-width="2" marker-end="url(#e-fl)"/>` : ''}<circle cx="${X(propose.s)}" cy="${Y(propose.r)}" r="7" fill="var(--rouge)" stroke="var(--bg)" stroke-width="2"/><text x="${X(propose.s) - 9}" y="${Y(propose.r) - 10}" text-anchor="end" style="font-weight:700;fill:var(--rouge)">${t('e_propose_c')}</text>` : ''}</svg>`
+  const marque = (p, c) => p ? `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="6.5" fill="${c}" stroke="var(--bg)" stroke-width="2"/>` : '';
+  const pt1 = v => (v >= 0 ? '+' : '−') + nb(Math.abs(v) * 100, 1) + ' pt';
+  const bref = `<div class="chl" style="background:var(--card2,rgba(0,0,0,.03));border-radius:10px;padding:10px 12px;margin-bottom:8px;line-height:1.5">
+    <b>${t('e_bref_t')}</b><br>${t('e_bref_regle')}<br>
+    ${actuel ? `● <b>${t('e_actuel_c')}</b> : ${t('e_bref_moi', { s: pc(actuel.s), r: pc(actuel.r) })}<br>` : ''}
+    <span style="color:var(--sky);font-weight:700">━</span> ${t('e_bref_bleu')}<br>
+    ${F2 ? `<span style="color:var(--rouge);font-weight:700">╍</span> ${t('e_bref_rouge')}<br>` : ''}
+    ${propose && actuel ? `<span style="color:var(--rouge)">●</span> <b>${t('e_propose_c')}</b> : ${t('e_bref_prop', { s: pc(propose.s), r: pc(propose.r), ds: pt1(propose.s - actuel.s), dr: pt1(propose.r - actuel.r) })}` : ''}</div>`;
+  const legende = `<p class="chl mut" style="font-size:13px">${t('e_legende')}</p>`;
+  $('#e-graphe').innerHTML = bref + `<svg viewBox="0 0 ${W} ${H}" role="img" style="display:block;width:100%;height:auto;font:12px Inter,sans-serif;fill:var(--mut)"><defs><marker id="e-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--rouge)"/></marker><clipPath id="e-clip"><rect x="${pl}" y="${pt}" width="${W - pl - pr}" height="${H - pt - pb}"/></clipPath></defs>${grille}${lmc}<path clip-path="url(#e-clip)" d="${courbe}" fill="none" stroke="var(--sky)" stroke-width="3"/>${courbe2}${pts}${fleches}${ptsR}${marque(F.minvar, 'var(--up)')}${marque(T, 'var(--or)')}${marque(actuel, 'var(--ink)')}${etiqM}${propose ? `${actuel ? `<line x1="${X(actuel.s)}" y1="${Y(actuel.r)}" x2="${X(propose.s)}" y2="${Y(propose.r)}" stroke="var(--rouge)" stroke-width="2" marker-end="url(#e-fl)"/>` : ''}<circle cx="${X(propose.s)}" cy="${Y(propose.r)}" r="7" fill="var(--rouge)" stroke="var(--bg)" stroke-width="2"/><text x="${X(propose.s) - 9}" y="${Y(propose.r) - 10}" text-anchor="end" style="font-weight:700;fill:var(--rouge)">${t('e_propose_c')}</text>` : ''}</svg>`
     + (Math.max(...F.pts.map(q => q.s)) - Math.min(...F.pts.map(q => q.s)) < 0.015 ? `<p class="chl alerte">${t('e_point')}</p>` : '')
-    + `<p id="e-pt" class="chl" style="font-weight:600;min-height:1.4em">${t('e_toucher')}</p>`
+    + legende + `<p id="e-pt" class="chl" style="font-weight:600;min-height:1.4em">${t('e_toucher')}</p>`
     + `<label class="chk" style="margin-top:6px"><input type="checkbox" id="e-complet" ${complet ? 'checked' : ''}> ${t('e_complet')}</label>`
     + (horsCadre.length ? `<p class="chl mut">${t('e_hors_cadre', { n: horsCadre.length, x: nb(xMax * 100, 0), l: esc(horsCadre.slice(0, 12).join(', ')) })}</p>` : '')
     + `<p class="chl">${t('e_axes')}</p>`
@@ -988,9 +1002,8 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort) {
     ${horsObj ? `<p class="alerte">${t('ob_hors', { v: pc(vmax, 0), s: pc(horsObj) })}</p>` : ''}
     ${cashB > 0 ? `<p><b>${t('pr_cash', { m: nb(cashB, 0) + ' ' + base })}</b></p>` : ''}
     <p class="mut" style="margin-top:0">${obj ? t('ob_d_' + obj) + ' ' : ''}${t('pr_md_' + mode)} ${t('pr_plafond_' + garde)}</p>
-    <div class="scroll"><table class="cmp"><thead><tr><th></th>${aPort ? `<th>${t('e_actuel')}</th>` : ''}<th>${t('j_cible')}</th>${aPort ? `<th>${t('j_faire')}</th>` : ''}</tr></thead><tbody>
-    ${lignes.map(l => `<tr><td><b>${l.idee ? (IDEES_GRAPHE.find(d => d.tk === l.tk)?.div ? `<span style="color:var(--up)">${esc(l.tk)} ◆</span>` : FICHES.has(l.tk) ? `<a href="#fiche/${esc(l.tk)}" style="color:var(--rouge)">${esc(l.tk)} ★</a>` : `<span style="color:var(--rouge)">${esc(l.tk)} ★</span>`) : esc(l.tk)}</b></td>${aPort ? `<td class="n">${pc(l.a, 0)}</td>` : ''}<td class="n"><b>${pc(l.c, 0)}</b></td>${aPort ? `<td class="n">${montant(l)}</td>` : ''}</tr>${l.idee ? `<tr><td colspan="${aPort ? 4 : 2}" style="padding-top:0;border-top:0"><span class="mut" style="font-size:13px">${pourquoi(l.tk)}</span> <button class="lien" data-voir="${esc(l.tk)}" style="font-size:13px">${t('py_analyse')}</button></td></tr>` : ''}`).join('')}
-    </tbody></table></div>
+    <p class="mut" style="font-size:13px;margin:6px 0 0">${aPort ? t('pr_entete') : t('j_cible')}</p>
+    ${lignes.map(l => `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline"><b>${l.idee ? (IDEES_GRAPHE.find(d => d.tk === l.tk)?.div ? `<span style="color:var(--up)">${esc(l.tk)} ◆</span>` : FICHES.has(l.tk) ? `<a href="#fiche/${esc(l.tk)}" style="color:var(--rouge)">${esc(l.tk)} ★</a>` : `<span style="color:var(--rouge)">${esc(l.tk)} ★</span>`) : esc(l.tk)}</b><span>${aPort ? `${pc(l.a, 0)} → ` : ''}<b>${pc(l.c, 0)}</b>${aPort ? ` · ${montant(l)}` : ''}</span></div>${l.idee ? `<div class="mut" style="font-size:13px">${pourquoi(l.tk)} <button class="lien" data-voir="${esc(l.tk)}" style="font-size:13px">${t('py_analyse')}</button></div>` : ''}</div>`).join('')}
     <p>${t('pr_avant')} ${resume(ref)}<br>${t('pr_apres')} <b>${resume(p)}</b></p>
     <p><b class="${p.s < ref.s ? 'pos' : 'neg'}">${t('pr_vol', { a: pc(ref.s), b: pc(p.s) })}</b> · <b class="${p.r > ref.r ? 'pos' : 'neg'}">${t('pr_rend', { a: pc(ref.r), b: pc(p.r) })}</b></p>
     ${mode === 'deux' && !domine ? `<p class="alerte">${t('pr_pas_dom')}</p>` : ''}
