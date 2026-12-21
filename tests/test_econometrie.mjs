@@ -88,3 +88,20 @@ console.log('test_econometrie : OK');
   assert(m.rsi < 50 && m.m4 > 0 && m.m13 < 0 && m.vsMM40 < 0, 'moment');
   console.log('test moment : OK');
 }
+
+// ---------- hors échantillon ----------
+{
+  const T = 400, n = () => norm();
+  const M = Array.from({ length: T }, () => 0.002 + 0.02 * n());
+  const A = M.map(m => 0.001 + 1.2 * m + 0.03 * n()), B = M.map(m => 0.0005 + 0.3 * m + 0.005 * n()), C = M.map(() => null);
+  const res = ECO.horsEchantillon([A, B, C], M, 0.02, {
+    egal: (S, mu, d) => d.map(() => 1 / d.length),
+    minvar: (S, mu) => ECO.frontiere(S, mu, 0.02, false, 10).minvar.w }, [1, 1, 1], 104, 13);
+  assert(res.out.egal.length > 200 && res.out.egal.length === res.out.minvar.length, 'longueurs');
+  // la variance minimale réalisée hors échantillon doit être plus faible que 50/50 (B est bien moins risqué)
+  assert(ECO.ecart(res.out.minvar) < ECO.ecart(res.out.egal), 'minvar hors échantillon');
+  const pl = ECO.plafonner([0.7, 0.2, 0.1], [0.3, 1, 1]); proche(pl[0], 0.3, 1e-9, 'plafond'); proche(pl.reduce((a, b) => a + b), 1, 1e-9, 'somme');
+  const st = ECO.sharpeTest(A.map(v => v - 0.0004), A.map(v => v - 0.0004)); proche(st.z, 0, 1e-9, 'sharpe égal');
+  const nw = ECO.moyNW(Array.from({ length: 300 }, () => 0.01 + 0.001 * n())); assert(nw.p < 0.001, 'moyenne NW');
+  console.log('test hors échantillon : OK');
+}

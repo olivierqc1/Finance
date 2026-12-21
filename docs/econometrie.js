@@ -213,14 +213,69 @@ function moment(r) {
   return { rsi, vsMM40: p[p.length - 1] / mm40 - 1, m4: cum(4), m13: cum(13) };
 }
 
-return { moy, ecart, phi, pval, stats, mco, mcoMulti, cibles, diversifier, idees, attribution, moment, inverse, covariance, simplexe, optLong, frontiere, point };
+// ---------- Test hors échantillon (walk-forward) ----------
+// Moyenne avec erreur de Newey-West (Bartlett) : t-stat de « la moyenne est-elle ≠ 0 ? »
+function moyNW(d) {
+  const n = d.length, m = moy(d), e = d.map(v => v - m), L = Math.floor(4 * Math.pow(n / 100, 2 / 9));
+  let s = e.reduce((a, v) => a + v * v, 0) / n;
+  for (let l = 1; l <= L; l++) { let c = 0; for (let t = l; t < n; t++) c += e[t] * e[t - l]; s += 2 * (1 - l / (L + 1)) * c / n; }
+  const se = Math.sqrt(Math.max(s, 0) / n), t = se ? m / se : 0;
+  return { m, se, t, p: pval(t) };
+}
+// Différence de ratios de Sharpe (Jobson-Korkie avec la correction de Memmel 2003), rendements excédentaires a et b
+function sharpeTest(a, b) {
+  const n = a.length, sa = moy(a) / ecart(a), sb = moy(b) / ecart(b), ma = moy(a), mb = moy(b);
+  let c = 0; for (let i = 0; i < n; i++) c += (a[i] - ma) * (b[i] - mb); const rho = c / (n - 1) / (ecart(a) * ecart(b));
+  const v = (2 - 2 * rho + 0.5 * (sa * sa + sb * sb - 2 * sa * sb * rho * rho)) / n, z = v > 0 ? (sa - sb) / Math.sqrt(v) : 0;
+  return { d: (sa - sb) * Math.sqrt(52), z, p: pval(z) };
+}
+// Volatilités égales ? Test de Pitman-Morgan sur séries appariées : corrélation entre (a + b) et (a − b)
+function volTest(a, b) {
+  const n = a.length, s = a.map((v, i) => v + b[i]), d = a.map((v, i) => v - b[i]), ms = moy(s), md = moy(d);
+  let c = 0; for (let i = 0; i < n; i++) c += (s[i] - ms) * (d[i] - md);
+  const r = c / (n - 1) / (ecart(s) * ecart(d)), tt = r * Math.sqrt((n - 2) / Math.max(1e-12, 1 - r * r));
+  return { r: ecart(a) / ecart(b), t: tt, p: pval(tt) };
+}
+// Plafonne les poids (cap[i]) et redistribue l'excédent sur les actifs non plafonnés, au prorata
+function plafonner(w, cap) {
+  w = [...w];
+  for (let it = 0; it < 20; it++) {
+    let exc = 0; const libres = [];
+    w.forEach((v, i) => { if (v > cap[i] + 1e-12) { exc += v - cap[i]; w[i] = cap[i]; } else if (v < cap[i] - 1e-12) libres.push(i); });
+    if (exc < 1e-12 || !libres.length) break;
+    const s = libres.reduce((a, i) => a + w[i], 0);
+    libres.forEach(i => { w[i] += s > 0 ? exc * w[i] / s : exc / libres.length; });
+  }
+  return w;
+}
+// Walk-forward : toutes les `pas` semaines, on n'utilise QUE les `est` semaines précédentes pour fixer les poids,
+// puis on applique ces poids aux semaines suivantes (jamais vues). R : k séries hebdo complètes (null = pas coté),
+// regles : { nom: (S, mu, dispo) => poids }, M : marché (pour β), cap : plafonds. Renvoie les rendements réalisés.
+function horsEchantillon(R, M, rf, regles, cap, est = 156, pas = 13) {
+  const T = M.length, k = R.length, out = Object.fromEntries(Object.keys(regles).map(n => [n, []])), dates = [];
+  for (let t0 = est + 1; t0 + 1 < T; t0 += pas) {
+    const fen = [...Array(est).keys()].map(j => t0 - est + j), suite = [...Array(Math.min(pas, T - t0)).keys()].map(j => t0 + j);
+    if (fen.some(i => M[i] == null)) continue;
+    const dispo = [...Array(k).keys()].filter(i => fen.every(t => R[i][t] != null) && suite.every(t => R[i][t] != null));
+    if (dispo.length < 2) continue;
+    const X = dispo.map(i => fen.map(t => R[i][t])), Mx = fen.map(t => M[t]);
+    const S = covariance(X, true).S.map(r => r.map(v => v * 52)), mu = X.map(x => rf + Math.max(0, mco(x, Mx).b) * 0.05);
+    for (const [nom, f] of Object.entries(regles)) {
+      let w = f(S, mu, dispo); if (!w) continue; w = plafonner(w, dispo.map(i => cap[i]));
+      for (const t of suite) out[nom].push(dispo.reduce((s, i, j) => s + w[j] * R[i][t], 0));
+    }
+    suite.forEach(t => dates.push(t));
+  }
+  return { out, dates };
+}
+return { volTest, moyNW, sharpeTest, plafonner, horsEchantillon, moy, ecart, phi, pval, stats, mco, mcoMulti, cibles, diversifier, idees, attribution, moment, inverse, covariance, simplexe, optLong, frontiere, point };
 })();
 
 if (typeof module !== 'undefined') module.exports = ECO;
 
 // ------------------------------------------------------------ interface
 if (typeof document !== 'undefined') (() => {
-let GAUCHE = new Set(), CANDS = [], P = null, idx = new Map(), choix = null, VU = new Map(), EVT = {}, IDEES_GRAPHE = [], X_COUR = [], CAL_ECO = new Map();
+let BT_LANCER = null, GAUCHE = new Set(), CANDS = [], P = null, idx = new Map(), choix = null, VU = new Map(), EVT = {}, IDEES_GRAPHE = [], X_COUR = [], CAL_ECO = new Map();
 const CLE = 'radar-eco', opt = (() => { try { return JSON.parse(localStorage.getItem(CLE)) || {}; } catch (e) { return {}; } })();
 const sauver = () => { try { localStorage.setItem(CLE, JSON.stringify(opt)); } catch (e) {} };
 const pc = (v, d = 1) => v == null || isNaN(v) ? '—' : nb(v * 100, d) + ' %';
@@ -279,6 +334,42 @@ function analyseTitre(res, fs, Mx, rfs, rf) {
     ${tests.map(x => `<div style="padding:8px 0;border-top:1px solid var(--line)"><b>${x[0]}</b> <span class="mut">· ${x[1]} · p = ${x[2]}</span><br>${x[3]}</div>`).join('')}</div>`;
 }
 const A_ = (k, l) => COURS.aide(k, l);
+
+// Panneau « Test hors échantillon » : les règles de l'app appliquées dans le passé, sans connaître la suite
+function testHors(Rfull, Mfull, wa, rf, base) {
+  const tks = [...choix, ...IDEES_GRAPHE.map(d => d.tk)], k0 = choix.length;
+  // référence : l'indice de marché choisi (S&P 500 ou Stoxx 600), toujours disponible sur 10 ans
+  const bench = '__marche__';
+  const R = [...Rfull, ...IDEES_GRAPHE.map(d => rend(enBase(P.cours[d.tk], idx.get(d.tk).d, base))), Mfull];
+  const all = [...tks, bench], fnb = all.map(tk => tk === bench || idx.get(tk)?.s === 'FNB');
+  const cap = all.map((tk, i) => tk === bench ? 1 : fnb[i] ? 0.30 : 0.10), w0 = all.map((_, i) => i < k0 && wa ? wa[i] : 0);
+  // sous-ensemble : optimisation sur les actifs disponibles qui respectent le filtre, poids 0 ailleurs
+  const sous = (S, mu, dispo, garde, f) => { const j = dispo.map((i, n) => garde(i) ? n : -1).filter(n => n >= 0); if (j.length < 2) return null;
+    const w = f(j.map(a => j.map(b => S[a][b])), j.map(a => mu[a])); if (!w) return null;
+    const out = dispo.map(() => 0); j.forEach((n, m) => { out[n] = w[m]; }); return ECO.plafonner(out, dispo.map(i => cap[i])); };
+  const regles = {
+    actuel: (S, mu, d) => { const w = d.map(i => i === all.length - 1 ? 0 : w0[i]), s = w.reduce((a, b) => a + b, 0); return s > 0 ? w.map(v => v / s) : d.map(i => i < k0 ? 1 : 0).map((v, _, a) => v / a.reduce((x, y) => x + y, 0)); },
+    egal: (S, mu, d) => { const w = d.map(i => i < k0 ? 1 : 0), s = w.reduce((a, b) => a + b, 0); return s ? w.map(v => v / s) : null; },
+    minvar: (S, mu, d) => sous(S, mu, d, i => i < k0 || (i < tks.length && IDEES_GRAPHE[i - k0]?.div), (s, m) => ECO.frontiere(s, m, rf, false, 12)?.minvar.w),
+    tangent: (S, mu, d) => sous(S, mu, d, i => i < tks.length, (s, m) => ECO.frontiere(s, m, rf, false, 12)?.tangent?.w),
+    bench: (S, mu, d) => d.includes(all.length - 1) ? d.map(i => i === all.length - 1 ? 1 : 0) : null
+  };
+  const res = ECO.horsEchantillon(R, Mfull, rf, regles, all.map(() => 1), 156, 13);
+  const ref = res.out.actuel, rfs = rf / 52;
+  if (!ref || ref.length < 52) return `<p>${t('bt_court')}</p>`;
+  const lignes = Object.entries(res.out).filter(([, r]) => r.length === ref.length).map(([nom, r]) => {
+    const st = ECO.stats(r, rf), ex = r.map(v => v - rfs), exRef = ref.map(v => v - rfs);
+    const sh = nom === 'actuel' ? null : ECO.sharpeTest(ex, exRef), md = nom === 'actuel' ? null : ECO.moyNW(r.map((v, i) => v - ref[i])), vt = nom === 'actuel' ? null : ECO.volTest(r, ref);
+    const sig = x => x == null ? '' : x.p < 0.05 ? `<span class="pos">${t('bt_sig')}</span>` : `<span class="mut">${t('bt_nonsig')}</span>`;
+    return `<tr><td><b>${t('bt_' + nom)}</b></td><td class="n">${pc(st.ann)}</td><td class="n">${pc(st.vol)}</td><td class="n">${nb(st.sharpe, 2)}</td><td class="n">${pc(st.mdd)}</td>`
+      + `<td class="n">${sh ? `${(sh.d > 0 ? '+' : '') + nb(sh.d, 2)}<br><span class="mut">p = ${nb(sh.p, 2)}</span> ${sig(sh)}` : '—'}</td>`
+      + `<td class="n">${md ? `${(md.m > 0 ? '+' : '') + pc(md.m * 52)}<br><span class="mut">t = ${nb(md.t, 1)}</span>` : '—'}</td>`
+      + `<td class="n">${vt ? `× ${nb(vt.r, 2)}<br><span class="mut">p = ${nb(vt.p, 3)}</span> ${sig(vt)}` : '—'}</td></tr>`; }).join('');
+  const d0 = P.dates[res.dates[0]], d1 = P.dates[res.dates.at(-1)];
+  return `<p class="mut" style="margin-top:0">${t('bt_periode', { d0, d1, n: ref.length })}</p>
+    <div class="scroll"><table class="ptab"><thead><tr><th>${t('bt_regle')}</th><th class="n">${t('e_rend_ann')}</th><th class="n">${t('e_vol')}</th><th class="n">Sharpe</th><th class="n">${t('e_mdd')}</th><th class="n">${t('bt_dsharpe')}</th><th class="n">${t('bt_drend')}</th><th class="n">${t('bt_dvol')}</th></tr></thead><tbody>${lignes}</tbody></table></div>
+    <p class="mut">${t('bt_lecture')}</p><p class="alerte">${t('bt_limites')}</p>`;
+}
 
 function lecture(tk, s, m, apt, fs) {
   const l = [];
@@ -531,6 +622,7 @@ function rendu() {
       IDEES_GRAPHE = [...et, ...dv];
     } }
   const rougeOn = opt.rouge !== false && IDEES_GRAPHE.length > 0;
+  BT_LANCER = () => testHors(R, Rm, wa, rf, base);
   const Xall = rougeOn ? [...X, ...IDEES_GRAPHE.map(d => d.r)] : X;
   const C = ECO.covariance(Xall, opt.lw !== false), Sall = C.S.map(r => r.map(v => v * 52)), k0 = X.length;
   const S = Sall.slice(0, k0).map(r => r.slice(0, k0));                 // même covariance pour les deux courbes
@@ -565,7 +657,7 @@ function rendu() {
     + `<tr><td><b>${t('e_rend_att')}</b></td>${port.map(([, p]) => `<td><b>${pc(p.r)}</b></td>`).join('')}</tr>`
     + `<tr><td><b>${t('e_vol')}</b></td>${port.map(([, p]) => `<td><b>${pc(p.s)}</b></td>`).join('')}</tr>`
     + `<tr><td><b>Sharpe</b></td>${port.map(([, p]) => `<td><b>${nb((p.r - rf) / p.s, 2)}</b></td>`).join('')}</tr></tbody></table>`;
-  const nav = [['e-front', 'nav_front'], ['e-titre', 'nav_titre'], ['e-stats', 'nav_stats'], ['e-apt', 'nav_apt'], ['e-moment', 'nav_moment'], ['e-attrib', 'nav_attrib']];
+  const nav = [['e-front', 'nav_front'], ['e-bt', 'nav_bt'], ['e-titre', 'nav_titre'], ['e-stats', 'nav_stats'], ['e-apt', 'nav_apt'], ['e-moment', 'nav_moment'], ['e-attrib', 'nav_attrib']];
   $('#e-res').innerHTML = `
     <div class="seg" style="margin-bottom:12px;flex-wrap:wrap">${nav.map(([id, k]) => `<button data-aller="${id}">${t(k)}</button>`).join('')}</div>
     <div class="panel" id="e-front" style="margin-bottom:20px"><div class="ph"><h2>${A('markowitz', t('e_frontiere'))}</h2></div>
@@ -575,6 +667,8 @@ function rendu() {
       <label class="chk" style="margin-bottom:6px"><input type="checkbox" id="e-rouge" ${opt.rouge !== false ? 'checked' : ''}> <span style="color:var(--rouge)">${t('e_rouge_lbl')}</span> ${COURS.aide('deplacement', '?')}</label>
       <div id="e-graphe"></div><div id="e-prop"></div>${F ? `<div class="scroll" style="margin-top:12px">${tabPoids}</div>` : `<div class="empty">${t('e_singuliere')}</div>`}
       <p class="mut">${t('e_attention')}</p></div>
+    <div class="panel" id="e-bt" style="margin-bottom:20px"><div class="ph"><h2>${t('bt_titre')}</h2></div>
+      <p style="margin-top:0">${t('bt_intro')}</p><div id="e-bt-res"><button class="btn" id="e-bt-go">${t('bt_lancer')}</button></div></div>
     ${analyseTitre(res, fs, Mx, rfs, rf)}
     ${F ? rejoindre(F, S, mu, wa, actuel, rf) : ''}
     ${htmlPistes}
@@ -677,6 +771,8 @@ $('#e-form').addEventListener('submit', e => { e.preventDefault(); const tk = $(
   if (!P?.cours[tk]) { $('#e-msg').innerHTML = esc(t('inconnu')) + ' ' + t('ajout_extra', { t: esc(tk), lien: window.lienAjout ? window.lienAjout(tk) : '#' }); return; }
   if (!choix.includes(tk)) choix.push(tk); opt.t = choix; sauver(); $('#e-t').value = ''; $('#e-msg').textContent = ''; rendu(); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-horizon [data-h]'); if (!b) return; opt.horizon = +b.dataset.h; sauver(); rendu(); });
+$('#e-res').addEventListener('click', e => { if (!e.target.closest('#e-bt-go')) return; $('#e-bt-res').innerHTML = `<p class="mut">${t('bt_calcul')}</p>`;
+  setTimeout(() => { try { $('#e-bt-res').innerHTML = BT_LANCER ? BT_LANCER() : ''; } catch (err) { $('#e-bt-res').innerHTML = `<p class="neg">${esc(String(err))}</p>`; } }, 30); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-garde [data-g2]'); if (!b) return; opt.garde = b.dataset.g2; sauver(); rendu(); setTimeout(() => document.getElementById('e-prop')?.scrollIntoView({ block: 'start' }), 50); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-prop-mode [data-p]'); if (!b) return; opt.prop = b.dataset.p; sauver(); rendu(); setTimeout(() => document.getElementById('e-prop')?.scrollIntoView({ block: 'start' }), 50); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-mode [data-m]'); if (!b) return; opt.mode = b.dataset.m; sauver(); rendu(); });
