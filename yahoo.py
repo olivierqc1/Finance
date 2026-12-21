@@ -72,6 +72,8 @@ def rendement_dividende(i: dict) -> float | None:
     On le calcule donc d'abord par dividende annuel / cours, puis par trailingAnnualDividendYield (fraction).
     """
     taux, prix = i.get("dividendRate"), i.get("currentPrice") or i.get("regularMarketPrice")
+    if isinstance(prix, (int, float)) and i.get("currency") == "GBp":
+        prix = prix / 100                  # Londres : cours en pence, dividende en livres (sinon DDM ≈ −99 %)
     if isinstance(taux, (int, float)) and isinstance(prix, (int, float)) and prix > 0:
         return taux / prix * 100 if taux > 0 else None
     tr = i.get("trailingAnnualDividendYield")

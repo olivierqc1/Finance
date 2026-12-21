@@ -30,6 +30,8 @@ def test_rendement_dividende():
     from yahoo import rendement_dividende
     # MSFT 2026 : dividendYield en % (0,66) ; avant le correctif, il devenait 66 %
     assert abs(rendement_dividende({"dividendRate": 3.32, "currentPrice": 500.0, "dividendYield": 0.66}) - 0.664) < 1e-3
+    # Londres : cours en pence (GBp), dividende annuel en livres
+    assert abs(rendement_dividende({"dividendRate": 0.08, "currentPrice": 200.0, "currency": "GBp"}) - 4.0) < 1e-9
     assert rendement_dividende({"trailingAnnualDividendYield": 0.031}) == 3.1
     assert rendement_dividende({"dividendYield": 2.5}) == 2.5
     assert rendement_dividende({"dividendRate": 0, "currentPrice": 10}) is None
