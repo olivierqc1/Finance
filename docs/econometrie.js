@@ -318,7 +318,7 @@ if (typeof module !== 'undefined') module.exports = ECO;
 
 // ------------------------------------------------------------ interface
 if (typeof document !== 'undefined') (() => {
-let GAUCHE_ACT = [], FS_COUR = [], VA_LANCER = null, BT_LANCER = null, GAUCHE = new Set(), CANDS = [], P = null, idx = new Map(), choix = null, VU = new Map(), EVT = {}, IDEES_GRAPHE = [], X_COUR = [], CAL_ECO = new Map();
+let FICHES = new Set(), GAUCHE_ACT = [], FS_COUR = [], VA_LANCER = null, BT_LANCER = null, GAUCHE = new Set(), CANDS = [], P = null, idx = new Map(), choix = null, VU = new Map(), EVT = {}, IDEES_GRAPHE = [], X_COUR = [], CAL_ECO = new Map();
 const CLE = 'radar-eco', opt = (() => { try { return JSON.parse(localStorage.getItem(CLE)) || {}; } catch (e) { return {}; } })();
 const sauver = () => { try { localStorage.setItem(CLE, JSON.stringify(opt)); } catch (e) {} };
 const pc = (v, d = 1) => v == null || isNaN(v) ? '—' : nb(v * 100, d) + ' %';
@@ -503,7 +503,9 @@ const potRobuste = v => { if (!v) return null; const evt = EVT[v.t] && v.base !=
 // ★ : DCF inversé (le cours suppose nettement moins que ce que l'entreprise produit déjà, marge ≥ 20 %) ;
 // banques et assureurs (pas de flux) : cible des analystes au-dessus du cours
 const testInverse = v => v.inverse != null ? v.inverse >= 20 : !(v.analystes != null && v.analystes < 0);
-const sousEvalG = v => v && (!EVT[v.t] || v.base === 'evenement') && testInverse(v) && potRobuste(v) != null && potRobuste(v) >= 10 && v.decote != null && v.decote <= 0;
+const sousEvalG = v => v && !EVT[v.t] && testInverse(v) && potRobuste(v) != null && potRobuste(v) >= 10 && v.decote != null && v.decote <= 0;
+// Validation économétrique minimale d'une idée ★ : pas de rupture structurelle (Chow) ni d'α MEDAF négatif significatif
+const valide = (r, M) => { try { if (ECO.chow(r, M).p < 0.05) return false; const m = ECO.mco(r, M); return !(m.a < 0 && m.p_a < 0.05); } catch (e) { return true; } };
 function pistes(X, w, ok, base, total, M, rf) {
   const rp = ok.map((_, k) => X.reduce((s, a, j) => s + w[j] * a[k], 0)), cands = [];
   for (const f of P.titres) {
@@ -518,7 +520,7 @@ function pistes(X, w, ok, base, total, M, rf) {
   const L = ECO.diversifier(rp, cands), estFnb = tk => { const f = idx.get(tk); return f.s === 'FNB' || f.c !== 'Actions'; };
   // Courbe rouge : idées ★ sous-évaluées (rendement) + 3 meilleurs FNB diversifiants ◆ (risque, partie gauche du graphe ;
   // or exclu : longues périodes sans rendement)
-  const etoiles = I.filter(d => sousEvalG(VU.get(d.tk))).slice(0, 5).map(d => ({ tk: d.tk, r: serie.get(d.tk) }));
+  const etoiles = I.filter(d => sousEvalG(VU.get(d.tk)) && valide(serie.get(d.tk), M)).slice(0, 5).map(d => ({ tk: d.tk, r: serie.get(d.tk) }));
   const divs = L.filter(d => estFnb(d.tk) && !/GLD|IAU|CGL|PHYS|SGOL|GOLD|SLV|XGD/i.test(d.tk) && !etoiles.some(x => x.tk === d.tk))
     .slice(0, 3).map(d => ({ tk: d.tk, r: serie.get(d.tk), div: true }));
   IDEES_GRAPHE = [...etoiles, ...divs];
@@ -679,6 +681,7 @@ function graphe(F, actifs, actuel, rf, F2, rouges, poids, propose) {
     return `<path data-pt="${esc(p.tk)}|${p.s}|${p.r}" d="M${x - 10},${y - 6}L${x},${y}L${x - 10},${y + 6}Z" fill="var(--ink)"/><text x="${x - 13}" y="${y + 4}" text-anchor="end" style="font-weight:600;fill:var(--ink)">${esc(p.tk)} (${nb(p.s * 100, 0)} %)</text>`; }).join('');
   const marque = (p, c, l) => p ? `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="6.5" fill="${c}" stroke="var(--bg)" stroke-width="2"/><text x="${X(p.s) + 9}" y="${Y(p.r) + 4}" style="font-weight:600;fill:var(--ink)">${l}</text>` : '';
   $('#e-graphe').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" style="display:block;width:100%;height:auto;font:12px Inter,sans-serif;fill:var(--mut)"><defs><marker id="e-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--rouge)"/></marker><clipPath id="e-clip"><rect x="${pl}" y="${pt}" width="${W - pl - pr}" height="${H - pt - pb}"/></clipPath></defs>${grille}${lmc}<path clip-path="url(#e-clip)" d="${courbe}" fill="none" stroke="var(--sky)" stroke-width="3"/>${courbe2}${pts}${fleches}${ptsR}${marque(F.minvar, 'var(--up)', t('e_minvar_c'))}${marque(T, 'var(--or)', t('e_tangent_c'))}${marque(actuel, 'var(--ink)', t('e_actuel_c'))}${propose ? `${actuel ? `<line x1="${X(actuel.s)}" y1="${Y(actuel.r)}" x2="${X(propose.s)}" y2="${Y(propose.r)}" stroke="var(--rouge)" stroke-width="2" marker-end="url(#e-fl)"/>` : ''}<circle cx="${X(propose.s)}" cy="${Y(propose.r)}" r="7" fill="var(--rouge)" stroke="var(--bg)" stroke-width="2"/><text x="${X(propose.s) - 9}" y="${Y(propose.r) - 10}" text-anchor="end" style="font-weight:700;fill:var(--rouge)">${t('e_propose_c')}</text>` : ''}</svg>`
+    + (Math.max(...F.pts.map(q => q.s)) - Math.min(...F.pts.map(q => q.s)) < 0.015 ? `<p class="chl alerte">${t('e_point')}</p>` : '')
     + `<p id="e-pt" class="chl" style="font-weight:600;min-height:1.4em">${t('e_toucher')}</p>`
     + `<label class="chk" style="margin-top:6px"><input type="checkbox" id="e-complet" ${complet ? 'checked' : ''}> ${t('e_complet')}</label>`
     + (horsCadre.length ? `<p class="chl mut">${t('e_hors_cadre', { n: horsCadre.length, x: nb(xMax * 100, 0), l: esc(horsCadre.slice(0, 12).join(', ')) })}</p>` : '')
@@ -729,7 +732,7 @@ function rendu() {
       const sF = r => { if (r <= pts[0].r) return pts[0].s; for (let i = 0; i < pts.length - 1; i++) if (r <= pts[i + 1].r) { const a = pts[i], b = pts[i + 1]; return a.s + (b.s - a.s) * (r - a.r) / ((b.r - a.r) || 1); } return -Infinity; };
       const ev = CANDS.map(c => { const s = ECO.ecart(c.r) * Math.sqrt(52), m = esp(c.r, c.tk); return { ...c, s, m, ecart: sF(m) - s }; }).filter(c => c.ecart > 0.005 && isFinite(c.s) && c.s > 0);
       const fnb = tk => idx.get(tk)?.s === 'FNB', orRe = /GLD|IAU|CGL|PHYS|SGOL|GOLD|SLV|XGD/i;
-      const etG = ev.filter(c => !fnb(c.tk) && sousEvalG(VU.get(c.tk))).sort((a, b) => b.ecart - a.ecart).slice(0, 5);
+      const etG = ev.filter(c => !fnb(c.tk) && sousEvalG(VU.get(c.tk)) && valide(c.r, M)).sort((a, b) => b.ecart - a.ecart).slice(0, 5);
       GAUCHE_ACT = ev.filter(c => !fnb(c.tk)).sort((a, b) => b.ecart - a.ecart).slice(0, 10).map(c => ({ tk: c.tk, s: c.s, m: c.m, et: sousEvalG(VU.get(c.tk)) }));
       const divG = ev.filter(c => fnb(c.tk) && !orRe.test(c.tk)).sort((a, b) => (b.m - rf) / b.s - (a.m - rf) / a.s).slice(0, 3);
       GAUCHE = new Set([...etG, ...divG].map(c => c.tk));
@@ -882,6 +885,13 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort) {
   const lignes = tks.map((tk, i) => ({ tk, a: aPort && i < choix.length ? wa[i] : 0, c: p.w[i] || 0, idee: i >= choix.length }))
     .filter(l => l.c >= 0.01 || l.a >= 0.01).sort((x, y) => y.c - x.c);
   const T0 = aPort ? wa.total : 0, T1 = T0 + cashB;
+  // pourquoi chaque idée : ★ = valeur (potentiel, multiples, DCF inversé) ; ◆ = ce que c'est, volatilité, corrélation avec toi
+  const wP = w0.map(v => v), varP = wP.reduce((s, a, i) => s + a * wP.reduce((u, b, j) => u + b * Sall[i][j], 0), 0);
+  const pourquoi = tk => { const i = tks.indexOf(tk), f = idx.get(tk) || {}, v = VU.get(tk), vol = Math.sqrt(Sall[i][i]);
+    const corr = varP > 0 ? wP.reduce((s, b, j) => s + b * Sall[i][j], 0) / Math.sqrt(varP) / vol : null;
+    const base = `${esc(f.n || '')}${f.s && f.s !== 'FNB' ? ' · ' + esc(tg(f.s)) : ''} · ${t('e_vol')} ${pc(vol, 0)}${corr != null ? ' · ' + t('py_corr', { c: nb(corr, 2) }) : ''}`;
+    if (!v || IDEES_GRAPHE.find(d => d.tk === tk)?.div) return base;
+    const p = potRobuste(v); return base + '<br>' + t('py_et', { p: p == null ? '—' : (p > 0 ? '+' : '') + nb(p, 0) + ' %', pe: v.pe ? nb(v.pe, 0) + '×' : '—', ps: v.pe_sect ? nb(v.pe_sect, 0) + '×' : '—', m: v.inverse == null ? '—' : (v.inverse > 0 ? '+' : '') + nb(v.inverse, 0) + ' %' }); };
   const montant = l => { if (!aPort) return ''; const d = l.c * T1 - l.a * T0;
     return Math.abs(d) < wa.total * 0.005 ? '<span class="mut">=</span>' : `<span class="${d > 0 ? 'pos' : 'neg'}">${d > 0 ? '+' : '−'}${nb(Math.abs(d), 0)} ${base}</span>`; };
   const resume = q => `${pc(q.r)} <span class="mut">· ${pc(q.s)} · Sharpe ${nb((q.r - rf) / q.s, 2)}</span>`;
@@ -894,7 +904,7 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort) {
     ${cashB > 0 ? `<p><b>${t('pr_cash', { m: nb(cashB, 0) + ' ' + base })}</b></p>` : ''}
     <p class="mut" style="margin-top:0">${obj ? t('ob_d_' + obj) + ' ' : ''}${t('pr_md_' + mode)} ${t('pr_plafond_' + garde)}</p>
     <div class="scroll"><table class="cmp"><thead><tr><th></th>${aPort ? `<th>${t('e_actuel')}</th>` : ''}<th>${t('j_cible')}</th>${aPort ? `<th>${t('j_faire')}</th>` : ''}</tr></thead><tbody>
-    ${lignes.map(l => `<tr><td><b>${l.idee ? (IDEES_GRAPHE.find(d => d.tk === l.tk)?.div ? `<span style="color:var(--up)">${esc(l.tk)} ◆</span>` : `<a href="#fiche/${esc(l.tk)}" style="color:var(--rouge)">${esc(l.tk)} ★</a>`) : esc(l.tk)}</b></td>${aPort ? `<td class="n">${pc(l.a, 0)}</td>` : ''}<td class="n"><b>${pc(l.c, 0)}</b></td>${aPort ? `<td class="n">${montant(l)}</td>` : ''}</tr>`).join('')}
+    ${lignes.map(l => `<tr><td><b>${l.idee ? (IDEES_GRAPHE.find(d => d.tk === l.tk)?.div ? `<span style="color:var(--up)">${esc(l.tk)} ◆</span>` : FICHES.has(l.tk) ? `<a href="#fiche/${esc(l.tk)}" style="color:var(--rouge)">${esc(l.tk)} ★</a>` : `<span style="color:var(--rouge)">${esc(l.tk)} ★</span>`) : esc(l.tk)}</b>${l.idee ? `<br><span class="mut" style="font-size:12px">${pourquoi(l.tk)}</span> <button class="lien" data-voir="${esc(l.tk)}" style="font-size:12px">${t('py_analyse')}</button>` : ''}</td>${aPort ? `<td class="n">${pc(l.a, 0)}</td>` : ''}<td class="n"><b>${pc(l.c, 0)}</b></td>${aPort ? `<td class="n">${montant(l)}</td>` : ''}</tr>`).join('')}
     </tbody></table></div>
     <p>${t('pr_avant')} ${resume(ref)}<br>${t('pr_apres')} <b>${resume(p)}</b></p>
     <p><b class="${p.s < ref.s ? 'pos' : 'neg'}">${t('pr_vol', { a: pc(ref.s), b: pc(p.s) })}</b> · <b class="${p.r > ref.r ? 'pos' : 'neg'}">${t('pr_rend', { a: pc(ref.r), b: pc(p.r) })}</b></p>
@@ -930,6 +940,7 @@ $('#e-res').addEventListener('click', e => { if (!e.target.closest('#e-va-go')) 
   setTimeout(() => { try { $('#e-va-res').innerHTML = VA_LANCER ? VA_LANCER() : ''; } catch (err) { $('#e-va-res').innerHTML = `<p class="neg">${esc(String(err))}</p>`; } }, 30); });
 $('#e-res').addEventListener('click', e => { if (!e.target.closest('#e-bt-go')) return; $('#e-bt-res').innerHTML = `<p class="mut">${t('bt_calcul')}</p>`;
   setTimeout(() => { try { $('#e-bt-res').innerHTML = BT_LANCER ? BT_LANCER() : ''; } catch (err) { $('#e-bt-res').innerHTML = `<p class="neg">${esc(String(err))}</p>`; } }, 30); });
+$('#e-res').addEventListener('click', e => { const b = e.target.closest('[data-voir]'); if (!b) return; opt.titre = b.dataset.voir; sauver(); rendu(); setTimeout(() => document.getElementById('e-titre')?.scrollIntoView({ block: 'start' }), 60); });
 $('#e-res').addEventListener('change', e => { if (e.target.id !== 'e-objectif') return; const c = opt.compte || 'tous'; opt.objectifs = { ...(opt.objectifs || {}), [c]: e.target.value }; if (!e.target.value) delete opt.objectifs[c]; delete opt.garde; sauver(); rendu(); setTimeout(() => document.getElementById('e-prop')?.scrollIntoView({ block: 'start' }), 50); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-garde [data-g2]'); if (!b) return; opt.garde = b.dataset.g2; sauver(); rendu(); setTimeout(() => document.getElementById('e-prop')?.scrollIntoView({ block: 'start' }), 50); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-prop-mode [data-p]'); if (!b) return; opt.prop = b.dataset.p; sauver(); rendu(); setTimeout(() => document.getElementById('e-prop')?.scrollIntoView({ block: 'start' }), 50); });
@@ -950,6 +961,7 @@ $('#e-compte').addEventListener('change', () => { opt.compte = $('#e-compte').va
 [['#e-base', 'base'], ['#e-ans', 'ans'], ['#e-ref', 'ref'], ['#e-rf', 'rf']].forEach(([s, k]) => $(s).addEventListener('change', () => { opt[k] = $(s).value; sauver(); rendu(); }));
 [['#e-court', 'court'], ['#e-lw', 'lw']].forEach(([s, k]) => $(s).addEventListener('change', () => { opt[k] = $(s).checked; sauver(); rendu(); }));
 
+chargerJSON('fiches/index.json').then(l => { FICHES = new Set(Array.isArray(l) ? l : []); }).catch(() => {});
 chargerJSON('evenements.json').then(e => { EVT = e || {}; if (P && !$('#v-eco').hidden) rendu(); }).catch(() => {});
 chargerJSON('calendrier.json').then(c => { CAL_ECO = new Map((c?.resultats || []).map(x => [x.ticker, x.date])); }).catch(() => {});
 chargerJSON('valeur_univers.json').then(v => { VU = new Map((v?.titres || []).map(x => [x.t, x])); if (P && !$('#v-eco').hidden) rendu(); }).catch(() => {});
