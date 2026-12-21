@@ -83,12 +83,51 @@ def dernier_releve(dossier="historique") -> tuple[str, pd.DataFrame]:
     return os.path.basename(f)[:10], pd.read_csv(f)
 
 
+def groupe_comparables(groupe, industrie) -> str:
+    """
+    Groupe de comparaison des multiples. Les financières sont séparées en banques et assureurs :
+    mélangés, le P/E médian des assureurs (≈ 12×) faisait paraître les banques (≈ 8×) beaucoup moins chères
+    (Crédit Agricole « 43 % moins cher » au lieu d'environ 27 %). Voir CORRECTIONS.md.
+    """
+    ind = str(industrie or "")
+    if groupe == "Financières":
+        if re.search(r"bank|banco", ind, re.I):
+            return "Financières – banques"
+        if re.search(r"insurance|seguros", ind, re.I):
+            return "Financières – assurances"
+    return groupe
+
+
+def dividende_prudent(divs: pd.Series, aujourdhui=None) -> float | None:
+    """
+    Dividende annuel prudent = le plus bas entre les versements des 12 derniers mois et ceux des 12 mois d'avant.
+    Quand une société passe d'un dividende annuel à un acompte + solde (Crédit Agricole en 2026 : solde 1,13 € en mai
+    + acompte 0,57 € en octobre), la somme sur 12 mois compte deux exercices et gonfle le DDM (+82 % au lieu de ≈ +12 %).
+    None si aucun versement. Voir CORRECTIONS.md.
+    """
+    if divs is None or len(divs) == 0:
+        return None
+    s = divs.copy()
+    s.index = pd.to_datetime(s.index, utc=True)
+    fin = pd.Timestamp(aujourdhui, tz="UTC") if aujourdhui is not None else pd.Timestamp.now(tz="UTC")
+    an1 = float(s[(s.index > fin - pd.Timedelta(days=365)) & (s.index <= fin)].sum())
+    an2 = float(s[(s.index > fin - pd.Timedelta(days=730)) & (s.index <= fin - pd.Timedelta(days=365))].sum())
+    if an1 <= 0:
+        return None
+    return min(an1, an2) if an2 > 0 else an1
+
+
 def lire_info(tk: str) -> dict:
     """Infos Yahoo d'un ticker ; un dict vide si rien n'arrive (ticker radié, limite de requêtes)."""
     for essai in range(3):
         try:
-            i = yf.Ticker(tk).info or {}
+            tick = yf.Ticker(tk)
+            i = tick.info or {}
             if i.get("marketCap"):
+                try:
+                    i["_div_prudent"] = dividende_prudent(tick.dividends)
+                except Exception:
+                    pass
                 return i
         except Exception:
             pass
@@ -108,12 +147,23 @@ def ligne(tk: str, i: dict) -> dict:
          "nom_yahoo": i.get("shortName") or i.get("longName"), "industrie": i.get("industry") or "",
          "dette": i.get("totalDebt"), "tresorerie": i.get("totalCash"), "devise_fin": i.get("financialCurrency"),
          "distribution": i.get("payoutRatio"),
-         "roe": _pct(i.get("returnOnEquity")), "rdt_div": rendement_dividende(i),
+         "roe": _pct(i.get("returnOnEquity")), "rdt_div": rdt_div_prudent(i),
          "bpa_prevu": i.get("forwardEps"), "actions": i.get("sharesOutstanding"), "ni": i.get("netIncomeToCommon")}
     for cle, (champ, _) in RATIOS.items():
         v = i.get(champ)
         r[cle] = v if isinstance(v, (int, float)) and 0 < v < 500 else None  # négatif = non significatif
     return r
+
+
+def rdt_div_prudent(i: dict) -> float | None:
+    """Rendement du dividende (%) : celui de Yahoo, plafonné par le dividende prudent (dividende_prudent)."""
+    rdt, d = rendement_dividende(i), i.get("_div_prudent")
+    prix = i.get("currentPrice") or i.get("regularMarketPrice")
+    if isinstance(prix, (int, float)) and i.get("currency") == "GBp":
+        prix = prix / 100
+    if rdt is not None and isinstance(d, (int, float)) and d > 0 and isinstance(prix, (int, float)) and prix > 0:
+        return min(rdt, d / prix * 100)
+    return rdt
 
 
 def _pct(v):
@@ -341,7 +391,8 @@ def valeur_rapide(tous: pd.DataFrame, med: pd.DataFrame, rf: float, prime: float
     """
     out = []
     for _, d in tous.iterrows():
-        m = med.loc[d["groupe"]] if d["groupe"] in med.index else pd.Series(dtype=float)
+        g_comp = d.get("comparables") or d["groupe"]
+        m = med.loc[g_comp] if g_comp in med.index else pd.Series(dtype=float)
         ecarts = [(d[c] / m[c] - 1) * 100 for c in RATIOS if pd.notna(d[c]) and pd.notna(m.get(c)) and m.get(c)]
         mod = modeles_valeur(d.to_dict(), {}, rf, prime, g_terminal)          # DDM seulement (pas d'états)
         cap, fcf = d.get("cap"), d.get("fcf")
@@ -360,7 +411,7 @@ def valeur_rapide(tous: pd.DataFrame, med: pd.DataFrame, rf: float, prime: float
         analystes = round((d["cible"] / d["prix"] - 1) * 100, 1) if pd.notna(d["cible"]) and pd.notna(d["prix"]) and d["prix"] else None
         # potentiel = médiane DCF / DDM / cible des analystes (valeurs extrêmes > 150 % écartées)
         pots = [v for v in (mod.get("fcfe"), mod.get("ddm"), analystes) if v is not None and v <= 150]
-        out.append({"t": d["ticker"], "secteur": d["groupe"], "fin": fin, "base": mod["base"],
+        out.append({"t": d["ticker"], "secteur": d["groupe"], "comparables": d.get("comparables") or d["groupe"], "fin": fin, "base": mod["base"],
                     "decote": round(float(np.mean(ecarts)), 1) if ecarts else None,
                     "pe": d["pe_prevu"] if pd.notna(d["pe_prevu"]) else d["pe"],
                     "pe_sect": m.get("pe_prevu") if pd.notna(d["pe_prevu"]) else m.get("pe"),
@@ -385,7 +436,8 @@ def valoriser(marche: str, cibles: pd.DataFrame, univ: pd.DataFrame, hyp, rapide
     print(f"  {len(tous)} titres avec données")
 
     comp = ["pe", "pe_prevu", "ve_ebitda", "p_ventes", "p_b", "roe", "rdt_fcf", "rdt_div", "croissance", "marge_op"]
-    med = tous.groupby("groupe")[comp].median()
+    tous["comparables"] = [groupe_comparables(g, ind) for g, ind in zip(tous["groupe"], tous["industrie"])]
+    med = tous.groupby("comparables")[comp].median()
     if rapides is not None:
         rapides += valeur_rapide(tous, med, *hyp)
     lignes = []
@@ -394,7 +446,8 @@ def valoriser(marche: str, cibles: pd.DataFrame, univ: pd.DataFrame, hyp, rapide
         if d.empty:
             continue
         d = d.iloc[0]
-        m = med.loc[d["groupe"]] if d["groupe"] in med.index else pd.Series(dtype=float)
+        g_comp = d.get("comparables") or d["groupe"]
+        m = med.loc[g_comp] if g_comp in med.index else pd.Series(dtype=float)
         # P/B justifié seulement pour les banques et assureurs (pas pour les fintech comme FIS ou Visa)
         financiere = d["groupe"] == "Financières" and bool(re.search(r"bank|insurance|banco|seguros|capital markets",
                                                                        str(d.get("industrie") or ""), re.I))

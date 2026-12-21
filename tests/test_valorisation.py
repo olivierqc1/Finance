@@ -137,3 +137,23 @@ def test_marge_inverse():
     assert abs(v.marge_inverse(10e9, imp * 1.3, imp * 1.5, 0.08, 0.025) - 30) < 0.2   # plus bas des deux flux
     assert v.marge_inverse(10e9, None, None, 0.08, 0.025) is None
     assert v.marge_inverse(10e9, -1e9, imp * 0.5, 0.08, 0.025) < 0
+
+
+def test_dividende_prudent_acompte():
+    import pandas as pd
+    from valorisation import dividende_prudent
+    # Crédit Agricole : 1,10 € en mai 2025, solde 1,13 € en mai 2026 + acompte 0,57 € en octobre 2026
+    divs = pd.Series([1.10, 1.13, 0.57], index=pd.to_datetime(["2025-05-26", "2026-05-26", "2026-10-15"]))
+    assert abs(dividende_prudent(divs, "2026-12-21") - 1.10) < 1e-9
+    # payeur trimestriel régulier : les 4 derniers versements
+    q = pd.Series([0.5] * 8, index=pd.to_datetime(["2025-01-15", "2025-04-15", "2025-07-15", "2025-10-15", "2026-01-15", "2026-04-15", "2026-07-15", "2026-10-15"]))
+    assert abs(dividende_prudent(q, "2026-12-21") - 2.0) < 1e-9
+    assert dividende_prudent(pd.Series(dtype=float)) is None
+
+
+def test_comparables_banques_assureurs():
+    from valorisation import groupe_comparables
+    assert groupe_comparables("Financières", "Banks - Regional") == "Financières – banques"
+    assert groupe_comparables("Financières", "Insurance - Diversified") == "Financières – assurances"
+    assert groupe_comparables("Financières", "Credit Services") == "Financières"
+    assert groupe_comparables("Techno", "Software") == "Techno"
