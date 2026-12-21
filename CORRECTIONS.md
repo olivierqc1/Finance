@@ -5,6 +5,29 @@ Claude : lis ce fichier avant de modifier la valorisation, l'économétrie ou le
 
 Format : date · ce qui était faux · pourquoi · correction · où dans le code.
 
+## 2026-12-21 (revue titre par titre des ★)
+
+Revue à la main des 37 titres qui passaient les filtres ★ (données du relevé du 21 décembre). Quatre défauts systématiques :
+
+**DDM calculé pour des sociétés qui versent un dividende symbolique**
+- Exemples : Salesforce −83 %, General Motors −92 %, Elevance −63 %, Intuit −71 %, Zimmer −81 %.
+- Pourquoi : une société qui rend son cash par des rachats d'actions a une valeur DDM très basse. Ce « −80 % » comptait comme une voix et faussait la médiane (ou la rendait aléatoire avec deux voix).
+- Correction : DDM seulement si le rendement du dividende atteint 2 % (`DDM_RDT_MIN`, `modeles_valeur()`). Test dans `test_modeles_fcff_fcfe_ddm`.
+
+**FCFE « rapide » supérieur à +100 % pris au sérieux**
+- Exemples : Charter +122 %, CVS +118 %, T-Mobile +118 %, Fidelity National +321 %, LyondellBasell +204 %, Sanofi +156 %.
+- Pourquoi : le FCF Yahoo d'un seul exercice, projeté avec la croissance du BPA, explose quand l'exercice est exceptionnel (cession, fonds de roulement, investissements reportés) ou quand la dette est forte.
+- Correction : les valeurs au-delà de +100 % sont écartées (au lieu de +150 %) dans `valeur_rapide()` et `potRobuste()`.
+
+**Méthodes qui se contredisent**
+- Exemples : Charter (DCF +122 %, analystes −4 %), Imperial Brands (DDM +54 %, analystes +5 %).
+- Correction : `coherent()` dans `docs/econometrie.js` : pas de ★ si les méthodes retenues s'écartent de plus de 50 points.
+
+**P/E anormalement bas**
+- Exemples : SanDisk 2,6× (sommet du cycle de la mémoire), Charter 3,9×, Fidelity National 4,6× (plus-value de cession).
+- Pourquoi : un P/E sous 5 vient presque toujours d'un bénéfice exceptionnel, qui ne se répétera pas.
+- Correction : `peNormal()` : pas de ★ si le P/E est inférieur à 5.
+
 ## 2026-12-21
 
 **Kraft Heinz (KHC) pouvait être ★ malgré sa scission annoncée**

@@ -39,6 +39,8 @@ def test_modeles_fcff_fcfe_ddm():
     assert m["wacc"] < m["ke"]                      # la dette coûte moins cher que les fonds propres
     m2 = modeles_valeur({**d, "devise": "GBp", "devise_fin": "GBP"}, et, 0.043, 0.05, 0.025)
     assert "fcff" not in m2 and "ddm" in m2         # Londres : pas de comparaison pence / livres
+    m3 = modeles_valeur({**d, "rdt_div": 0.6}, et, 0.043, 0.05, 0.025)
+    assert "ddm" not in m3                          # petit dividende : le DDM ne dit rien de la valeur
 
 
 def test_etats_financiers(monkeypatch):

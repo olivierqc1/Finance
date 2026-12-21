@@ -83,6 +83,9 @@ def dernier_releve(dossier="historique") -> tuple[str, pd.DataFrame]:
     return os.path.basename(f)[:10], pd.read_csv(f)
 
 
+DDM_RDT_MIN = 2.0   # rendement du dividende minimal (%) pour calculer un DDM
+
+
 def groupe_comparables(groupe, industrie) -> str:
     """
     Groupe de comparaison des multiples. Les financières sont séparées en banques et assureurs :
@@ -367,7 +370,9 @@ def modeles_valeur(d: dict, et: dict, rf: float, prime: float, g_terminal: float
         if et.get("fcfe") and et["fcfe"] > 0:
             out["fcfe"] = round((et["fcfe"] * facteur(g0, ke, g_terminal) / cap - 1) * 100, 1)
     rdt = d.get("rdt_div")
-    if ok(rdt) and rdt > 0:
+    # DDM seulement si le dividende est la vraie façon de rendre le cash (rendement ≥ 2 %) : sinon (Salesforce, GM,
+    # Elevance…) il donne −60 à −90 % et fausse la médiane. Voir CORRECTIONS.md.
+    if ok(rdt) and rdt >= DDM_RDT_MIN:
         # croissance soutenable du dividende = ROE × (1 − taux de distribution), plafonnée
         roe, dist = d.get("roe"), d.get("distribution")
         gd = (roe / 100) * (1 - dist) if ok(roe) and ok(dist) and 0 < dist < 1 else g0
@@ -409,8 +414,8 @@ def valeur_rapide(tous: pd.DataFrame, med: pd.DataFrame, rf: float, prime: float
         inverse = (marge_inverse(cap, fcf_hist, prosp, mod["ke"] / 100, g_terminal)
                    if "fcfe" in mod and not fin else None)
         analystes = round((d["cible"] / d["prix"] - 1) * 100, 1) if pd.notna(d["cible"]) and pd.notna(d["prix"]) and d["prix"] else None
-        # potentiel = médiane DCF / DDM / cible des analystes (valeurs extrêmes > 150 % écartées)
-        pots = [v for v in (mod.get("fcfe"), mod.get("ddm"), analystes) if v is not None and v <= 150]
+        # potentiel = médiane DCF / DDM / cible des analystes (valeurs > 100 % écartées : presque toujours un exercice exceptionnel ou une donnée Yahoo fausse)
+        pots = [v for v in (mod.get("fcfe"), mod.get("ddm"), analystes) if v is not None and v <= 100]
         out.append({"t": d["ticker"], "secteur": d["groupe"], "comparables": d.get("comparables") or d["groupe"], "fin": fin, "base": mod["base"],
                     "decote": round(float(np.mean(ecarts)), 1) if ecarts else None,
                     "pe": d["pe_prevu"] if pd.notna(d["pe_prevu"]) else d["pe"],

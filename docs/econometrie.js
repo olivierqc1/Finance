@@ -591,14 +591,19 @@ function lecture(tk, s, m, apt, fs) {
 // pas de FCF pour les banques et assureurs). Recalculé ici pour les données d'avant ce correctif.
 const potRobuste = v => { if (!v) return null; const evt = EVT[v.t] && v.base !== 'evenement';
   const fcfe = v.fcfe;
-  const l = [v.fin || evt ? null : fcfe, EVT[v.t] ? null : v.ddm, v.analystes].filter(x => x != null && x <= 150).sort((a, b) => a - b);
+  const l = [v.fin || evt ? null : fcfe, EVT[v.t] ? null : v.ddm, v.analystes].filter(x => x != null && x <= 100).sort((a, b) => a - b);
   return l.length ? (l.length % 2 ? l[(l.length - 1) / 2] : (l[l.length / 2 - 1] + l[l.length / 2]) / 2) : null; };
 // ★ : DCF inversé (le cours suppose nettement moins que ce que l'entreprise produit déjà, marge ≥ 20 %) ;
 // banques et assureurs (pas de flux) : cible des analystes au-dessus du cours
 const testInverse = v => v.inverse != null ? v.inverse >= 20 : !(v.analystes != null && v.analystes < 0);
 // nombre de méthodes derrière le potentiel : une seule (souvent la cible des analystes) ne suffit pas pour une ★ (voir CORRECTIONS.md)
-const voix = v => [v.fin || EVT[v.t] ? null : v.fcfe, EVT[v.t] ? null : v.ddm, v.analystes].filter(x => x != null && x <= 150).length;
-const sousEvalG = v => v && !EVT[v.t] && voix(v) >= 2 && testInverse(v) && potRobuste(v) != null && potRobuste(v) >= 10 && v.decote != null && v.decote <= 0;
+const voixL = v => [v.fin || EVT[v.t] ? null : v.fcfe, EVT[v.t] ? null : v.ddm, v.analystes].filter(x => x != null && x <= 100);
+const voix = v => voixL(v).length;
+// méthodes qui se contredisent (écart > 50 pts, ex. Charter : DCF +122 %, analystes −4 %) : pas de ★
+const coherent = v => { const l = voixL(v); return l.length < 2 || Math.max(...l) - Math.min(...l) <= 50; };
+// P/E < 5 : bénéfice presque toujours exceptionnel (sommet de cycle, plus-value de cession) → pas de ★
+const peNormal = v => !(v.pe != null && v.pe > 0 && v.pe < 5);
+const sousEvalG = v => v && !EVT[v.t] && voix(v) >= 2 && coherent(v) && peNormal(v) && testInverse(v) && potRobuste(v) != null && potRobuste(v) >= 10 && v.decote != null && v.decote <= 0;
 // Validation économétrique minimale d'une idée ★ : pas de rupture structurelle (Chow) ni d'α MEDAF négatif significatif
 const valide = (r, M) => { try { if (ECO.chow(r, M).p < 0.05) return false; const m = ECO.mco(r, M); return !(m.a < 0 && m.p_a < 0.05); } catch (e) { return true; } };
 function pistes(X, w, ok, base, total, M, rf) {
