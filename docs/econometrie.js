@@ -469,8 +469,29 @@ function sensibilites(X, Mx, fs, rfs, rf, wa, esp) {
     return `<tr><td><b>${t('f_' + k)}</b><br><span class="mut" style="font-size:12px">${t('sf_d_' + k)}</span></td><td class="n">${nb(regP.b[j + 1], 2)}${sig ? '**' : ''}<br><span class="mut">t = ${nb(regP.t[j + 1], 1)}</span></td>`
       + `<td class="n">${pc(pr, 0)}</td><td>${sel(k)}</td>${res ? `<td class="n"><b>${nb(e1[j], 2)}</b></td>` : ''}</tr>`; }).join('');
   const resid = 1 - noms.reduce((s, _, j) => s + part(j), 0);
+  // D'où vient ton risque (résumé) et comment réduire chaque exposition significative : titres de l'univers
+  // dont le β au facteur est de signe opposé ; effet d'y mettre 10 %
+  const parts = noms.map((k, j) => ({ k, j, p: part(j), b: regP.b[j + 1], t: regP.t[j + 1] })).filter(x => x.p > 0.02).sort((a, b) => b.p - a.p);
+  const resume = t('sf_resume', { l: parts.slice(0, 4).map(x => `${t('f_' + x.k)} ${pc(x.p, 0)}`).join(', '), r: pc(Math.max(0, resid), 0) });
+  const aReduire = noms.map((k, j) => ({ k, j, b: regP.b[j + 1], t: regP.t[j + 1], p: part(j) })).filter(x => Math.abs(x.t) > 1.96 && x.p > 0.02).sort((a, b) => b.p - a.p).slice(0, 4);
+  const volP = ECO.ecart(rp) * Math.sqrt(52), muP = w0.reduce((s, v, i) => s + v * mu[i], 0);
+  const candReg = aReduire.length ? CANDS.filter(c => !tks.includes(c.tk)).slice(0, 1200).map(c => ({ c, reg: ECO.mcoMulti(c.r.map(v => v - rfs), facs) })).filter(x => x.reg) : [];
+  const couv = aReduire.map(x => {
+    // marché : on cherche des actifs à β faible (obligations, défensifs) ; autres facteurs : β de signe opposé et significatif
+    const opp = candReg.filter(o => x.k === 'marche' ? o.reg.b[1] < 0.3 && o.reg.b[1] < x.b - 0.4 : Math.sign(o.reg.b[x.j + 1]) === -Math.sign(x.b) && Math.abs(o.reg.t[x.j + 1]) > 1.96).map(o => {
+      const r = o.c.r, n = r.length, mr = ECO.moy(r), mp = ECO.moy(rp); let cv = 0; for (let i = 0; i < n; i++) cv += (r[i] - mr) * (rp[i] - mp); cv /= n - 1;
+      const vr = ECO.ecart(r) ** 2, v2 = Math.sqrt((0.81 * vp + 0.01 * vr + 0.18 * cv) * 52), b2 = 0.9 * x.b + 0.1 * o.reg.b[x.j + 1], m2 = 0.9 * muP + 0.1 * esp(r, o.c.tk);
+      return { tk: o.c.tk, bc: o.reg.b[x.j + 1], b2, v2, m2, corr: cv / Math.sqrt(vr * vp) };
+    }).filter(o => o.v2 <= volP + 0.002).sort((a, b) => Math.abs(a.b2) - Math.abs(b.b2) || a.v2 - b.v2).slice(0, 3);
+    return `<div class="sea" style="margin-top:8px"><b>${t('sf_red_t', { f: t('f_' + x.k), b: nb(x.b, 2), p: pc(x.p, 0) })}</b>
+      ${opp.length ? `<table class="cmp" style="margin-top:4px"><tbody>${opp.map(o => { const f = idx.get(o.tk) || {};
+        return `<tr><td><b>${esc(o.tk)}</b> <span class="mut" style="font-size:12px">${esc(f.n || '')}</span><br><span class="mut" style="font-size:12px">${t('sf_red_l', { bc: nb(o.bc, 2), c: nb(o.corr, 2) })}</span></td><td class="n" style="font-size:13px">β ${nb(x.b, 2)} → <b>${nb(o.b2, 2)}</b><br>${t('e_vol')} ${pc(volP)} → <b>${pc(o.v2)}</b><br>${t('e_rend_att')} ${pc(muP)} → ${pc(o.m2)}</td><td><button class="btn sec" style="min-height:32px" data-essai="${esc(o.tk)}">${t('d_essayer')}</button></td></tr>`; }).join('')}</tbody></table>` : `<p class="mut">${t('sf_red_rien')}</p>`}</div>`;
+  }).join('');
   const poids = res ? tks.map((tk, i) => [tk, res.w[i], w0[i]]).filter(x => x[1] >= 0.01 || x[2] >= 0.01).sort((a, b) => b[1] - a[1]) : [];
-  return `<p class="mut" style="margin-top:0">${t('sf_intro', { k: fs.length, r2: nb(regP.r2aj * 100, 0), res: pc(resid, 0) })}</p>
+  return `<p style="margin-top:0"><b>${resume}</b></p>
+    ${aReduire.length ? `<h3 style="margin:10px 0 0">${t('sf_red_titre')}</h3><p class="mut" style="margin:2px 0">${t('sf_red_d')}</p>${couv}` : `<p>${t('sf_red_aucune')}</p>`}
+    <h3 style="margin:14px 0 4px">${t('sf_detail')}</h3>
+    <p class="mut" style="margin-top:0">${t('sf_intro', { k: fs.length, r2: nb(regP.r2aj * 100, 0), res: pc(resid, 0) })}</p>
     <div class="scroll"><table class="ptab"><thead><tr><th>${t('sf_facteur')}</th><th class="n">${t('sf_beta')}</th><th class="n">${t('sf_part')}</th><th>${t('sf_limite')}</th>${res ? `<th class="n">${t('sf_apres')}</th>` : ''}</tr></thead><tbody>${lignes}</tbody></table></div>
     <p class="mut">${t('sf_lecture')}</p>
     ${res ? `<h3 style="margin:12px 0 4px">${t('sf_resultat')}</h3>
@@ -904,7 +925,7 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort) {
     ${cashB > 0 ? `<p><b>${t('pr_cash', { m: nb(cashB, 0) + ' ' + base })}</b></p>` : ''}
     <p class="mut" style="margin-top:0">${obj ? t('ob_d_' + obj) + ' ' : ''}${t('pr_md_' + mode)} ${t('pr_plafond_' + garde)}</p>
     <div class="scroll"><table class="cmp"><thead><tr><th></th>${aPort ? `<th>${t('e_actuel')}</th>` : ''}<th>${t('j_cible')}</th>${aPort ? `<th>${t('j_faire')}</th>` : ''}</tr></thead><tbody>
-    ${lignes.map(l => `<tr><td><b>${l.idee ? (IDEES_GRAPHE.find(d => d.tk === l.tk)?.div ? `<span style="color:var(--up)">${esc(l.tk)} ◆</span>` : FICHES.has(l.tk) ? `<a href="#fiche/${esc(l.tk)}" style="color:var(--rouge)">${esc(l.tk)} ★</a>` : `<span style="color:var(--rouge)">${esc(l.tk)} ★</span>`) : esc(l.tk)}</b>${l.idee ? `<br><span class="mut" style="font-size:12px">${pourquoi(l.tk)}</span> <button class="lien" data-voir="${esc(l.tk)}" style="font-size:12px">${t('py_analyse')}</button>` : ''}</td>${aPort ? `<td class="n">${pc(l.a, 0)}</td>` : ''}<td class="n"><b>${pc(l.c, 0)}</b></td>${aPort ? `<td class="n">${montant(l)}</td>` : ''}</tr>`).join('')}
+    ${lignes.map(l => `<tr><td><b>${l.idee ? (IDEES_GRAPHE.find(d => d.tk === l.tk)?.div ? `<span style="color:var(--up)">${esc(l.tk)} ◆</span>` : FICHES.has(l.tk) ? `<a href="#fiche/${esc(l.tk)}" style="color:var(--rouge)">${esc(l.tk)} ★</a>` : `<span style="color:var(--rouge)">${esc(l.tk)} ★</span>`) : esc(l.tk)}</b></td>${aPort ? `<td class="n">${pc(l.a, 0)}</td>` : ''}<td class="n"><b>${pc(l.c, 0)}</b></td>${aPort ? `<td class="n">${montant(l)}</td>` : ''}</tr>${l.idee ? `<tr><td colspan="${aPort ? 4 : 2}" style="padding-top:0;border-top:0"><span class="mut" style="font-size:13px">${pourquoi(l.tk)}</span> <button class="lien" data-voir="${esc(l.tk)}" style="font-size:13px">${t('py_analyse')}</button></td></tr>` : ''}`).join('')}
     </tbody></table></div>
     <p>${t('pr_avant')} ${resume(ref)}<br>${t('pr_apres')} <b>${resume(p)}</b></p>
     <p><b class="${p.s < ref.s ? 'pos' : 'neg'}">${t('pr_vol', { a: pc(ref.s), b: pc(p.s) })}</b> · <b class="${p.r > ref.r ? 'pos' : 'neg'}">${t('pr_rend', { a: pc(ref.r), b: pc(p.r) })}</b></p>
