@@ -1014,7 +1014,21 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort) {
   const montant = l => { if (!aPort) return ''; const d = l.c * T1 - l.a * T0;
     return Math.abs(d) < wa.total * 0.005 ? '<span class="mut">=</span>' : `<span class="${d > 0 ? 'pos' : 'neg'}">${d > 0 ? '+' : '−'}${nb(Math.abs(d), 0)} ${base}</span>`; };
   const resume = q => `${pc(q.r)} <span class="mut">· ${pc(q.s)} · Sharpe ${nb((q.r - rf) / q.s, 2)}</span>`;
-  return { p, html: `<div style="margin-top:14px;padding:12px;border:2px dashed var(--rouge);border-radius:10px">
+  // un titre à la fois : effet de 10 % ajoutés (le reste réduit d'autant) — ce qui te pousse vers la courbe rouge
+  let rapproche = '';
+  if (aPort && wa && IDEES_GRAPHE.length) {
+    const w0 = [...wa, ...IDEES_GRAPHE.map(() => 0)], q0 = ECO.point(Sall, muAll, w0), sh0 = (q0.r - rf) / q0.s;
+    const L = IDEES_GRAPHE.map((d, j) => { const w = w0.map(v => v * 0.9); w[k0 + j] += 0.1; const q = ECO.point(Sall, muAll, w);
+      return { d, ds: q.s - q0.s, dr: q.r - q0.r, dsh: (q.r - rf) / q.s - sh0 }; }).sort((x, y) => y.dsh - x.dsh);
+    const fl = o => o.ds < -0.0005 && o.dr > 0.0005 ? '↖' : o.ds < -0.0005 ? '←' : o.dr > 0.0005 ? '↑' : '·';
+    const pt = v => (v >= 0 ? '+' : '−') + nb(Math.abs(v) * 100, 1) + ' pt';
+    rapproche = `<div style="margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:10px">
+      <h3 style="margin:0 0 4px">${t('rp_titre')}</h3><p class="mut" style="font-size:13px;margin:0 0 6px">${t('rp_expl')}</p>
+      ${L.map(o => `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${fl(o)} ${o.d.div ? `<span style="color:var(--up)">${esc(o.d.tk)} ◆</span>` : `<span style="color:var(--rouge)">${esc(o.d.tk)} ★</span>`}</b><span>${t('rp_effet', { s: pt(o.ds), r: pt(o.dr) })}</span></div>
+        <div class="mut" style="font-size:13px">${esc(idx.get(o.d.tk)?.n || '')} · ${t(o.dsh > 0.002 ? 'rp_oui' : o.dsh > -0.002 ? 'rp_neutre' : 'rp_non')} <button class="lien" data-voir="${esc(o.d.tk)}" style="font-size:13px">${t('py_analyse')}</button></div></div>`).join('')}
+      <p class="mut" style="font-size:13px;margin:6px 0 0">${t('rp_fleches')}</p></div>`;
+  }
+  return { p, html: rapproche + `<div style="margin-top:14px;padding:12px;border:2px dashed var(--rouge);border-radius:10px">
     <h3 style="margin:0 0 6px;color:var(--rouge)">${t('pr_titre')}</h3>
     <div class="seg" id="e-prop-mode" style="margin-bottom:8px;flex-wrap:wrap">${['deux', 'risque', 'rendement'].map(m => `<button data-p="${m}" aria-pressed="${m === mode}">${t('pr_m_' + m)}</button>`).join('')}</div>
     <div class="seg" id="e-garde" style="margin-bottom:8px;flex-wrap:wrap">${Object.keys(NIV).map(g => `<button data-g2="${g}" aria-pressed="${g === garde}">${t('pr_g_' + g)}</button>`).join('')}</div>
