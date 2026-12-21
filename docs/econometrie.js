@@ -220,7 +220,7 @@ if (typeof module !== 'undefined') module.exports = ECO;
 
 // ------------------------------------------------------------ interface
 if (typeof document !== 'undefined') (() => {
-let P = null, idx = new Map(), choix = null, VU = new Map(), EVT = {}, IDEES_GRAPHE = [], X_COUR = [], CAL_ECO = new Map();
+let GAUCHE = new Set(), CANDS = [], P = null, idx = new Map(), choix = null, VU = new Map(), EVT = {}, IDEES_GRAPHE = [], X_COUR = [], CAL_ECO = new Map();
 const CLE = 'radar-eco', opt = (() => { try { return JSON.parse(localStorage.getItem(CLE)) || {}; } catch (e) { return {}; } })();
 const sauver = () => { try { localStorage.setItem(CLE, JSON.stringify(opt)); } catch (e) {} };
 const pc = (v, d = 1) => v == null || isNaN(v) ? '—' : nb(v * 100, d) + ' %';
@@ -314,7 +314,7 @@ function pistes(X, w, ok, base, total, M, rf) {
   const estAction = tk => { const f = idx.get(tk); return f.s !== 'FNB' && f.c === 'Actions'; };
   const I = ECO.idees(rp, M, cands.filter(c => estAction(c.tk) && VU.get(c.tk)).map(c => ({ ...c, pot: potRobuste(VU.get(c.tk)), ke: VU.get(c.tk).ke })), rf)
     .filter(d => d.dsh > 0 && (!opt.sousval || sousEvalG(VU.get(d.tk)))).slice(0, 8);
-  const serie = new Map(cands.map(c => [c.tk, c.r]));
+  const serie = new Map(cands.map(c => [c.tk, c.r])); CANDS = cands;
   const L = ECO.diversifier(rp, cands), estFnb = tk => { const f = idx.get(tk); return f.s === 'FNB' || f.c !== 'Actions'; };
   // Courbe rouge : idées ★ sous-évaluées (rendement) + 3 meilleurs FNB diversifiants ◆ (risque, partie gauche du graphe ;
   // or exclu : longues périodes sans rendement)
@@ -466,16 +466,21 @@ function graphe(F, actifs, actuel, rf, F2, rouges, poids, propose) {
   // étiquettes rouges décalées pour ne pas se chevaucher
   // étiquettes rouges collées à leur point : 4 positions essayées (droite-haut, droite-bas, gauche-haut, gauche-bas)
   const boitesR = coeur.map(p => [X(p.s) - 8, Y(p.r) - 14, 100, 20]);
-  const ptsR = rougesV.map(p => { const c = p.div ? 'var(--up)' : 'var(--rouge)', txt = `${p.tk} ${p.div ? '◆' : '★'}`, w = txt.length * 7.5, cx = X(p.s), cy = Y(p.r);
-    const pos = [[cx + 7, cy - 18], [cx + 7, cy + 4], [cx - 7 - w, cy - 18], [cx - 7 - w, cy + 4]]
+  const ptsR = rougesV.map(p => { const c = p.div ? 'var(--up)' : 'var(--rouge)', txt = p.tk, w = txt.length * 7.5, cx = X(p.s), cy = Y(p.r);
+    const pos = [[cx + 7, cy - 18], [cx + 7, cy + 4], [cx - 7 - w, cy - 18], [cx - 7 - w, cy + 4], [cx - w / 2, cy - 28], [cx - w / 2, cy + 14]]
       .find(([x, y]) => x > pl && x + w < W && !boitesR.some(([bx, by, bw, bh]) => x < bx + bw && x + w > bx && y < by + bh && y + 14 > by));
     if (pos) boitesR.push([pos[0], pos[1], w, 14]);
-    return `<circle cx="${cx}" cy="${cy}" r="4.5" fill="${c}"/>${pos ? `<text x="${pos[0]}" y="${pos[1] + 12}" style="fill:${c};font-weight:600">${esc(txt)}</text>` : ''}`; }).join('');
+    const forme = p.div ? `<rect x="${cx - 5}" y="${cy - 5}" width="10" height="10" fill="${c}" transform="rotate(45 ${cx} ${cy})"/>`
+      : `<path d="M${cx},${cy - 7}L${cx + 2},${cy - 2}L${cx + 7},${cy - 2}L${cx + 3},${cy + 1.5}L${cx + 4.5},${cy + 7}L${cx},${cy + 3.5}L${cx - 4.5},${cy + 7}L${cx - 3},${cy + 1.5}L${cx - 7},${cy - 2}L${cx - 2},${cy - 2}Z" fill="${c}"/>`;
+    return `${forme}${pos ? `<text x="${pos[0]}" y="${pos[1] + 12}" style="fill:${c};font-weight:600">${esc(txt)}</text>` : ''}`; }).join('');
   const marque = (p, c, l) => p ? `<circle cx="${X(p.s)}" cy="${Y(p.r)}" r="6.5" fill="${c}" stroke="var(--bg)" stroke-width="2"/><text x="${X(p.s) + 9}" y="${Y(p.r) + 4}" style="font-weight:600;fill:var(--ink)">${l}</text>` : '';
   $('#e-graphe').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" style="display:block;width:100%;height:auto;font:12px Inter,sans-serif;fill:var(--mut)"><defs><marker id="e-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--rouge)"/></marker><clipPath id="e-clip"><rect x="${pl}" y="${pt}" width="${W - pl - pr}" height="${H - pt - pb}"/></clipPath></defs>${grille}${lmc}<path clip-path="url(#e-clip)" d="${courbe}" fill="none" stroke="var(--sky)" stroke-width="3"/>${courbe2}${pts}${ptsR}${marque(F.minvar, 'var(--up)', t('e_minvar_c'))}${marque(T, 'var(--or)', t('e_tangent_c'))}${marque(actuel, 'var(--ink)', t('e_actuel_c'))}${propose ? `${actuel ? `<line x1="${X(actuel.s)}" y1="${Y(actuel.r)}" x2="${X(propose.s)}" y2="${Y(propose.r)}" stroke="var(--rouge)" stroke-width="2" marker-end="url(#e-fl)"/>` : ''}<circle cx="${X(propose.s)}" cy="${Y(propose.r)}" r="7" fill="var(--rouge)" stroke="var(--bg)" stroke-width="2"/><text x="${X(propose.s) - 9}" y="${Y(propose.r) - 10}" text-anchor="end" style="font-weight:700;fill:var(--rouge)">${t('e_propose_c')}</text>` : ''}</svg>`
     + `<label class="chk" style="margin-top:6px"><input type="checkbox" id="e-complet" ${complet ? 'checked' : ''}> ${t('e_complet')}</label>`
     + (horsCadre.length ? `<p class="chl mut">${t('e_hors_cadre', { n: horsCadre.length, x: nb(xMax * 100, 0), l: esc(horsCadre.slice(0, 12).join(', ')) })}</p>` : '')
-    + `<p class="chl">${t('e_axes')}</p>` + (F2 ? `<p class="chl" style="color:var(--rouge)">${t('e_rouge', { l: rouges.filter(r => !r.div).map(r => r.tk + ' ★').join(', ') || '—', d: rouges.filter(r => r.div).map(r => r.tk + ' ◆').join(', ') || '—', g: pc(F2.gain) })}</p>` : '');
+    + `<p class="chl">${t('e_axes')}</p>`
+    + (rouges && rouges.length ? (() => { const g = rouges.filter(r => GAUCHE.has(r.tk));
+        return `<p class="chl" style="font-weight:600">${g.length ? t('e_gauche', { l: g.map(r => `${esc(r.tk)} ${r.div ? '◆' : '★'} (${pc(r.s)} · ${pc(r.r)})`).join(', ') }) : t('e_gauche_rien')}</p>`; })() : '')
+    + (F2 ? `<p class="chl" style="color:var(--rouge)">${t('e_rouge', { l: rouges.filter(r => !r.div).map(r => r.tk + ' ★').join(', ') || '—', d: rouges.filter(r => r.div).map(r => r.tk + ' ◆').join(', ') || '—', g: pc(F2.gain) })}</p>` : '');
 }
 
 function poidsActuels(tk) {
@@ -509,6 +514,22 @@ function rendu() {
   const esp = (serie, tk) => { if (!prosp) return ECO.moy(serie) * 52;
     const b = ECO.mco(serie, M).b, v = VU.get(tk), p = potRobuste(v);
     return rf + Math.max(0, b) * 0.05 + (p == null ? 0 : Math.max(-50, Math.min(100, p)) / 100 / 5); };
+  // Titres À GAUCHE de ta frontière bleue (moins de risque que tes meilleures combinaisons pour le même rendement
+  // attendu) : on les cherche dans tout l'univers, puis on garde en priorité les sous-évalués ★ et les FNB ◆
+  { const C0 = ECO.covariance(X, opt.lw !== false), S0 = C0.S.map(r => r.map(v => v * 52)), F0 = ECO.frontiere(S0, X.map((a, i) => esp(a, choix[i])), rf, !!opt.court, 40);
+    if (F0) {
+      const pts = F0.pts.filter(q => q.r >= F0.minvar.r - 1e-9).sort((a, b) => a.r - b.r);
+      const sF = r => { if (r <= pts[0].r) return pts[0].s; for (let i = 0; i < pts.length - 1; i++) if (r <= pts[i + 1].r) { const a = pts[i], b = pts[i + 1]; return a.s + (b.s - a.s) * (r - a.r) / ((b.r - a.r) || 1); } return -Infinity; };
+      const ev = CANDS.map(c => { const s = ECO.ecart(c.r) * Math.sqrt(52), m = esp(c.r, c.tk); return { ...c, s, m, ecart: sF(m) - s }; }).filter(c => c.ecart > 0.005 && isFinite(c.s) && c.s > 0);
+      const fnb = tk => idx.get(tk)?.s === 'FNB', orRe = /GLD|IAU|CGL|PHYS|SGOL|GOLD|SLV|XGD/i;
+      const etG = ev.filter(c => !fnb(c.tk) && sousEvalG(VU.get(c.tk))).sort((a, b) => b.ecart - a.ecart).slice(0, 5);
+      const divG = ev.filter(c => fnb(c.tk) && !orRe.test(c.tk)).sort((a, b) => (b.m - rf) / b.s - (a.m - rf) / a.s).slice(0, 3);
+      GAUCHE = new Set([...etG, ...divG].map(c => c.tk));
+      const anciens = IDEES_GRAPHE.filter(d => !GAUCHE.has(d.tk));
+      const et = [...etG.map(c => ({ tk: c.tk, r: c.r, gauche: true })), ...anciens.filter(d => !d.div)].slice(0, 5);
+      const dv = [...divG.map(c => ({ tk: c.tk, r: c.r, div: true, gauche: true })), ...anciens.filter(d => d.div)].slice(0, 3);
+      IDEES_GRAPHE = [...et, ...dv];
+    } }
   const rougeOn = opt.rouge !== false && IDEES_GRAPHE.length > 0;
   const Xall = rougeOn ? [...X, ...IDEES_GRAPHE.map(d => d.r)] : X;
   const C = ECO.covariance(Xall, opt.lw !== false), Sall = C.S.map(r => r.map(v => v * 52)), k0 = X.length;
