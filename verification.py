@@ -1,0 +1,204 @@
+"""
+Contrôleur indépendant de la valorisation (étape du workflow après valorisation.py et donnees_portefeuille.py).
+
+Il ne fait pas confiance à valorisation.py : il refait le DCF à partir d'une AUTRE source et avec ses propres paramètres.
+  - flux : comptes annuels déposés à la SEC (XBRL, 10-K/20-F/40-F) pour les actions américaines ; comptes annuels Yahoo
+    ailleurs (source moins indépendante : c'est dit dans l'app) ;
+  - flux de départ : moyenne des 3 derniers exercices, rémunération en actions DÉDUITE (l'app part des 12 derniers mois) ;
+  - bêta : régression sur les cours hebdomadaires de prix.json (l'app prend celui de Yahoo) ;
+  - croissance : la plus basse entre celle de l'app et la croissance annuelle des revenus sur 3 ans, 10 % au plus.
+Il complète docs/valeur_univers.json : `ctrl` (résultat et alertes) et déduit la rémunération en actions du DCF de l'app.
+Un titre dont le potentiel recalculé est sous +10 % perd sa ★ (manques() dans econometrie.js).
+
+Utilisation : python verification.py            (tout)
+              python verification.py --titres INTU,PFE
+"""
+
+import argparse
+import json
+import os
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+import pandas as pd
+import requests
+import yfinance as yf
+
+from valorisation import facteur, ligne_etat
+
+UA = {"User-Agent": "Finance-Radar olivierqc1@users.noreply.github.com"}
+ETIQUETTES = {
+    "cfo": ["NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"],
+    "capex": ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets",
+              "PaymentsForCapitalImprovements", "PaymentsToAcquireOtherPropertyPlantAndEquipment"],
+    "sbc": ["ShareBasedCompensation", "AllocatedShareBasedCompensationExpense"],
+    "rev": ["RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues", "SalesRevenueNet",
+            "RevenueFromContractWithCustomerIncludingAssessedTax"],
+}
+
+
+def annuels(faits: dict, etiquettes: list[str]) -> dict[str, tuple[float, str]]:
+    """{fin d'exercice: (valeur, numéro du dépôt)} : périodes d'un an des rapports annuels ; dernier dépôt retenu,
+    et la première étiquette de la liste l'emporte pour un même exercice."""
+    out = {}
+    for e in etiquettes:
+        lignes = {}
+        for x in faits.get("facts", {}).get("us-gaap", {}).get(e, {}).get("units", {}).get("USD", []):
+            if not x.get("start") or x.get("form", "").split("/")[0] not in ("10-K", "20-F", "40-F"):
+                continue
+            if not 340 <= (pd.Timestamp(x["end"]) - pd.Timestamp(x["start"])).days <= 380:
+                continue
+            if x["end"] not in lignes or x["filed"] > lignes[x["end"]]["filed"]:
+                lignes[x["end"]] = x
+        for fin, x in lignes.items():
+            out.setdefault(fin, (float(x["val"]), x["accn"]))
+    return out
+
+
+def comptes_sec(faits: dict, cik: int, n: int = 4) -> dict | None:
+    """Exercices [{a, cfo, capex, sbc, rev}] du plus récent au plus ancien, et lien vers le dépôt."""
+    s = {k: annuels(faits, v) for k, v in ETIQUETTES.items()}
+    fins = sorted(s["cfo"], reverse=True)[:n]
+    if not fins or not s["capex"].get(fins[0]):          # capex introuvable : pas de contrôle plutôt qu'un contrôle faux
+        return None
+    ans = [{"a": f[:10], "cfo": s["cfo"][f][0], "capex": abs(s["capex"][f][0]), "sbc": s["sbc"].get(f, (0.0,))[0],
+            "rev": s["rev"].get(f, (None,))[0]} for f in fins if f in s["capex"]]
+    depot = s["cfo"][fins[0]][1]
+    return {"src": "SEC", "url": f"https://www.sec.gov/Archives/edgar/data/{cik}/{depot.replace('-', '')}/{depot}-index.htm", "ans": ans}
+
+
+def comptes_yahoo(tk: str, n: int = 4) -> dict | None:
+    try:
+        t = yf.Ticker(tk)
+        cf, res = t.cashflow, t.income_stmt
+    except Exception:
+        return None
+    cfo, capex = ligne_etat(cf, "Operating Cash Flow", "Cash Flow From Continuing Operating Activities"), ligne_etat(cf, "Capital Expenditure")
+    if cfo is None or capex is None or not len(cfo) or cfo.index[0] not in capex.index:
+        return None
+    sbc, rev = ligne_etat(cf, "Stock Based Compensation"), ligne_etat(res, "Total Revenue", "Operating Revenue")
+    val = lambda s, d, defaut: float(s[d]) if s is not None and d in s.index else defaut
+    return {"src": "Yahoo", "url": f"https://finance.yahoo.com/quote/{tk}/cash-flow/",
+            "ans": [{"a": str(d)[:10], "cfo": float(cfo[d]), "capex": abs(float(capex[d])), "sbc": val(sbc, d, 0.0), "rev": val(rev, d, None)}
+                    for d in cfo.index[:n] if d in capex.index]}
+
+
+def beta_regression(cours: list, marche: list, n: int = 260) -> float | None:
+    """β hebdomadaire sur n semaines (rendements communs), sans passer par Yahoo."""
+    r = pd.DataFrame({"y": cours, "x": marche}, dtype=float).pct_change(fill_method=None).replace([np.inf, -np.inf], np.nan).dropna().tail(n)
+    return float(r["y"].cov(r["x"]) / r["x"].var()) if len(r) >= 100 else None
+
+
+def controler(v: dict, c: dict, beta: float | None, aujourdhui=None) -> dict | None:
+    """Refait le DCF du titre `v` (ligne de valeur_univers.json, avec `calc`) à partir des comptes `c`."""
+    k, ans = v["calc"], c["ans"]
+    jour = pd.Timestamp(aujourdhui) if aujourdhui else pd.Timestamp.now()
+    if not ans or (jour - pd.Timestamp(ans[0]["a"])).days > 550:
+        return None
+    libre = [(a["cfo"] - a["capex"] - a["sbc"]) * k["tx"] for a in ans[:3]]
+    flux = float(np.mean(libre))
+    b = 0.67 * (beta if beta is not None and beta > 0 else k["beta"]) + 0.33
+    ke = float(np.clip(k["rf"] / 100 + b * k["prime"] / 100, 0.07, 0.14))
+    revs, tcam = [a["rev"] for a in ans if a["rev"]], None
+    if len(revs) >= 2 and revs[-1] > 0:
+        tcam = (revs[0] / revs[-1]) ** (1 / (len(revs) - 1)) - 1
+    g = float(np.clip(min(x for x in (tcam, v["g0"] / 100) if x is not None), -0.05, 0.10))
+    pot = round((flux * facteur(g, ke, k["gt"] / 100) / k["cap"] - 1) * 100, 1) if flux > 0 else -100.0
+    alertes, dernier = [], (ans[0]["cfo"] - ans[0]["capex"]) * k["tx"]
+    if k.get("hist") and (dernier <= 0 or abs(k["hist"] / dernier - 1) > 0.30):
+        alertes.append("flux")                            # le FCF de Yahoo ne ressemble pas à celui des comptes publiés
+    if dernier > 0 and ans[0]["sbc"] * k["tx"] / dernier > 0.15:
+        alertes.append("sbc")
+    if abs(ke * 100 - v["ke"]) > 1.5:
+        alertes.append("ke")
+    if min(libre) < 0.5 * max(libre):
+        alertes.append("instable")
+    return {"src": c["src"], "url": c["url"], "ans": ans, "flux": round(flux), "beta": None if beta is None else round(beta, 2),
+            "ke": round(ke * 100, 1), "g": round(g * 100, 1), "tcam": None if tcam is None else round(tcam * 100, 1),
+            "pot": pot, "alertes": alertes}
+
+
+def deduire_sbc(v: dict, sbc: float) -> None:
+    """Retire la rémunération en actions du flux de l'app : c'est un vrai coût (dilution), que le FCF de Yahoo ignore."""
+    k = v["calc"]
+    if k.get("sbc") is not None or not k.get("fcf") or v.get("fcfe") is None:
+        return
+    k["sbc"], net = round(sbc), k["fcf"] - sbc
+    v["fcfe"] = round(((1 + v["fcfe"] / 100) * net / k["fcf"] - 1) * 100, 1) if net > 0 else -100.0
+    bas = min(x for x in (k.get("hist"), k.get("prosp"), k["fcf"]) if x and x > 0)
+    if v.get("inverse") is not None:
+        v["inverse"] = round(((1 + v["inverse"] / 100) * (bas - sbc) / bas - 1) * 100, 1) if bas > sbc else -100.0
+    pots = [x for x in (v["fcfe"], v.get("ddm"), v.get("analystes")) if x is not None and x <= 100]
+    v["pot"] = round(float(np.median(pots)), 1) if pots else None
+
+
+def lire_sec(cik: int) -> dict | None:
+    for essai in range(3):
+        try:
+            r = requests.get(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json", headers=UA, timeout=40)
+            time.sleep(0.4)                                # la SEC accepte 10 requêtes par seconde au plus
+            if r.status_code == 200:
+                return r.json()
+            if r.status_code == 404:
+                return None
+        except (requests.RequestException, ValueError):
+            pass
+        time.sleep(2 + 3 * essai)
+    return None
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--dossier", default="docs")
+    p.add_argument("--titres", default="", help="seulement ces titres (séparés par des virgules)")
+    a = p.parse_args()
+    chemin = os.path.join(a.dossier, "valeur_univers.json")
+    with open(chemin, encoding="utf-8") as fh:
+        D = json.load(fh)
+    with open(os.path.join(a.dossier, "prix.json"), encoding="utf-8") as fh:
+        P = json.load(fh)
+    spy = P["reperes"]["SPY"]
+    voulus = set(filter(None, a.titres.split(",")))
+    titres = [v for v in D["titres"] if v.get("calc") and v.get("fcfe") is not None and (not voulus or v["t"] in voulus)]
+    try:
+        r = requests.get("https://www.sec.gov/files/company_tickers.json", headers=UA, timeout=40)
+        r.raise_for_status()
+        ciks = {x["ticker"]: x["cik_str"] for x in r.json().values()}
+    except (requests.RequestException, ValueError) as e:
+        print(f"SEC injoignable ({e}) : contrôle sur les comptes annuels Yahoo")
+        ciks = {}
+
+    def un(v):
+        try:
+            tk, c = v["t"], None
+            if "." not in tk and tk in ciks:
+                faits = lire_sec(ciks[tk])
+                c = comptes_sec(faits, ciks[tk]) if faits else None
+            # hors SEC : Yahoo limite les requêtes → seulement les titres qui pourraient être proposés
+            if c is None and (v.get("decote") or 1) <= 0 and (v.get("pot") or 0) >= 0:
+                c = comptes_yahoo(tk)
+            if not c or not c["ans"]:
+                return
+            deduire_sbc(v, c["ans"][0]["sbc"] * v["calc"]["tx"])
+            if v["base"] != "evenement":                   # scission, fusion : l'historique décrit une autre entreprise
+                v["ctrl"] = controler(v, c, beta_regression(P["cours"][tk], spy) if P["cours"].get(tk) else None)
+        except Exception as e:
+            print(f"{v['t']} : contrôle impossible ({type(e).__name__} {e})")
+
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        list(ex.map(un, titres))
+    faits = [v for v in titres if v.get("ctrl")]
+    D["controle"] = {"n": len(titres), "faits": len(faits), "sec": sum(v["ctrl"]["src"] == "SEC" for v in faits)}
+    print(D["controle"])
+    for v in faits:
+        if v["t"] in ("INTU", "PFE", "CRM", "GIB-A.TO", "BCE.TO", "ABX.TO") or v["t"] in voulus:
+            print(v["t"], "app", v["fcfe"], "contrôle", {x: y for x, y in v["ctrl"].items() if x not in ("ans", "url")}, v["calc"])
+    with open(chemin, "w", encoding="utf-8") as fh:
+        json.dump(D, fh, ensure_ascii=False, separators=(",", ":"))
+    if titres and not faits:
+        raise RuntimeError("Aucun titre contrôlé")
+
+
+if __name__ == "__main__":
+    main()

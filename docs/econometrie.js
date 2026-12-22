@@ -13,6 +13,12 @@ function dcfPrudent(pot, g0, ke) {
   const g = g0 / 100, k = ke / 100, g2 = g > 0 ? Math.min(g / 2, 0.05) : g;
   return ((1 + pot / 100) * facteurDcf(g2, k + 0.01) / facteurDcf(g, k) - 1) * 100;
 }
+// Projection année par année : mêmes hypothèses que facteurDcf(), détaillées pour être vérifiées à la main
+function projection(flux, g0, k, gt = 0.025, n = 10) {
+  const l = []; let f = flux, va = 0;
+  for (let i = 1; i <= n; i++) { const g = g0 + (gt - g0) * (i - 1) / (n - 1); f *= 1 + g; const a = f / (1 + k) ** i; va += a; l.push({ i, g, f, a }); }
+  const vt = f * (1 + gt) / (k - gt), vta = vt / (1 + k) ** n; return { l, va, vt, vta, total: va + vta };
+}
 const moy = a => a.reduce((s, x) => s + x, 0) / a.length;
 const ecart = a => { const m = moy(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
 function phi(x) {                         // fonction de répartition de la loi normale (Abramowitz-Stegun 7.1.26)
@@ -321,7 +327,7 @@ function horsEchantillon(R, M, rf, regles, cap, est = 156, pas = 13) {
   }
   return { out, dates };
 }
-return { facteurDcf, dcfPrudent, optFacteurs, chow, signalTest, volTest, moyNW, sharpeTest, plafonner, horsEchantillon, moy, ecart, phi, pval, stats, mco, mcoMulti, cibles, diversifier, idees, attribution, moment, inverse, covariance, simplexe, optLong, frontiere, point };
+return { facteurDcf, projection, dcfPrudent, optFacteurs, chow, signalTest, volTest, moyNW, sharpeTest, plafonner, horsEchantillon, moy, ecart, phi, pval, stats, mco, mcoMulti, cibles, diversifier, idees, attribution, moment, inverse, covariance, simplexe, optLong, frontiere, point };
 })();
 
 if (typeof module !== 'undefined') module.exports = ECO;
@@ -654,6 +660,7 @@ const potRobuste = v => { if (!v) return null; const evt = EVT[v.t] && v.base !=
 const potPrudent = v => { if (!v) return null; const l = [];
   if (!v.fin && !EVT[v.t] && v.fcfe != null) l.push(v.ke != null ? ECO.dcfPrudent(v.fcfe, v.g0 || 0, v.ke) : v.fcfe);
   if (!EVT[v.t] && v.ddm != null) l.push(v.ddm); if (v.analystes != null) l.push(v.analystes);
+  if (!v.fin && !EVT[v.t] && v.ctrl) l.push(v.ctrl.pot);   // contrôleur indépendant (verification.py)
   return l.length ? Math.min(...l) : null; };
 // Potentiel utilisé dans TOUS les rendements attendus : un potentiel positif est ramené au potentiel prudent (0 au moins) ;
 // un potentiel négatif est gardé tel quel.
@@ -687,7 +694,7 @@ const manques = v => { if (!v || EVT[v.t]) return ['evt']; const l = [], p = pot
   if (v.decote == null || v.decote > 0) l.push('cher');
   if (voix(v) < 2) l.push('voix');
   if (!peNormal(v)) l.push('pe'); if (!testInverse(v)) l.push('inverse'); if (v.base === 'revision') l.push('revision');
-  if (p == null || p < 10) l.push('pot'); else if (!(potPrudent(v) >= 10)) l.push('prudent');
+  if (p == null || p < 10) l.push('pot'); else if (!v.fin && v.ctrl && v.ctrl.pot < 10) l.push('controle'); else if (!(potPrudent(v) >= 10)) l.push('prudent');
   return l; };
 const sousEvalG = v => !!v && manques(v).length === 0;
 // Règle d'Olivier : ne jamais proposer une action plus chère que son secteur, ni jugée sur une seule méthode, ni surévaluée,
@@ -698,6 +705,32 @@ const proposable = f => { if (!estAct(f) || !VU.size) return true; const v = VU.
 // Qui sont les analystes : nombre, fourchette des cibles, cabinets (données du relevé, absentes des anciens fichiers)
 const quiAnalystes = v => { if (!v || v.an_n == null) return ''; const f = x => x == null ? '—' : (x > 0 ? '+' : '') + nb(x, 0) + ' %';
   return `<div class="mut" style="font-size:13px">${t('an_detail', { n: v.an_n, b: f(v.an_bas), h: f(v.an_haut) })}${v.an_n < 5 ? ' ' + t('an_peu') : ''}${v.cabinets?.length ? '<br>' + t('an_cab') + ' ' + v.cabinets.map(([n, p]) => `${esc(n)} ${f(p)}`).join(' · ') : ''}</div>`; };
+const btnCalcul = v => v && !v.fin && v.fcfe != null ? `<button class="lien" data-calc="${esc(v.t)}" style="font-size:13px">${t('cd_lien')}</button> · ` : '';
+const ctrlTxt = v => !v || v.fin || v.fcfe == null ? '' : `<div class="mut" style="font-size:13px">${v.ctrl ? `<span class="${v.ctrl.pot >= 10 ? 'pos' : 'neg'}">${v.ctrl.pot >= 10 ? '✓' : '✗'} ${t('ct_court', { p: sg0(v.ctrl.pot), s: t('ct_src_' + v.ctrl.src) })}</span>` : t('ct_absent')}</div>`;
+// Panneau « Vérifier un calcul » : le DCF de n'importe quel titre évalué, chaque chiffre avec sa source, puis le contrôle indépendant
+function calculHtml(defaut) {
+  const l = [...VU.values()].filter(v => !v.fin && v.fcfe != null && idx.has(v.t)).map(v => v.t).sort(); if (!l.length) return '';
+  const tk = l.includes(opt.calc) ? opt.calc : l.includes(defaut) ? defaut : l[0], v = VU.get(tk), k = v.calc, c = v.ctrl;
+  const A = (u, x) => `<a href="${u}" target="_blank" rel="noopener">${x}</a>`, y = 'https://finance.yahoo.com/quote/' + encodeURIComponent(tk) + '/';
+  const tete = `<div class="panel" id="e-calc" style="margin-bottom:20px"><div class="ph"><h2>${t('cd_titre')}</h2></div><p class="mut" style="margin-top:0">${t('cd_intro')}</p>
+    <label class="chk">${t('at_choisir')} <select id="e-calc-sel">${l.map(x => `<option value="${esc(x)}" ${x === tk ? 'selected' : ''}>${esc(x)} ${esc((idx.get(x).n || '').slice(0, 24))}</option>`).join('')}</select></label>`;
+  if (!k) return tete + `<p class="mut">${t('cd_bientot')}</p></div>`;
+  const md = x => nb(x / 1e9, 2) + ' ' + t('cd_md') + ' ' + esc(k.dev), net = k.fcf - (k.sbc || 0), adj = 0.67 * k.beta + 0.33, brut = k.rf + adj * k.prime;
+  const p = ECO.projection(net, v.g0 / 100, v.ke / 100, k.gt / 100), H = x => `<h3 style="margin:16px 0 4px">${x}</h3>`;
+  const tab = (th, tr) => `<div class="scroll"><table class="ptab"><thead><tr>${th.map((x, i) => `<th${i ? ' class="n"' : ''}>${x}</th>`).join('')}</tr></thead><tbody>${tr.map(r => `<tr>${r.map((x, i) => `<td${i ? ' class="n"' : ''}>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  return tete + H('1. ' + t('cd_flux'))
+    + `<p style="margin:0">${t(v.base === 'historique' ? 'cd_flux_hist' : 'cd_flux_prev', { f: md(k.fcf) })} ${k.sbc != null ? t('cd_sbc', { s: md(k.sbc), n: md(net) }) : t('cd_sbc_non')} ${A(y + 'cash-flow/', t('src_cf'))}</p>`
+    + H('2. ' + t('cd_ke')) + `<p style="margin:0">${t('cd_ke_txt', { rf: nb(k.rf, 2), b: nb(k.beta, 2), a: nb(adj, 2), p: nb(k.prime, 1), ke: nb(v.ke, 1) })}${brut < 7 || brut > 14 ? ' ' + t('cd_ke_borne') : ''}</p>
+      <p class="mut" style="margin:4px 0 0">${t('cd_ke_src')} ${A('https://finance.yahoo.com/quote/%5ETNX/', t('cd_s_rf'))} · ${A(y + 'key-statistics/', t('cd_s_b'))} · ${A('https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/implpr.html', t('cd_s_p'))}</p>`
+    + H('3. ' + t('cd_proj')) + `<p style="margin:0 0 4px">${t('cd_proj_txt', { g: nb(v.g0, 1), gt: nb(k.gt, 1) })}</p>`
+    + (net > 0 ? tab([t('cd_an'), t('cd_g'), t('cd_f'), t('cd_va')], p.l.map(r => [r.i, nb(r.g * 100, 1) + ' %', nb(r.f / 1e9, 2), nb(r.a / 1e9, 2)]))
+      + H('4. ' + t('cd_res')) + `<p style="margin:0">${t('cd_res_txt', { a: md(p.va), vt: md(p.vta), q: nb(p.vta / p.total * 100, 0), tot: md(p.total), cap: md(k.cap), pot: sg0(v.fcfe) })}</p>` : `<p>${t('cd_negatif')}</p>`)
+    + H('5. ' + t('ct_titre')) + (c ? `<p style="margin:0 0 4px"><b class="${c.pot >= 10 ? 'pos' : 'neg'}">${t(c.pot >= 10 ? 'ct_oui' : 'ct_non', { p: sg0(c.pot), a: sg0(v.fcfe) })}</b> ${A(c.url, t('ct_lien_' + c.src))}</p>`
+      + tab([t('ct_ex'), t('ct_cfo'), t('ct_capex'), t('ct_sbc'), t('ct_libre')], c.ans.map(a => [a.a.slice(0, 7), nb(a.cfo / 1e9, 2), '−' + nb(a.capex / 1e9, 2), '−' + nb(a.sbc / 1e9, 2), `<b>${nb((a.cfo - a.capex - a.sbc) / 1e9, 2)}</b>`]))
+      + tab(['', t('ct_app'), t('ct_ctrl')], [[t('ct_l_flux'), md(net), md(c.flux)], ['β', nb(k.beta, 2), c.beta == null ? '—' : nb(c.beta, 2)], ['Ke', nb(v.ke, 1) + ' %', nb(c.ke, 1) + ' %'], [t('cd_g'), nb(v.g0, 1) + ' %', nb(c.g, 1) + ' %'], [`<b>${t('ct_l_pot')}</b>`, `<b>${sg0(v.fcfe)}</b>`, `<b>${sg0(c.pot)}</b>`]])
+      + (c.alertes.length ? `<ul style="margin:6px 0 0;padding-inline-start:1.2em">${c.alertes.map(x => `<li>${t('ct_a_' + x)}</li>`).join('')}</ul>` : `<p class="pos" style="margin:6px 0 0">${t('ct_a_rien')}</p>`) : `<p class="mut" style="margin:0">${t(v.base === 'evenement' ? 'ct_evt' : 'ct_absent')}</p>`)
+    + `<p class="alerte">${t('cd_note')}</p></div>`;
+}
 const methodes = v => [v.fin || v.fcfe == null || v.fcfe > 100 ? null : 'DCF', v.ddm == null || v.ddm > 100 ? null : t('mt_div'), v.analystes == null || v.analystes > 100 ? null : t('mt_ana')].filter(Boolean).join(' + ');
 // Validation économétrique minimale d'une idée ★ : pas de rupture structurelle (Chow) ni d'α MEDAF négatif significatif
 const valide = (r, M) => { try { if (ECO.chow(r, M).p < 0.05) return false; const m = ECO.mco(r, M); return !(m.a < 0 && m.p_a < 0.05); } catch (e) { return true; } };
@@ -742,15 +775,15 @@ function pistes(X, w, ok, base, total, M, rf) {
     const L = (lib, txt) => `<div style="margin-top:4px"><b>${lib} :</b> ${txt}</div>`;
     return `<div style="border-top:1px solid var(--line);padding:10px 0"><div><b style="font-size:17px">${esc(d.tk)}${sousEvalG(v) ? ' <span style="color:var(--rouge)">★</span>' : ''}</b> <span class="mut">${esc(f.n || '')} · ${esc(tg(f.s || ''))}</span>`
       + L(t('i2_prix'), t('i2_prix_txt', { pe: v.pe ? nb(v.pe, 0) + '×' : '—', ps: v.pe_sect ? nb(v.pe_sect, 0) + '×' : '—', d: v.decote == null ? '—' : Math.abs(Math.round(v.decote)) + ' % ' + t(cher ? 'i2_moins' : 'i2_plus'), m: methodes(v), pp: potPrudent(v) == null ? '—' : sg(potPrudent(v)), p: p == null ? '—' : sg(p), a: v.analystes == null ? '—' : sg(v.analystes) }))
-      + quiAnalystes(v)
+      + quiAnalystes(v) + ctrlTxt(v)
       + (v.inverse != null ? L(t('i2_inverse'), t(v.inverse >= 20 ? 'i2_inverse_ok' : 'i2_inverse_non', { m: sg(v.inverse) })) : '')
       + L(t('i2_lien'), t('i2_lien_txt', { c: nb(d.corr, 2), n: t('i2_c_' + corrNiv) }))
       + L(t('i2_effet'), t('i2_effet_txt', { r0: pc(d.r_p), r: pc(d.r), v0: pc(d.vol0), v: pc(d.vol), s0: nb(d.sh0, 2), s: nb(d.sh, 2) }))
       + (EVT[d.tk] ? `<p class="alerte" style="margin:6px 0 0">${t('evt_alerte', { ty: t('evt_' + EVT[d.tk].type), d: EVT[d.tk].date })}</p>` : '')
       + `<div style="margin-top:6px" class="${potOk && risqueBaisse ? 'pos' : ''}"><b>→ ${verdict}</b></div></div>`
-      + `<button class="btn sec" style="min-height:32px;width:auto;display:inline-block;margin-top:6px;padding:4px 14px" data-essai="${esc(d.tk)}">${t('d_essayer')}</button> ${btnEcarter(d.tk)}</div>`; };
+      + `<button class="btn sec" style="min-height:32px;width:auto;display:inline-block;margin-top:6px;padding:4px 14px" data-essai="${esc(d.tk)}">${t('d_essayer')}</button> ${btnCalcul(v)}${btnEcarter(d.tk)}</div>`; };
   const blocI = VU.size ? `<div style="margin-bottom:16px"><h3 style="font:600 16px Outfit,Inter,sans-serif;margin:0 0 4px">${COURS.aide('idees', t('i_titre'))}</h3><p class="mut" style="margin:0 0 6px">${t('i_intro', { rp: toutes.length ? pc(toutes[0].r_p) : '—', v: toutes.length ? pc(toutes[0].vol0) : '—' })}</p>${I.length ? I.map(ligneI).join('') : `<p class="mut">${t('i_aucune', { n: evalues.length })}</p>`}
-    ${presque.length ? `<h3 style="font:600 15px Outfit,Inter,sans-serif;margin:16px 0 2px">${t('pq_titre')}</h3><p class="mut" style="margin:0 0 4px">${t('pq_intro')}</p>${presque.map(x => `<div style="border-top:1px solid var(--line);padding:8px 0"><b>${esc(x.tk)}</b>${pastilleCdr(x.tk)} <span class="mut">${esc(idx.get(x.tk)?.n || '')}</span><div style="font-size:14px">${t('pq_' + x.m[0])}</div><div class="mut" style="font-size:13px">${t('pq_val', { p: sg0(potRobuste(x.v)), pp: sg0(potPrudent(x.v)), pe: x.v.pe ? nb(x.v.pe, 0) + '×' : '—', ps: x.v.pe_sect ? nb(x.v.pe_sect, 0) + '×' : '—' })}</div><div class="mut" style="font-size:13px">${t('pq_detail', { d: x.v.fin || x.v.fcfe == null ? '—' : sg0(x.v.fcfe), m: x.v.ddm == null ? '—' : sg0(x.v.ddm), a: x.v.analystes == null ? '—' : sg0(x.v.analystes) })}</div>${quiAnalystes(x.v)}${btnEcarter(x.tk)}</div>`).join('')}` : ''}</div>` : `<p class="mut">${t('i_bientot')}</p>`;
+    ${presque.length ? `<h3 style="font:600 15px Outfit,Inter,sans-serif;margin:16px 0 2px">${t('pq_titre')}</h3><p class="mut" style="margin:0 0 4px">${t('pq_intro')}</p>${presque.map(x => `<div style="border-top:1px solid var(--line);padding:8px 0"><b>${esc(x.tk)}</b>${pastilleCdr(x.tk)} <span class="mut">${esc(idx.get(x.tk)?.n || '')}</span><div style="font-size:14px">${t('pq_' + x.m[0])}</div><div class="mut" style="font-size:13px">${t('pq_val', { p: sg0(potRobuste(x.v)), pp: sg0(potPrudent(x.v)), pe: x.v.pe ? nb(x.v.pe, 0) + '×' : '—', ps: x.v.pe_sect ? nb(x.v.pe_sect, 0) + '×' : '—' })}</div><div class="mut" style="font-size:13px">${t('pq_detail', { d: x.v.fin || x.v.fcfe == null ? '—' : sg0(x.v.fcfe), m: x.v.ddm == null ? '—' : sg0(x.v.ddm), a: x.v.analystes == null ? '—' : sg0(x.v.analystes) })}</div>${quiAnalystes(x.v)}${ctrlTxt(x.v)}${btnCalcul(x.v)}${btnEcarter(x.tk)}</div>`).join('')}` : ''}</div>` : `<p class="mut">${t('i_bientot')}</p>`;
   return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${COURS.aide('correl', t('d_titre'))}</h2></div>${blocI}<p class="mut" style="margin-top:0">${t('d_intro')}</p>
     <label class="chk" style="margin-bottom:8px"><input type="checkbox" id="e-sousval" ${opt.sousval ? 'checked' : ''}> <span>${t('v_filtre')}</span> ${COURS.aide('sousval', '?')}</label>
     <div class="two">${bloc(t('d_fnb'), L.filter(d => estFnb(d.tk)))}${bloc(t('d_actions'), L.filter(d => !estFnb(d.tk) && (!opt.sousval || sousEval(VU.get(d.tk)))))}</div><p class="mut">${t('d_note')}</p></div>`;
@@ -1004,7 +1037,7 @@ function rendu() {
     + `<tr><td><b>${t('e_vol')}</b></td>${port.map(([, p]) => `<td><b>${pc(p.s)}</b></td>`).join('')}</tr>`
     + `<tr><td><b>Sharpe</b></td>${port.map(([, p]) => `<td><b>${nb((p.r - rf) / p.s, 2)}</b></td>`).join('')}</tr></tbody></table>`;
   const htmlSf = sensibilites(X, Mx, fs, rfs, rf, wa, esp);
-  const nav = [['e-front', 'nav_front'], ['e-rec', 'nav_rec'], ['e-sf', 'nav_sf'], ['e-bt', 'nav_bt'], ['e-va', 'nav_va'], ['e-titre', 'nav_titre'], ['e-stats', 'nav_stats'], ['e-apt', 'nav_apt'], ['e-moment', 'nav_moment'], ['e-attrib', 'nav_attrib']];
+  const nav = [['e-front', 'nav_front'], ['e-rec', 'nav_rec'], ['e-calc', 'nav_calc'], ['e-sf', 'nav_sf'], ['e-bt', 'nav_bt'], ['e-va', 'nav_va'], ['e-titre', 'nav_titre'], ['e-stats', 'nav_stats'], ['e-apt', 'nav_apt'], ['e-moment', 'nav_moment'], ['e-attrib', 'nav_attrib']];
   $('#e-res').innerHTML = `
     <div class="seg" style="margin-bottom:12px;flex-wrap:wrap">${nav.map(([id, k]) => `<button data-aller="${id}">${t(k)}</button>`).join('')}</div>
     <div class="panel" id="e-front" style="margin-bottom:20px"><div class="ph"><h2>${A('markowitz', t('e_frontiere'))}</h2></div>
@@ -1021,6 +1054,7 @@ function rendu() {
     <div class="panel" id="e-va" style="margin-bottom:20px"><div class="ph"><h2>${t('va_titre')}</h2></div>
       <p style="margin-top:0">${t('va_intro')}</p><div id="e-va-res"><button class="btn" id="e-va-go">${t('bt_lancer')}</button></div></div>
     ${analyseTitre(res, fs, Mx, rfs, rf)}
+    ${calculHtml(IDEES_GRAPHE.find(d => !d.div)?.tk)}
     ${htmlPistes}
     <div class="panel" id="e-stats" style="margin-bottom:20px"><div class="ph"><h2>${t('e_stats', { ref: refTk === 'SPY' ? 'S&P 500 (SPY)' : 'Stoxx 600' })}</h2></div>
       <div class="scroll"><table class="ptab"><thead><tr><th>${t('c_titre')}</th><th class="n">${A('rendement', t('e_rend_ann'))}</th><th class="n">${A('volatilite', t('e_vol'))}</th><th class="n">${A('sharpe', 'Sharpe')}</th><th class="n">${A('mdd', t('e_mdd'))}</th><th class="n">${A('formes', t('e_asym'))}</th><th class="n">${A('formes', t('e_kurt'))}</th><th class="n">${A('jb', t('e_normal'))}</th><th class="n">${A('beta', 'β')}</th><th class="n">${A('alpha', 'α ' + t('e_annuel'))}</th><th class="n">${A('r2', 'R²')}</th><th class="n">${A('spec', t('e_vol_spec'))}</th></tr></thead><tbody>${ligneStats}</tbody></table></div>
@@ -1266,6 +1300,9 @@ $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-gard
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-prop-mode [data-p]'); if (!b) return; opt.prop = b.dataset.p; sauver(); rendu(); setTimeout(() => document.getElementById('e-prop')?.scrollIntoView({ block: 'start' }), 50); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-mode [data-m]'); if (!b) return; opt.mode = b.dataset.m; sauver(); rendu(); });
 $('#e-res').addEventListener('change', e => { const k = e.target.dataset?.flim; if (!k) return; opt.flim = { ...(opt.flim || {}), [k]: e.target.value }; if (!e.target.value) delete opt.flim[k]; sauver(); rendu(); setTimeout(() => document.getElementById('e-sf')?.scrollIntoView({ block: 'start' }), 50); });
+const allerCalcul = tk => { opt.calc = tk; sauver(); rendu(); setTimeout(() => document.getElementById('e-calc')?.scrollIntoView({ block: 'start' }), 60); };
+$('#e-res').addEventListener('click', e => { const b = e.target.closest('[data-calc]'); if (b) allerCalcul(b.dataset.calc); });
+$('#e-res').addEventListener('change', e => { if (e.target.id === 'e-calc-sel') allerCalcul(e.target.value); });
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-titre-sel') { opt.titre = e.target.value; sauver(); rendu(); setTimeout(() => document.getElementById('e-titre')?.scrollIntoView({ block: 'start' }), 50); } });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('[data-aller]'); if (!b) return; document.getElementById(b.dataset.aller)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-vue3d [data-v3]'); if (b) { opt.vue3d = b.dataset.v3 === '3d'; sauver(); rendu(); setTimeout(() => document.getElementById('e-vue3d')?.scrollIntoView({ block: 'center' }), 50); return; }

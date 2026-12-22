@@ -443,6 +443,7 @@ def valeur_rapide(tous: pd.DataFrame, med: pd.DataFrame, rf: float, prime: float
                   and pd.notna(d[c]) and pd.notna(m.get(c)) and m.get(c)]
         mod = modeles_valeur(d.to_dict(), {}, rf, prime, g_terminal)          # DDM seulement (pas d'états)
         cap, fcf = d.get("cap"), d.get("fcf")
+        tx = 1.0
         if not meme and pd.notna(fcf):         # FCF ramené dans la devise du cours
             tx = taux_change(d["devise_fin"], dev)
             fcf = fcf * tx if tx else None
@@ -457,6 +458,11 @@ def valeur_rapide(tous: pd.DataFrame, med: pd.DataFrame, rf: float, prime: float
             mod["fcfe"] = round((fcf * facteur(mod["g0"] / 100, mod["ke"] / 100, g_terminal) / cap - 1) * 100, 1)
         inverse = (marge_inverse(cap, fcf_hist, prosp, mod["ke"] / 100, g_terminal)
                    if "fcfe" in mod and not fin else None)
+        # tout ce qui sert au DCF, pour l'afficher pas à pas (« Vérifier un calcul ») et le faire contrôler par verification.py
+        arr = lambda x: None if x is None or pd.isna(x) else round(float(x))
+        calc = ({"fcf": arr(fcf), "hist": arr(fcf_hist), "prosp": arr(prosp), "cap": arr(cap), "dev": dev, "tx": tx or 1.0,
+                 "beta": round(float(d["beta"]), 2) if pd.notna(d.get("beta")) and d["beta"] > 0 else 1.0,
+                 "rf": round(rf * 100, 2), "prime": round(prime * 100, 2), "gt": round(g_terminal * 100, 2)} if "fcfe" in mod else None)
         analystes = round((d["cible"] / d["prix"] - 1) * 100, 1) if pd.notna(d["cible"]) and pd.notna(d["prix"]) and d["prix"] else None
         # potentiel = médiane DCF / DDM / cible des analystes (valeurs > 100 % écartées : presque toujours un exercice exceptionnel ou une donnée Yahoo fausse)
         pots = [v for v in (mod.get("fcfe"), mod.get("ddm"), analystes) if v is not None and v <= 100]
@@ -466,7 +472,7 @@ def valeur_rapide(tous: pd.DataFrame, med: pd.DataFrame, rf: float, prime: float
                     "pe_sect": m.get("pe_prevu") if pd.notna(d["pe_prevu"]) else m.get("pe"),
                     "fcfe": mod.get("fcfe"), "ddm": mod.get("ddm"), "ke": mod.get("ke"), "g0": mod.get("g0"),
                     "pot": round(float(np.median(pots)), 1) if pots else None,
-                    "analystes": analystes, "inverse": inverse, **detail_analystes(d)})
+                    "analystes": analystes, "inverse": inverse, "calc": calc, **detail_analystes(d)})
     return [{k: (None if isinstance(v, float) and np.isnan(v) else v) for k, v in o.items()} for o in out]
 
 

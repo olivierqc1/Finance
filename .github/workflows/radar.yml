@@ -65,6 +65,11 @@ jobs:
         continue-on-error: true
         run: python donnees_portefeuille.py
 
+      - name: Contrôle indépendant des DCF (comptes SEC)
+        id: controle
+        continue-on-error: true
+        run: python verification.py
+
       - name: Fiches des titres et calendrier des résultats
         id: fiches
         continue-on-error: true
@@ -93,7 +98,7 @@ jobs:
         if: always()
         env:
           ETAPES: >-
-            Relevé=${{ steps.releve.outcome }};Valorisation=${{ steps.valo.outcome }};Marché=${{ steps.marche.outcome }};Portefeuille=${{ steps.portefeuille.outcome }};Fiches=${{ steps.fiches.outcome }};Test historique=${{ steps.backtest.outcome }};Synthèse=${{ steps.synthese.outcome }};Liste de suivi=${{ steps.suivi.outcome }}
+            Relevé=${{ steps.releve.outcome }};Valorisation=${{ steps.valo.outcome }};Marché=${{ steps.marche.outcome }};Portefeuille=${{ steps.portefeuille.outcome }};Contrôle=${{ steps.controle.outcome }};Fiches=${{ steps.fiches.outcome }};Test historique=${{ steps.backtest.outcome }};Synthèse=${{ steps.synthese.outcome }};Liste de suivi=${{ steps.suivi.outcome }}
           LIEN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python bilan.py
 

@@ -136,3 +136,7 @@ console.log('test_econometrie : OK');
   if (!(ECO.dcfPrudent(20, -3, 9) < 20)) throw new Error('prudent');
   console.log('test DCF prudent : OK');
 }
+
+// Projection détaillée du DCF : même total que la formule condensée
+{ const p = ECO.projection(100, 0.12, 0.099); proche(p.total, 100 * ECO.facteurDcf(0.12, 0.099), 1e-6, 'projection DCF'); assert.equal(p.l.length, 10); proche(p.l[9].g, 0.025, 1e-9, 'croissance finale'); }
+console.log('projection DCF : OK');

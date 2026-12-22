@@ -7,6 +7,10 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-22
 
+**DCF rapide : rémunération en actions non déduite (Intuit et surtout les titres techno)**
+- Pourquoi : `valeur_rapide()` prenait le FCF de Yahoo tel quel, alors que la fiche déduit la rémunération en actions. Ce coût est réel (dilution) : le DCF et le DCF inversé étaient gonflés. Trouvé en rendant le calcul visible, à la demande d'Olivier.
+- Correction : `verification.py` la déduit (`deduire_sbc()`) pour les titres contrôlés, et refait tout le DCF à partir des comptes déposés à la SEC. Contrôle sous +10 % = pas de ★.
+
 **Test « méthodes qui se contredisent » trop sévère (Intuit)**
 - Pourquoi : un écart de plus de 50 points faisait perdre la ★ même quand toutes les méthodes étaient nettement positives (Intuit : DCF +93 %, analystes +29 %). C'est un désaccord sur l'ampleur, pas sur le sens. Remarque d'Olivier.
 - Correction : `coherent()` retiré. La méthode la plus basse, avec un DCF prudent, doit rester à +10 % ou plus (`potPrudent()`) : Charter (analystes −4 %) et Imperial Brands (+5 %) restent refusés.
