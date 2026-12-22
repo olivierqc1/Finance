@@ -46,7 +46,7 @@ FNB = [
     ("XEF.TO", "iShares EAFE (CAD)", "Actions", "Monde hors US"), ("ZAG.TO", "BMO Aggregate Bond (CAD)", "Obligations", "Canada"),
     # équivalents canadiens des FNB de New York (Olivier évite New York : pas de change à payer)
     ("XHY.TO", "iShares US High Yield couvert (CAD)", "Obligations", "États-Unis"), ("ZHY.TO", "BMO US High Yield couvert (CAD)", "Obligations", "États-Unis"),
-    ("ZTM.TO", "BMO Trésor US 5-10 ans (CAD)", "Obligations", "États-Unis"), ("ZTL.TO", "BMO Trésor US long terme (CAD)", "Obligations", "États-Unis"),
+    ("ZTM.NE", "BMO Trésor US 5-10 ans (CAD)", "Obligations", "États-Unis"), ("ZTL.NE", "BMO Trésor US long terme (CAD)", "Obligations", "États-Unis"),
     ("XSB.TO", "iShares obligations canadiennes court terme", "Obligations", "Canada"), ("VBAL.TO", "Vanguard Balanced 60/40 (CAD)", "Mixte", "Monde"),
     ("XMU.TO", "iShares MSCI Min Vol USA (CAD)", "Actions", "États-Unis"), ("VGG.TO", "Vanguard US Dividend Appreciation (CAD)", "Actions", "États-Unis"),
     ("XQLT.TO", "iShares MSCI USA Quality (CAD)", "Actions", "États-Unis"), ("XVLU.TO", "iShares MSCI USA Value (CAD)", "Actions", "États-Unis"),
