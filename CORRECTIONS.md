@@ -7,6 +7,11 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-22
 
+**Plus aucune idée pour monter le rendement après avoir écarté New York**
+- Pourquoi : (1) l'app n'évaluait aucune action canadienne ; (2) les ★ étaient cherchées parmi les 8 premières idées seulement, avant le filtre : une ★ achetable (Pfizer, CDR) restait cachée derrière des titres non ★.
+- Correction : `univers_canada.py` (≈ 80 actions du TSX, évaluées et avec cours) ; ★ cherchées dans toute la liste (`toutes` dans `pistes()`) ; bloc « Tes deux leviers » (`leviers()`).
+- Résultat du 22 décembre, relu à la main : aucune action canadienne n'a la ★. Les plus proches : CGI (DCF +86 %, analystes +6,5 % : méthodes en désaccord), BCE (DDM −1 %), Linamar (DCF +152 %, écarté), WSP (DCF inversé trop faible).
+
 **Un titre ajouté au portefeuille était encore proposé à l'achat**
 - Pourquoi : l'onglet Économétrie gardait sa liste de titres enregistrée (`opt.t`) et ne relisait le portefeuille qu'au changement de compte. Le nouveau titre restait une « idée » à 0 %, et tous les calculs partaient de l'ancien portefeuille.
 - Correction : `rendu()` compare les titres détenus à la dernière liste vue (`opt.detenus[compte]`) : achats ajoutés, ventes retirées.
