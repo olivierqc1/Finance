@@ -3,6 +3,16 @@
 // Tout est calculé dans le navigateur à partir des cours hebdomadaires de prix.json.
 // Les fonctions de calcul (objet ECO) sont pures : testées par tests/test_econometrie.mjs.
 const ECO = (() => {
+// Même formule que facteur() de valorisation.py : valeur d'un flux de 1, croissance g0 → gt en 10 ans puis Gordon
+function facteurDcf(g0, k, gt = 0.025, n = 10) {
+  let v = 0, f = 1; for (let i = 1; i <= n; i++) { f *= 1 + g0 + (gt - g0) * (i - 1) / (n - 1); v += f / (1 + k) ** i; }
+  return v + f * (1 + gt) / (k - gt) / (1 + k) ** n;
+}
+// Potentiel DCF (%) refait avec des hypothèses prudentes : croissance de départ ÷ 2 (5 % au plus ; une croissance négative est gardée), Ke + 1 pt
+function dcfPrudent(pot, g0, ke) {
+  const g = g0 / 100, k = ke / 100, g2 = g > 0 ? Math.min(g / 2, 0.05) : g;
+  return ((1 + pot / 100) * facteurDcf(g2, k + 0.01) / facteurDcf(g, k) - 1) * 100;
+}
 const moy = a => a.reduce((s, x) => s + x, 0) / a.length;
 const ecart = a => { const m = moy(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
 function phi(x) {                         // fonction de répartition de la loi normale (Abramowitz-Stegun 7.1.26)
@@ -311,7 +321,7 @@ function horsEchantillon(R, M, rf, regles, cap, est = 156, pas = 13) {
   }
   return { out, dates };
 }
-return { optFacteurs, chow, signalTest, volTest, moyNW, sharpeTest, plafonner, horsEchantillon, moy, ecart, phi, pval, stats, mco, mcoMulti, cibles, diversifier, idees, attribution, moment, inverse, covariance, simplexe, optLong, frontiere, point };
+return { facteurDcf, dcfPrudent, optFacteurs, chow, signalTest, volTest, moyNW, sharpeTest, plafonner, horsEchantillon, moy, ecart, phi, pval, stats, mco, mcoMulti, cibles, diversifier, idees, attribution, moment, inverse, covariance, simplexe, optLong, frontiere, point };
 })();
 
 if (typeof module !== 'undefined') module.exports = ECO;
@@ -451,7 +461,7 @@ function validation(X, Mx, fs, rfs) {
 const carte = (tk, lignes, effet) => { const f = idx.get(tk) || {};
   return `<div style="border-top:1px solid var(--line);padding:10px 0"><div><b>${esc(tk)}</b> <span class="mut">${esc(f.n || '')}</span></div>
     ${lignes.map(l => `<div class="mut" style="font-size:13px">${l}</div>`).join('')}${effet ? `<div style="font-size:14px;margin-top:2px">${effet}</div>` : ''}
-    <button class="btn sec" style="min-height:32px;width:auto;display:inline-block;margin-top:6px;padding:4px 14px" data-essai="${esc(tk)}">${t('d_essayer')}</button></div>`; };
+    <button class="btn sec" style="min-height:32px;width:auto;display:inline-block;margin-top:6px;padding:4px 14px" data-essai="${esc(tk)}">${t('d_essayer')}</button> ${btnEcarter(tk)}</div>`; };
 const carteCouv = (o, x, volP, muP) => carte(o.tk, [t('sf_red_l', { bc: nb(o.bc, 2), c: nb(o.corr, 2) })],
   t('rc_effet10', { f: t('f_' + x.k), b0: nb(x.b, 2), b1: nb(o.b2, 2), v0: pc(volP), v1: pc(o.v2), r0: pc(muP), r1: pc(o.m2) }));
 
@@ -463,7 +473,7 @@ function recommandations(X, wa, esp, rf) {
   const et = IDEES_GRAPHE.filter(d => !d.div);
   const b1 = et.length ? et.map(d => { const v = VU.get(d.tk) || {}, f = idx.get(d.tk) || {}, p = potRobuste(v);
     return carte(d.tk, [`${esc(tg(f.s || ''))} · ${t('e_vol')} ${pc(vol(d.r), 0)} · ${t('e_rend_att')} ${pc(esp(d.r, d.tk))}`,
-      t('py_et', { p: p == null ? '—' : (p > 0 ? '+' : '') + nb(p, 0) + ' %', pe: v.pe ? nb(v.pe, 0) + '×' : '—', ps: v.pe_sect ? nb(v.pe_sect, 0) + '×' : '—', m: v.inverse == null ? '—' : (v.inverse > 0 ? '+' : '') + nb(v.inverse, 0) + ' %' })], ''); }).join('')
+      t('py_et', { pp: potPrudent(v) == null ? '—' : (potPrudent(v) > 0 ? '+' : '') + nb(potPrudent(v), 0) + ' %', p: p == null ? '—' : (p > 0 ? '+' : '') + nb(p, 0) + ' %', pe: v.pe ? nb(v.pe, 0) + '×' : '—', ps: v.pe_sect ? nb(v.pe_sect, 0) + '×' : '—', m: v.inverse == null ? '—' : (v.inverse > 0 ? '+' : '') + nb(v.inverse, 0) + ' %' })], ''); }).join('')
     : `<p class="mut">${t('rc_aucune_et')}</p>`;
   // 2. équivalents moins volatils de tes titres (les plus gros d'abord)
   const ordre = [...choix.map((tk, i) => ({ tk, r: X[i], w: wa ? wa[i] : 1 / choix.length })).filter(x => x.w >= 0.02).sort((a, b) => b.w - a.w).slice(0, 6),
@@ -614,6 +624,19 @@ const potRobuste = v => { if (!v) return null; const evt = EVT[v.t] && v.base !=
   const fcfe = v.fcfe;
   const l = [v.fin || evt ? null : fcfe, EVT[v.t] ? null : v.ddm, v.analystes].filter(x => x != null && x <= 100).sort((a, b) => a - b);
   return l.length ? (l.length % 2 ? l[(l.length - 1) / 2] : (l[l.length / 2 - 1] + l[l.length / 2]) / 2) : null; };
+// Potentiel PRUDENT : la plus basse des méthodes, avec le DCF refait en croissance ÷ 2 et Ke + 1 pt (ECO.dcfPrudent).
+const potPrudent = v => { if (!v) return null; const l = [];
+  if (!v.fin && !EVT[v.t] && v.fcfe != null) l.push(v.ke != null ? ECO.dcfPrudent(v.fcfe, v.g0 || 0, v.ke) : v.fcfe);
+  if (!EVT[v.t] && v.ddm != null) l.push(v.ddm); if (v.analystes != null) l.push(v.analystes);
+  return l.length ? Math.min(...l) : null; };
+// Potentiel utilisé dans TOUS les rendements attendus : un potentiel positif est ramené au potentiel prudent (0 au moins) ;
+// un potentiel négatif est gardé tel quel.
+const potCalcul = v => { const p = potRobuste(v); if (p == null || p <= 0) return p; return Math.max(0, Math.min(p, potPrudent(v))); };
+// Titre refusé par Olivier (bouton « Écarter ») : retiré de toutes les idées et de tous les calculs
+const ecarte = tk => (opt.ecartes || []).includes(tk);
+// Comptes enregistrés canadiens = Wealthsimple : titres cotés au Canada ou aux États-Unis seulement
+const achetable = tk => !['celiapp', 'celi', 'reer'].includes(opt.compte) || !/\.[A-Z]+$/.test(tk) || /\.(TO|V|NE|CN)$/.test(tk);
+const btnEcarter = tk => `<button class="lien" data-ecarter="${esc(tk)}" style="font-size:13px;color:var(--mut)">${t('ec_btn')}</button>`;
 // ★ : DCF inversé (le cours suppose nettement moins que ce que l'entreprise produit déjà, marge ≥ 20 %) ;
 // banques et assureurs (pas de flux) : cible des analystes au-dessus du cours
 const testInverse = v => v.inverse != null ? v.inverse >= 20 : !(v.analystes != null && v.analystes < 0);
@@ -624,18 +647,20 @@ const voix = v => voixL(v).length;
 const coherent = v => { const l = voixL(v); return l.length < 2 || Math.max(...l) - Math.min(...l) <= 50; };
 // P/E < 5 : bénéfice presque toujours exceptionnel (sommet de cycle, plus-value de cession) → pas de ★
 const peNormal = v => !(v.pe != null && v.pe > 0 && v.pe < 5);
-const sousEvalG = v => v && !EVT[v.t] && voix(v) >= 2 && coherent(v) && peNormal(v) && testInverse(v) && potRobuste(v) != null && potRobuste(v) >= 10 && v.decote != null && v.decote <= 0;
+const sousEvalG = v => v && !EVT[v.t] && voix(v) >= 2 && coherent(v) && peNormal(v) && testInverse(v) && potRobuste(v) != null && potRobuste(v) >= 10 && v.decote != null && v.decote <= 0
+  && v.base !== 'revision'      // flux passés et prévisions en désaccord de plus de 25 % (Salesforce, Orange) : DCF trop incertain
+  && potPrudent(v) >= 10;       // encore sous-évaluée avec des hypothèses prudentes
 // Validation économétrique minimale d'une idée ★ : pas de rupture structurelle (Chow) ni d'α MEDAF négatif significatif
 const valide = (r, M) => { try { if (ECO.chow(r, M).p < 0.05) return false; const m = ECO.mco(r, M); return !(m.a < 0 && m.p_a < 0.05); } catch (e) { return true; } };
 function pistes(X, w, ok, base, total, M, rf) {
   const rp = ok.map((_, k) => X.reduce((s, a, j) => s + w[j] * a[k], 0)), cands = [];
   for (const f of P.titres) {
-    if (choix.includes(f.t) || !P.cours[f.t] || /-USD$/.test(f.t)) continue;   // pas de crypto directe
+    if (choix.includes(f.t) || !P.cours[f.t] || /-USD$/.test(f.t) || ecarte(f.t) || !achetable(f.t)) continue;   // pas de crypto directe
     const r = rend(enBase(P.cours[f.t], f.d, base)), v = ok.map(i => r[i]);
     if (v.every(x => x != null && isFinite(x))) cands.push({ tk: f.t, r: v });
   }
   const estAction = tk => { const f = idx.get(tk); return f.s !== 'FNB' && f.c === 'Actions'; };
-  const I = ECO.idees(rp, M, cands.filter(c => estAction(c.tk) && VU.get(c.tk)).map(c => ({ ...c, pot: potRobuste(VU.get(c.tk)), ke: VU.get(c.tk).ke })), rf)
+  const I = ECO.idees(rp, M, cands.filter(c => estAction(c.tk) && VU.get(c.tk)).map(c => ({ ...c, pot: potCalcul(VU.get(c.tk)), ke: VU.get(c.tk).ke })), rf)
     .filter(d => d.dsh > 0 && !EVT[d.tk] && (!opt.sousval || sousEvalG(VU.get(d.tk)))).slice(0, 8);
   const serie = new Map(cands.map(c => [c.tk, c.r])); CANDS = cands;
   const L = ECO.diversifier(rp, cands), estFnb = tk => { const f = idx.get(tk); return f.s === 'FNB' || f.c !== 'Actions'; };
@@ -651,7 +676,7 @@ function pistes(X, w, ok, base, total, M, rf) {
   const ligne = d => { const f = idx.get(d.tk), cad = /\.(TO|V|NE|CN)$/.test(d.tk);
     return `<div style="border-top:1px solid var(--line);padding:10px 0"><div><b>${esc(d.tk)}</b>${cad ? ' <span class="pill">CAD</span>' : ''} <span class="mut">${esc(f.n || '')}</span><br>`
       + `<span class="mut">${t('d_ligne', { c: nb(d.corr, 2), v1: pc(d.volAvant), v10: pc(d.vol10), r1: pc(d.rAvant), r10: pc(d.r10), x: nb(d.x * 100, 0), v2: pc(d.volApres), r2: pc(d.rApres) })}${total ? ' · 10 % ≈ ' + nb(0.1 * total, 0) + ' ' + base : ''}</span>${valTxt(d.tk)}</div>`
-      + `<button class="btn sec" style="min-height:32px;width:auto;display:inline-block;margin-top:6px;padding:4px 14px" data-essai="${esc(d.tk)}">${t('d_essayer')}</button></div>`; };
+      + `<button class="btn sec" style="min-height:32px;width:auto;display:inline-block;margin-top:6px;padding:4px 14px" data-essai="${esc(d.tk)}">${t('d_essayer')}</button> ${btnEcarter(d.tk)}</div>`; };
   const bloc = (titre, l) => `<div><h3 style="font:600 16px Outfit,Inter,sans-serif;margin:0 0 4px">${titre}</h3>${l.length ? l.slice(0, 6).map(ligne).join('') : `<p class="mut">${t('d_rien')}</p>`}</div>`;
   const ligneI = d => { const f = idx.get(d.tk), v = VU.get(d.tk) || {}, p = potRobuste(v);
     const corrNiv = d.corr < 0.2 ? 'faible' : d.corr < 0.5 ? 'moyenne' : 'forte';
@@ -668,7 +693,7 @@ function pistes(X, w, ok, base, total, M, rf) {
       + L(t('i2_effet'), t('i2_effet_txt', { r0: pc(d.r_p), r: pc(d.r), v0: pc(d.vol0), v: pc(d.vol), s0: nb(d.sh0, 2), s: nb(d.sh, 2) }))
       + (EVT[d.tk] ? `<p class="alerte" style="margin:6px 0 0">${t('evt_alerte', { ty: t('evt_' + EVT[d.tk].type), d: EVT[d.tk].date })}</p>` : '')
       + `<div style="margin-top:6px" class="${potOk && risqueBaisse ? 'pos' : ''}"><b>→ ${verdict}</b></div></div>`
-      + `<button class="btn sec" style="min-height:32px;width:auto;display:inline-block;margin-top:6px;padding:4px 14px" data-essai="${esc(d.tk)}">${t('d_essayer')}</button></div>`; };
+      + `<button class="btn sec" style="min-height:32px;width:auto;display:inline-block;margin-top:6px;padding:4px 14px" data-essai="${esc(d.tk)}">${t('d_essayer')}</button> ${btnEcarter(d.tk)}</div>`; };
   const blocI = VU.size ? `<div style="margin-bottom:16px"><h3 style="font:600 16px Outfit,Inter,sans-serif;margin:0 0 4px">${COURS.aide('idees', t('i_titre'))}</h3><p class="mut" style="margin:0 0 6px">${t('i_intro', { rp: I.length ? pc(I[0].r_p) : '—', v: I.length ? pc(I[0].vol0) : '—' })}</p>${I.length ? I.map(ligneI).join('') : `<p class="mut">${t('d_rien')}</p>`}</div>` : `<p class="mut">${t('i_bientot')}</p>`;
   return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${COURS.aide('correl', t('d_titre'))}</h2></div>${blocI}<p class="mut" style="margin-top:0">${t('d_intro')}</p>
     <label class="chk" style="margin-bottom:8px"><input type="checkbox" id="e-sousval" ${opt.sousval ? 'checked' : ''}> <span>${t('v_filtre')}</span> ${COURS.aide('sousval', '?')}</label>
@@ -860,7 +885,7 @@ function rendu() {
   // ou « historique » = moyenne de la période choisie. Même définition pour la courbe bleue et la rouge.
   const prosp = (opt.mode || 'prospectif') === 'prospectif';
   const esp = (serie, tk) => { if (!prosp) return ECO.moy(serie) * 52;
-    const b = ECO.mco(serie, M).b, v = VU.get(tk), p = potRobuste(v);
+    const b = ECO.mco(serie, M).b, v = VU.get(tk), p = potCalcul(v);
     return rf + Math.max(0, b) * 0.05 + (p == null ? 0 : Math.max(-50, Math.min(100, p)) / 100 / 5); };
   // Titres À GAUCHE de ta frontière bleue (moins de risque que tes meilleures combinaisons pour le même rendement
   // attendu) : on les cherche dans tout l'univers, puis on garde en priorité les sous-évalués ★ et les FNB ◆
@@ -925,7 +950,7 @@ function rendu() {
       <div class="seg" id="e-mode" style="margin-bottom:6px">${['prospectif', 'historique'].map(m => `<button data-m="${m}" aria-pressed="${(opt.mode || 'prospectif') === m}">${t('e_mode_' + m)}</button>`).join('')}</div>
       <p class="mut" style="margin:0 0 8px">${t('e_mode_d_' + (opt.mode || 'prospectif'))} ${COURS.aide('idees', '?')}</p>
       <label class="chk" style="margin-bottom:6px"><input type="checkbox" id="e-rouge" ${opt.rouge !== false ? 'checked' : ''}> <span style="color:var(--rouge)">${t('e_rouge_lbl')}</span> ${COURS.aide('deplacement', '?')}</label>
-      <div id="e-graphe"></div><div id="e-prop"></div>${F ? `<div class="scroll" style="margin-top:12px">${tabPoids}</div>` : `<div class="empty">${t('e_singuliere')}</div>`}
+      ${(opt.ecartes || []).length ? `<p class="mut" style="font-size:13px">${t('ec_liste')} ${opt.ecartes.map(tk => `<b>${esc(tk)}</b> <button class="lien" data-remettre="${esc(tk)}" style="font-size:13px">${t('ec_remettre')}</button>`).join(' · ')}</p>` : ''}<div id="e-graphe"></div><div id="e-prop"></div>${F ? `<div class="scroll" style="margin-top:12px">${tabPoids}</div>` : `<div class="empty">${t('e_singuliere')}</div>`}
       <p class="mut">${t('e_attention')}</p></div>
     <div class="panel" id="e-rec" style="margin-bottom:20px"><div class="ph"><h2>${t('rc_titre')}</h2></div>${recommandations(X, wa, esp, rf)}</div>
     <div class="panel" id="e-sf" style="margin-bottom:20px"><div class="ph"><h2>${t('sf_titre')}</h2></div>${htmlSf}</div>
@@ -1100,7 +1125,7 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort, marche) {
     const corr = varP > 0 ? wP.reduce((s, b, j) => s + b * Sall[i][j], 0) / Math.sqrt(varP) / vol : null;
     const base = `${esc(f.n || '')}${f.s && f.s !== 'FNB' ? ' · ' + esc(tg(f.s)) : ''} · ${t('e_vol')} ${pc(vol, 0)}${corr != null ? ' · ' + t('py_corr', { c: nb(corr, 2) }) : ''}`;
     if (!v || IDEES_GRAPHE.find(d => d.tk === tk)?.div) return base;
-    const p = potRobuste(v); return base + '<br>' + t('py_et', { p: p == null ? '—' : (p > 0 ? '+' : '') + nb(p, 0) + ' %', pe: v.pe ? nb(v.pe, 0) + '×' : '—', ps: v.pe_sect ? nb(v.pe_sect, 0) + '×' : '—', m: v.inverse == null ? '—' : (v.inverse > 0 ? '+' : '') + nb(v.inverse, 0) + ' %' }); };
+    const p = potRobuste(v); return base + '<br>' + t('py_et', { pp: potPrudent(v) == null ? '—' : (potPrudent(v) > 0 ? '+' : '') + nb(potPrudent(v), 0) + ' %', p: p == null ? '—' : (p > 0 ? '+' : '') + nb(p, 0) + ' %', pe: v.pe ? nb(v.pe, 0) + '×' : '—', ps: v.pe_sect ? nb(v.pe_sect, 0) + '×' : '—', m: v.inverse == null ? '—' : (v.inverse > 0 ? '+' : '') + nb(v.inverse, 0) + ' %' }); };
   const montant = l => { if (!aPort) return ''; const d = l.c * T1 - l.a * T0;
     return Math.abs(d) < wa.total * 0.005 ? '<span class="mut">=</span>' : `<span class="${d > 0 ? 'pos' : 'neg'}">${d > 0 ? '+' : '−'}${nb(Math.abs(d), 0)} ${base}</span>`; };
   const resume = q => `${pc(q.r)} <span class="mut">· ${pc(q.s)} · Sharpe ${nb((q.r - rf) / q.s, 2)}</span>`;
@@ -1109,7 +1134,7 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort, marche) {
   if (aPort && wa && IDEES_GRAPHE.length) {
     const w0 = [...wa, ...IDEES_GRAPHE.map(() => 0)], q0 = ECO.point(Sall, muAll, w0), sh0 = (q0.r - rf) / q0.s;
     const L = IDEES_GRAPHE.map((d, j) => { const w = w0.map(v => v * 0.9); w[k0 + j] += 0.1; const q = ECO.point(Sall, muAll, w);
-            return { d, q, ds: q.s - q0.s, dr: q.r - q0.r, dsh: (q.r - rf) / q.s - sh0, beta: marche.b[k0 + j], pot: d.div ? null : potRobuste(VU.get(d.tk)) }; }).sort((x, y) => y.dsh - x.dsh);
+            return { d, q, ds: q.s - q0.s, dr: q.r - q0.r, dsh: (q.r - rf) / q.s - sh0, beta: marche.b[k0 + j], pot: d.div ? null : potCalcul(VU.get(d.tk)) }; }).sort((x, y) => y.dsh - x.dsh);
     D3D = { moi: { tk: t('e_actuel_c'), s: q0.s, r: q0.r, b: w0.reduce((a, v, i) => a + v * marche.b[i], 0), moi: true }, marche, pts: tks.map((tk, i) => ({ tk, s: Math.sqrt(Sall[i][i]), r: muAll[i],
       b: marche.b[i], type: i < k0 ? 'moi' : IDEES_GRAPHE[i - k0].div ? 'div' : 'etoile', w: w0[i] })) };
     const fl = o => o.ds < -0.0005 && o.dr > 0.0005 ? '↖' : o.ds < -0.0005 ? '←' : o.dr > 0.0005 ? '↑' : '·';
@@ -1122,7 +1147,7 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort, marche) {
         <p id="e-3d-pt" class="chl" style="text-align:center;font-size:14px;min-height:1.4em">${t('v3_toucher')}</p>
         <p class="mut" style="font-size:12px;text-align:center">${t('v3_aide')}</p>` : grapheFleches(L)}
       ${L.map(o => `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${fl(o)} ${o.d.div ? `<span style="color:var(--up)">${esc(o.d.tk)} ◆</span>` : `<span style="color:var(--rouge)">${esc(o.d.tk)} ★</span>`}</b><span>${t('rp_effet', { s0: pc(q0.s), s1: pc(o.q.s), r0: pc(q0.r), r1: pc(o.q.r), s: pt(o.ds), r: pt(o.dr) })}</span></div>
-        <div class="mut" style="font-size:13px">${esc(idx.get(o.d.tk)?.n || '')} · ${t(o.dsh > 0.002 ? 'rp_oui' : o.dsh > -0.002 ? 'rp_neutre' : 'rp_non')} <button class="lien" data-voir="${esc(o.d.tk)}" style="font-size:13px">${t('py_analyse')}</button></div></div>`).join('')}
+        <div class="mut" style="font-size:13px">${esc(idx.get(o.d.tk)?.n || '')} · ${t(o.dsh > 0.002 ? 'rp_oui' : o.dsh > -0.002 ? 'rp_neutre' : 'rp_non')} <button class="lien" data-voir="${esc(o.d.tk)}" style="font-size:13px">${t('py_analyse')}</button> ${btnEcarter(o.d.tk)}</div></div>`).join('')}
       <p class="mut" style="font-size:13px;margin:6px 0 0">${t('rp_fleches')}</p></div>`;
   }
   return { p, html: rapproche + `<div style="margin-top:14px;padding:12px;border:2px dashed var(--rouge);border-radius:10px">
@@ -1134,7 +1159,7 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort, marche) {
     ${cashB > 0 ? `<p><b>${t('pr_cash', { m: nb(cashB, 0) + ' ' + base })}</b></p>` : ''}
     <p class="mut" style="margin-top:0">${obj ? t('ob_d_' + obj) + ' ' : ''}${t('pr_md_' + mode)} ${t('pr_plafond_' + garde)}</p>
     <p class="mut" style="font-size:13px;margin:6px 0 0">${aPort ? t('pr_entete') : t('j_cible')}</p>
-    ${lignes.map(l => `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline"><b>${l.idee ? (IDEES_GRAPHE.find(d => d.tk === l.tk)?.div ? `<span style="color:var(--up)">${esc(l.tk)} ◆</span>` : FICHES.has(l.tk) ? `<a href="#fiche/${esc(l.tk)}" style="color:var(--rouge)">${esc(l.tk)} ★</a>` : `<span style="color:var(--rouge)">${esc(l.tk)} ★</span>`) : esc(l.tk)}</b><span>${aPort ? `${pc(l.a, 0)} → ` : ''}<b>${pc(l.c, 0)}</b>${aPort ? ` · ${montant(l)}` : ''}</span></div>${l.idee ? `<div class="mut" style="font-size:13px">${pourquoi(l.tk)} <button class="lien" data-voir="${esc(l.tk)}" style="font-size:13px">${t('py_analyse')}</button></div>` : ''}</div>`).join('')}
+    ${lignes.map(l => `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline"><b>${l.idee ? (IDEES_GRAPHE.find(d => d.tk === l.tk)?.div ? `<span style="color:var(--up)">${esc(l.tk)} ◆</span>` : FICHES.has(l.tk) ? `<a href="#fiche/${esc(l.tk)}" style="color:var(--rouge)">${esc(l.tk)} ★</a>` : `<span style="color:var(--rouge)">${esc(l.tk)} ★</span>`) : esc(l.tk)}</b><span>${aPort ? `${pc(l.a, 0)} → ` : ''}<b>${pc(l.c, 0)}</b>${aPort ? ` · ${montant(l)}` : ''}</span></div>${l.idee ? `<div class="mut" style="font-size:13px">${pourquoi(l.tk)} <button class="lien" data-voir="${esc(l.tk)}" style="font-size:13px">${t('py_analyse')}</button> ${btnEcarter(l.tk)}</div>` : ''}</div>`).join('')}
     <p>${t('pr_avant')} ${resume(ref)}<br>${t('pr_apres')} <b>${resume(p)}</b></p>
     <p><b class="${p.s < ref.s ? 'pos' : 'neg'}">${t('pr_vol', { a: pc(ref.s), b: pc(p.s) })}</b> · <b class="${p.r > ref.r ? 'pos' : 'neg'}">${t('pr_rend', { a: pc(ref.r), b: pc(p.r) })}</b></p>
     ${mode === 'deux' && !domine ? `<p class="alerte">${t('pr_pas_dom')}</p>` : ''}
@@ -1148,10 +1173,14 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort, marche) {
     const dansObj = cand.filter(x => !vmax || x.q.s <= vmax + 1e-4);
     if (!cand.length) return '';
     if (dansObj.length) cand.splice(0, cand.length, ...dansObj); else { const smin = Math.min(...cand.map(x => x.q.s)); cand.splice(0, cand.length, ...cand.filter(x => x.q.s <= smin * 1.05)); }
-    const m = cand.reduce((a, b) => sh(b.q) > sh(a.q) ? b : a), achats = tks.map((tk, i) => [tk, cashB * m.c.w[i]]).filter(x => x[1] >= cashB * 0.02).sort((a, b) => b[1] - a[1]);
+    const m = cand.reduce((a, b) => sh(b.q) > sh(a.q) ? b : a), garde = m.c.w.map(v => v >= 0.10 ? v : 0), sg = garde.reduce((a, v) => a + v, 0), wl = sg > 0 ? garde.map(v => v / sg) : m.c.w;   // peu de lignes : ≥ 10 % de l'argent chacune
+    m.q = ECO.point(Sall, muAll, wv.map((v, i) => (v + cashB * wl[i]) / T1));
+    const cours = tk => enBase(P.cours[tk], idx.get(tk).d, base).filter(z => z != null).at(-1);
+    const achats = tks.map((tk, i) => [tk, cashB * wl[i], i]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
     return `<div style="margin-top:12px;padding:10px;border-radius:8px;background:var(--panel2, rgba(0,0,0,.03))"><h3 style="margin:0 0 6px">${t('pl_titre', { m: nb(cashB, 0) + ' ' + base })}</h3>
       <p class="mut" style="margin-top:0">${t('pl_d')}</p>
-      <table class="cmp"><tbody>${achats.map(([tk, v]) => `<tr><td><b>${esc(tk)}</b></td><td class="n pos">+${nb(v, 0)} ${base}</td></tr>`).join('')}</tbody></table>
+      ${achats.map(([tk, v, i]) => `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(tk)}</b><span><b class="pos">+${nb(v, 0)} ${base}</b>${cours(tk) ? ` · ${t('pl_parts', { n: nb(v / cours(tk), 1) })}` : ''}</span></div>
+        <div class="mut" style="font-size:13px">${i < k0 && w0[i] > 0 ? t('pl_deja') : pourquoi(tk) + ' ' + btnEcarter(tk)}</div></div>`).join('')}
       <p>${t('pr_avant')} ${resume(ref)}<br>${t('pr_apres')} <b>${resume(m.q)}</b></p></div>`;
   }
 }
@@ -1193,6 +1222,11 @@ $('#e-res').addEventListener('change', e => { if (e.target.matches('[data-bcible
   if (e.target.id === 'e-complet') { opt.complet = e.target.checked; sauver(); rendu(); } });
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-rouge') { opt.rouge = e.target.checked; sauver(); rendu(); } });
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-sousval') { opt.sousval = e.target.checked; sauver(); rendu(); } });
+$('#e-res').addEventListener('click', e => { const b = e.target.closest('[data-ecarter],[data-remettre]'); if (!b) return;
+  const tk = b.dataset.ecarter || b.dataset.remettre, l = (opt.ecartes || []).filter(x => x !== tk);
+  opt.ecartes = b.dataset.ecarter ? [...l, tk] : l;
+  if (b.dataset.ecarter && !mesLignes().some(x => x.t === tk)) { choix = choix.filter(x => x !== tk); opt.t = choix; }   // un titre détenu reste dans le portefeuille
+  sauver(); const y = scrollY; rendu(); setTimeout(() => scrollTo(0, y), 0); });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('[data-essai]'); if (!b) return; if (!choix.includes(b.dataset.essai)) choix.push(b.dataset.essai); opt.t = choix; sauver(); rendu(); scrollTo({ top: 0, behavior: 'smooth' }); });
 $('#e-res').addEventListener('click', e => { const g = e.target.closest('[data-g]'); if (!g) return; e.preventDefault();
   const d = document.getElementById('g-' + g.dataset.g); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } });

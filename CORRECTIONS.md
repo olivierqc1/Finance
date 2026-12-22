@@ -7,6 +7,15 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-22
 
+**Salesforce (CRM) ★ avec un rendement attendu de 25 % par an**
+- Pourquoi : le DCF projetait 13,4 % de croissance (`g0` = dernière croissance trimestrielle des revenus chez Yahoo, acquisitions comprises) alors que les flux venaient d'être révisés à la baisse. Le potentiel central (+76 %) entrait tel quel dans le rendement attendu (+15 pts par an).
+- Correction (`docs/econometrie.js`) : `potPrudent()` = la plus basse des méthodes, avec le DCF refait en croissance ÷ 2 (5 % au plus) et Ke + 1 pt (`ECO.dcfPrudent()`, testé contre `facteur()` de `valorisation.py`). `potCalcul()` l'utilise dans tous les rendements attendus. ★ seulement si le potentiel prudent est ≥ 10 % et si la base du DCF n'est pas « revision » (flux passés et prévisions en désaccord de plus de 25 %).
+- Effet : CRM (DCF +94 % → +25 %), Orange, Vinci, Gartner, Mapfre, BNP, Hormel, Edison, LyondellBasell et Pernod Ricard perdent la ★. Restent avant la validation économétrique : ELV, DVA, MBG.DE, ZBH, ACA.PA, SAN.PA, PFE.
+
+**Actions européennes proposées dans le CELIAPP**
+- Pourquoi : les idées ne tenaient pas compte du courtier ; Wealthsimple ne donne pas accès aux bourses européennes.
+- Correction : `achetable()` : dans les comptes CELIAPP, CELI et REER, seulement les titres cotés au Canada ou aux États-Unis.
+
 **« Choisis ton β marché » : β du portefeuille et β des titres calculés différemment**
 - Pourquoi : le β de départ venait de la régression à plusieurs facteurs (0,97 sur le portefeuille de test) alors que celui des titres venait de la régression simple (MEDAF). Le vrai β simple était 0,78 : les parts proposées étaient trop élevées (ex. HYG 56 % pour viser 0,6).
 - Correction : régression simple des deux côtés dans `sensibilites()`.
