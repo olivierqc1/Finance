@@ -318,7 +318,7 @@ if (typeof module !== 'undefined') module.exports = ECO;
 
 // ------------------------------------------------------------ interface
 if (typeof document !== 'undefined') (() => {
-let REC_COUV = [], FICHES = new Set(), GAUCHE_ACT = [], FS_COUR = [], VA_LANCER = null, BT_LANCER = null, GAUCHE = new Set(), CANDS = [], P = null, idx = new Map(), choix = null, VU = new Map(), EVT = {}, IDEES_GRAPHE = [], X_COUR = [], CAL_ECO = new Map();
+let D3D = null, REC_COUV = [], FICHES = new Set(), GAUCHE_ACT = [], FS_COUR = [], VA_LANCER = null, BT_LANCER = null, GAUCHE = new Set(), CANDS = [], P = null, idx = new Map(), choix = null, VU = new Map(), EVT = {}, IDEES_GRAPHE = [], X_COUR = [], CAL_ECO = new Map();
 const CLE = 'radar-eco', opt = (() => { try { return JSON.parse(localStorage.getItem(CLE)) || {}; } catch (e) { return {}; } })();
 const sauver = () => { try { localStorage.setItem(CLE, JSON.stringify(opt)); } catch (e) {} };
 const pc = (v, d = 1) => v == null || isNaN(v) ? '—' : nb(v * 100, d) + ' %';
@@ -935,11 +935,41 @@ function rendu() {
   }
   const prop = F2 ? proposition(F2, Sall, muAll, wa, actuel || F.tangent || F.minvar, rf, !!actuel) : null;
   if (F) graphe(F, actifs, actuel, rf, F2, rouges, wa, prop?.p);
-  if (prop) $('#e-prop').innerHTML = prop.html;
+  if (prop) { $('#e-prop').innerHTML = prop.html; if (opt.vue3d) setTimeout(dessiner3D, 0); }
 }
 
 // Portefeuille proposé sur la courbe rouge : même risque que le portefeuille actuel (sinon le tangent),
 // avec les meilleures idées ★. Montants à acheter ou vendre si les positions sont connues.
+// Vue 3D : x = volatilité, y = rendement attendu, z = β avec ton portefeuille (≈ ton risque de marché).
+// Rotation au doigt ou à la souris (touch-action:none sur le canvas), bouton pour revenir de face.
+let ROT3D = { a: -0.6, b: 0.35 };
+function dessiner3D() {
+  const cv = document.getElementById('e-3d'); if (!cv || !D3D) return;
+  const tmp = document.createElement('span'); cv.parentNode.appendChild(tmp);   // light-dark() : couleur résolue par le navigateur
+  const col = n => { tmp.style.color = `var(${n})`; return getComputedStyle(tmp).color || '#888'; };
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const pts = [...D3D.pts.filter(p => p.type !== 'moi' || p.w > 0.005), D3D.moi];
+  const ext = k => { const v = pts.map(p => p[k]); const lo = Math.min(...v), hi = Math.max(...v); return [lo, hi > lo ? hi : lo + 1e-6]; };
+  const [s0, s1] = ext('s'), [r0, r1] = ext('r'), [b0, b1] = ext('b');
+  const nrm = p => [((p.s - s0) / (s1 - s0)) * 2 - 1, ((p.r - r0) / (r1 - r0)) * 2 - 1, ((p.b - b0) / (b1 - b0)) * 2 - 1];
+  const { a, b } = ROT3D, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), k = Math.min(W, H) * 0.24;
+  const proj = ([x, y, z]) => { const x1 = x * ca + z * sa, z1 = -x * sa + z * ca, y1 = y * cb - z1 * sb, z2 = y * sb + z1 * cb, f = 5 / (5 + z2);
+    return [W / 2 + x1 * k * f, H / 2 - y1 * k * f, z2, f]; };
+  g.clearRect(0, 0, W, H); g.font = '11px system-ui'; g.lineWidth = 1;
+  // cube et axes
+  const c = [-1, 1], cub = []; c.forEach(x => c.forEach(y => c.forEach(z => cub.push([x, y, z]))));
+  g.strokeStyle = col('--line'); cub.forEach((p, i) => cub.forEach((q, j) => { if (j > i && p.filter((v, n) => v !== q[n]).length === 1) { const A = proj(p), B = proj(q); g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke(); } }));
+  const etiq = (p, txt, cl) => { const P = proj(p); g.fillStyle = cl; g.fillText(txt, P[0], P[1]); };
+  etiq([1.15, -1, -1], t('v3_x'), col('--mut')); etiq([-1, 1.15, -1], t('v3_y'), col('--mut')); etiq([-1, -1, 1.25], t('v3_z'), col('--mut'));
+  // points, du plus loin au plus proche ; tige vers le « sol » pour lire la hauteur
+  const L = pts.map(p => ({ p, n: nrm(p) })).map(o => ({ ...o, P: proj(o.n) })).sort((x, y) => y.P[2] - x.P[2]);
+  L.forEach(({ p, n, P }) => { const S = proj([n[0], -1, n[2]]); g.strokeStyle = col('--line'); g.setLineDash([2, 3]); g.beginPath(); g.moveTo(S[0], S[1]); g.lineTo(P[0], P[1]); g.stroke(); g.setLineDash([]);
+    const cl = p.moi ? col('--ink') : p.type === 'etoile' ? col('--rouge') : p.type === 'div' ? col('--up') : col('--mut'), r = (p.moi ? 7 : 5) * P[3];
+    g.fillStyle = cl; g.beginPath(); g.arc(P[0], P[1], r, 0, 7); g.fill();
+    if (p.moi || p.type !== 'moi' || p.w >= 0.1) { g.font = (p.moi ? 'bold ' : '') + '11px system-ui'; g.fillText(p.tk + (p.type === 'etoile' ? ' ★' : p.type === 'div' ? ' ◆' : ''), P[0] + r + 2, P[1] + 4); } });
+  tmp.remove();
+}
 // Zoom autour de toi : une flèche par idée = où 10 % de cette idée déplacent ton portefeuille.
 // En haut à gauche (vert) = moins de risque ET plus de rendement ; en bas à droite (rouge) = pire.
 function grapheFleches(L) {
@@ -951,8 +981,10 @@ function grapheFleches(L) {
   const fl = L.map(o => { const x = X(o.ds), y = Y(o.dr), c = o.d.div ? 'var(--up)' : 'var(--rouge)';
     let ly = y + (o.dr >= 0 ? -8 : 16); while (pris.some(p => Math.abs(p.x - x) < 70 && Math.abs(p.y - ly) < 14)) ly += o.dr >= 0 ? -14 : 14;
     pris.push({ x, y: ly }); const ancre = x > W - 70 ? 'end' : x < 70 ? 'start' : 'middle';
-    return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${c}" stroke-width="2.5" marker-end="url(#pf-${o.d.div ? 'v' : 'r'})"/>
-      <text x="${x}" y="${ly}" text-anchor="${ancre}" style="font-size:12px;font-weight:700;fill:${c}">${esc(o.d.tk)} ${o.d.div ? '◆' : '★'}</text>`; }).join('');
+    const rb = o.pot != null ? 5 + Math.min(14, Math.max(0, o.pot) / 5) : 6, cb = o.beta == null ? 'var(--mut)' : o.beta < 0.3 ? 'var(--up)' : o.beta < 0.8 ? 'var(--or)' : 'var(--rouge)';
+    return `<line class="pf-anim" x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${c}" stroke-width="2.5" marker-end="url(#pf-${o.d.div ? 'v' : 'r'})"/>
+      <circle cx="${x}" cy="${y}" r="${rb}" fill="${c}" fill-opacity=".15" stroke="${cb}" stroke-width="2.5"/>
+      <text x="${x}" y="${ly}" text-anchor="${ancre}" style="font-size:12px;font-weight:700;fill:${c}">${esc(o.d.tk)} ${o.d.div ? '◆' : '★'}${o.pot != null ? ` +${nb(o.pot, 0)} %` : ''}</text>`; }).join('');
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:460px;display:block;margin:6px auto" role="img" aria-label="${t('rp_titre')}">
     <defs>${['r', 'v'].map(k => `<marker id="pf-${k}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--${k === 'r' ? 'rouge' : 'up'})"/></marker>`).join('')}</defs>
     <rect x="${m}" y="${m}" width="${cx - m}" height="${cy - m}" fill="var(--up)" opacity=".09"/>
@@ -963,7 +995,8 @@ function grapheFleches(L) {
     <text x="${m}" y="${H - 8}" style="font-size:11px;fill:var(--mut)">← ${t('pf_moinsrisque')}</text><text x="${W - m}" y="${H - 8}" text-anchor="end" style="font-size:11px;fill:var(--mut)">${t('pf_plusrisque')} →</text>
     <text x="${cx + 4}" y="${m - 6}" style="font-size:11px;fill:var(--mut)">↑ ${t('pf_plusrend')}</text>
     ${fl}<circle cx="${cx}" cy="${cy}" r="6" fill="var(--ink)" stroke="var(--bg)" stroke-width="2"/><text x="${cx - 8}" y="${cy + 18}" text-anchor="end" style="font-size:12px;font-weight:700;fill:var(--ink)">${t('e_actuel_c')}</text></svg>
-    <p class="mut" style="font-size:12px;margin:0 0 6px;text-align:center"><span style="color:var(--rouge);font-weight:700">★</span> ${t('pf_etoile')} · <span style="color:var(--up);font-weight:700">◆</span> ${t('pf_losange')}</p>`;
+    <p class="mut" style="font-size:12px;margin:0 0 6px;text-align:center"><span style="color:var(--rouge);font-weight:700">★</span> ${t('pf_etoile')} · <span style="color:var(--up);font-weight:700">◆</span> ${t('pf_losange')}<br>${t('pf_bulle')}</p>
+    <style>.pf-anim{stroke-dasharray:400;stroke-dashoffset:400;animation:pfTrace 1.1s ease-out forwards}@keyframes pfTrace{to{stroke-dashoffset:0}}</style>`;
 }
 function proposition(F2, Sall, muAll, wa, ref, rf, aPort) {
   const base = opt.base || 'EUR';
@@ -1044,12 +1077,19 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort) {
   if (aPort && wa && IDEES_GRAPHE.length) {
     const w0 = [...wa, ...IDEES_GRAPHE.map(() => 0)], q0 = ECO.point(Sall, muAll, w0), sh0 = (q0.r - rf) / q0.s;
     const L = IDEES_GRAPHE.map((d, j) => { const w = w0.map(v => v * 0.9); w[k0 + j] += 0.1; const q = ECO.point(Sall, muAll, w);
-      return { d, q, ds: q.s - q0.s, dr: q.r - q0.r, dsh: (q.r - rf) / q.s - sh0 }; }).sort((x, y) => y.dsh - x.dsh);
+      const Sw = Sall[k0 + j].reduce((a, v, i) => a + v * w0[i], 0), vp = q0.s * q0.s;
+      return { d, q, ds: q.s - q0.s, dr: q.r - q0.r, dsh: (q.r - rf) / q.s - sh0, beta: vp > 0 ? Sw / vp : null, pot: d.div ? null : potRobuste(VU.get(d.tk)) }; }).sort((x, y) => y.dsh - x.dsh);
+    const vp0 = q0.s * q0.s;
+    D3D = { moi: { tk: t('e_actuel_c'), s: q0.s, r: q0.r, b: 1, moi: true }, pts: tks.map((tk, i) => ({ tk, s: Math.sqrt(Sall[i][i]), r: muAll[i],
+      b: vp0 > 0 ? Sall[i].reduce((a, v, j) => a + v * w0[j], 0) / vp0 : 0, type: i < k0 ? 'moi' : IDEES_GRAPHE[i - k0].div ? 'div' : 'etoile', w: w0[i] })) };
     const fl = o => o.ds < -0.0005 && o.dr > 0.0005 ? '↖' : o.ds < -0.0005 ? '←' : o.dr > 0.0005 ? '↑' : '·';
     const pt = v => (v >= 0 ? '+' : '−') + nb(Math.abs(v) * 100, 1) + ' pt';
     rapproche = `<div style="margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:10px">
       <h3 style="margin:0 0 4px">${t('rp_titre')}</h3><p class="mut" style="font-size:13px;margin:0 0 6px">${t('rp_expl')}</p>
-      ${grapheFleches(L)}
+      <div class="seg" id="e-vue3d" style="margin:4px 0">${['2d', '3d'].map(v => `<button data-v3="${v}" aria-pressed="${(opt.vue3d ? '3d' : '2d') === v}">${t('v3_' + v)}</button>`).join('')}</div>
+      ${opt.vue3d ? `<canvas id="e-3d" style="width:100%;max-width:460px;aspect-ratio:1/1;display:block;margin:6px auto;touch-action:none;border:1px solid var(--line);border-radius:10px"></canvas>
+        <div style="text-align:center"><button class="btn sec" id="e-3d-reset" style="width:auto;display:inline-block;min-height:30px;padding:4px 14px">${t('v3_reset')}</button></div>
+        <p class="mut" style="font-size:12px;text-align:center">${t('v3_aide')}</p>` : grapheFleches(L)}
       ${L.map(o => `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${fl(o)} ${o.d.div ? `<span style="color:var(--up)">${esc(o.d.tk)} ◆</span>` : `<span style="color:var(--rouge)">${esc(o.d.tk)} ★</span>`}</b><span>${t('rp_effet', { s0: pc(q0.s), s1: pc(o.q.s), r0: pc(q0.r), r1: pc(o.q.r), s: pt(o.ds), r: pt(o.dr) })}</span></div>
         <div class="mut" style="font-size:13px">${esc(idx.get(o.d.tk)?.n || '')} · ${t(o.dsh > 0.002 ? 'rp_oui' : o.dsh > -0.002 ? 'rp_neutre' : 'rp_non')} <button class="lien" data-voir="${esc(o.d.tk)}" style="font-size:13px">${t('py_analyse')}</button></div></div>`).join('')}
       <p class="mut" style="font-size:13px;margin:6px 0 0">${t('rp_fleches')}</p></div>`;
@@ -1106,6 +1146,12 @@ $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-mode
 $('#e-res').addEventListener('change', e => { const k = e.target.dataset?.flim; if (!k) return; opt.flim = { ...(opt.flim || {}), [k]: e.target.value }; if (!e.target.value) delete opt.flim[k]; sauver(); rendu(); setTimeout(() => document.getElementById('e-sf')?.scrollIntoView({ block: 'start' }), 50); });
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-titre-sel') { opt.titre = e.target.value; sauver(); rendu(); setTimeout(() => document.getElementById('e-titre')?.scrollIntoView({ block: 'start' }), 50); } });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('[data-aller]'); if (!b) return; document.getElementById(b.dataset.aller)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+$('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-vue3d [data-v3]'); if (b) { opt.vue3d = b.dataset.v3 === '3d'; sauver(); rendu(); setTimeout(() => document.getElementById('e-vue3d')?.scrollIntoView({ block: 'center' }), 50); return; }
+  if (e.target.id === 'e-3d-reset') { ROT3D = { a: 0, b: 0 }; dessiner3D(); } });
+{ let glisse = null;   // rotation de la vue 3D au doigt ou à la souris
+  $('#e-res').addEventListener('pointerdown', e => { if (e.target.id !== 'e-3d') return; glisse = { x: e.clientX, y: e.clientY, a: ROT3D.a, b: ROT3D.b }; e.target.setPointerCapture(e.pointerId); });
+  $('#e-res').addEventListener('pointermove', e => { if (!glisse || e.target.id !== 'e-3d') return; ROT3D = { a: glisse.a + (e.clientX - glisse.x) / 90, b: Math.max(-1.4, Math.min(1.4, glisse.b + (e.clientY - glisse.y) / 90)) }; dessiner3D(); });
+  $('#e-res').addEventListener('pointerup', () => { glisse = null; }); }
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-complet') { opt.complet = e.target.checked; sauver(); rendu(); } });
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-rouge') { opt.rouge = e.target.checked; sauver(); rendu(); } });
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-sousval') { opt.sousval = e.target.checked; sauver(); rendu(); } });
