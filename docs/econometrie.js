@@ -557,7 +557,27 @@ function sensibilites(X, Mx, fs, rfs, rf, wa, esp) {
     if (!ok) return '';
     const e = 1.96 * Math.sqrt(v + 4 * rg.se_e ** 2);
     return `<tr><td>${t('sf_sc_' + k)}</td><td class="n"><b class="${m < 0 ? 'neg' : 'pos'}">${m > 0 ? '+' : ''}${pc(m)}</b><br><span class="mut">${pc(m - e)} … ${pc(m + e)}</span></td>${total ? `<td class="n">${m > 0 ? '+' : '−'}${nb(Math.abs(m * total), 0)} ${devB}</td>` : ''}</tr>`; }).join('');
+  // β marché visé : mélange de ton portefeuille avec UN titre de l'univers, w = (β actuel − β visé) / (β actuel − β du titre)
+  const bP = regP.b[1], bVise = opt.bcible == null || opt.bcible === '' ? null : +opt.bcible;
+  let blocB = '';
+  if (bVise != null && Math.abs(bVise - bP) > 0.02) {
+    const baisse = bVise < bP, shP = (muP - rf) / volP;
+    const pistes = CANDS.filter(c => !tks.includes(c.tk)).slice(0, 1200).map(c => { const m = ECO.mco(c.r.map(v => v - rfs), Mx); if (!m) return null;
+      const bc = m.b ?? m.beta; if (bc == null || (baisse ? bc > bVise - 0.1 : bc < bVise + 0.1)) return null;
+      const w = (bP - bVise) / (bP - bc); if (!(w > 0 && w <= (baisse ? 0.6 : 0.5))) return null;
+      const rm = rp.map((v, i) => (1 - w) * v + w * c.r[i]), vol = ECO.ecart(rm) * Math.sqrt(52), mu1 = (1 - w) * muP + w * esp(c.r, c.tk);
+      return { tk: c.tk, bc, w, vol, mu1, sh: (mu1 - rf) / vol }; }).filter(Boolean)
+      .filter(o => idx.get(o.tk)?.s === 'FNB' || o.w <= 0.10)   // une action seule : 10 % au plus
+      .sort((a, b) => b.sh - a.sh).slice(0, 4);
+    blocB = pistes.length ? pistes.map(o => `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(o.tk)}</b><span><b>${pc(o.w, 0)}</b>${total ? ` · ${nb(o.w * total, 0)} ${devB}` : ''}</span></div>
+      <div class="mut" style="font-size:13px">${esc(idx.get(o.tk)?.n || '')} · β ${nb(o.bc, 2)} · ${t('bc_effet', { v0: pc(volP), v1: pc(o.vol), r0: pc(muP), r1: pc(o.mu1) })}</div>
+      <button class="btn sec" style="min-height:30px;width:auto;display:inline-block;margin-top:4px;padding:4px 14px" data-essai="${esc(o.tk)}">${t('d_essayer')}</button></div>`).join('')
+      : `<p class="mut">${t('bc_aucun')}</p>`;
+  }
+  const choixB = `<select data-bcible style="min-height:32px">${['', '0', '0.2', '0.4', '0.6', '0.8', '1', '1.2', '1.4'].map(v => `<option value="${v}" ${String(opt.bcible ?? '') === v ? 'selected' : ''}>${v === '' ? t('bc_aucunchoix') : nb(+v, 1)}</option>`).join('')}</select>`;
   return `<p style="margin-top:0"><b>${resume}</b></p>
+    <div style="margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:10px"><h3 style="margin:0 0 4px">${t('bc_titre')}</h3>
+      <p class="mut" style="font-size:13px;margin:0 0 6px">${t('bc_expl', { b: nb(bP, 2) })}</p><label>${t('bc_vise')} ${choixB}</label>${blocB}</div>
     <h3 style="margin:10px 0 4px">${t('sf_eq_titre')}</h3>${equation}
     <h3 style="margin:12px 0 4px">${t('sf_sc_titre')}</h3><p class="mut" style="margin:0 0 4px">${t('sf_sc_d')}</p>
     <div class="scroll"><table class="cmp"><thead><tr><th>${t('sf_sc_choc')}</th><th class="n">${t('sf_sc_impact')}</th>${total ? `<th class="n">${t('sf_sc_montant')}</th>` : ''}</tr></thead><tbody>${scen}</tbody></table></div>
@@ -965,7 +985,10 @@ function dessiner3D() {
     const z0 = ((0 - b0) / (b1 - b0)) * 2 - 1, A = proj([-1, -1, z0]), B = proj([1, -1, z0]);
     g.strokeStyle = col('--sky'); g.setLineDash([5, 4]); g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke(); g.setLineDash([]);
     g.fillStyle = col('--sky'); g.fillText('β = 0', B[0] + 4, B[1]); }
-  etiq([1.15, -1, -1], t('v3_x'), col('--mut')); etiq([-1, 1.15, -1], t('v3_y'), col('--mut')); etiq([-1, -1, 1.25], t('v3_z'), col('--mut'));
+  // trois axes partant du même coin, avec leurs valeurs aux extrémités
+  [[[1, -1, -1], col('--or'), `${t('v3_x')} ${pc(s0, 0)} → ${pc(s1, 0)}`], [[-1, 1, -1], col('--up'), `${t('v3_y')} ${pc(r0, 0)} → ${pc(r1, 0)}`], [[-1, -1, 1], col('--sky'), `${t('v3_z')} ${nb(b0, 1)} → ${nb(b1, 1)}`]].forEach(([fin, cl, txt]) => {
+    const A = proj([-1, -1, -1]), B = proj(fin); g.strokeStyle = cl; g.lineWidth = 3; g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke(); g.lineWidth = 1;
+    g.fillStyle = cl; g.font = 'bold 11px system-ui'; g.fillText(txt, Math.min(W - 150, Math.max(4, B[0] + 4)), Math.max(12, Math.min(H - 4, B[1] - 4))); });
   // points, du plus loin au plus proche ; tige vers le « sol » pour lire la hauteur
   const L = pts.map(p => ({ p, n: nrm(p) })).map(o => ({ ...o, P: proj(o.n) })).sort((x, y) => y.P[2] - x.P[2]);
   PTS3D = L.map(o => ({ p: o.p, x: o.P[0], y: o.P[1] })); window.__pts3d = PTS3D;   // pour les tests
@@ -1165,7 +1188,8 @@ $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-vue3
       if (o && el) { const p = o.p, rho = p.moi ? 1 : p.s > 0 ? p.b * p.sp / p.s : null;
         el.innerHTML = t('v3_info', { tk: esc(p.tk), s: pc(p.s), r: pc(p.r), b: nb(p.b, 2), c: rho == null ? '—' : nb(rho, 2) }); } }
     glisse = null; }); }
-$('#e-res').addEventListener('change', e => { if (e.target.id === 'e-complet') { opt.complet = e.target.checked; sauver(); rendu(); } });
+$('#e-res').addEventListener('change', e => { if (e.target.matches('[data-bcible]')) { opt.bcible = e.target.value; sauver(); rendu(); setTimeout(() => document.querySelector('[data-bcible]')?.scrollIntoView({ block: 'center' }), 50); return; }
+  if (e.target.id === 'e-complet') { opt.complet = e.target.checked; sauver(); rendu(); } });
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-rouge') { opt.rouge = e.target.checked; sauver(); rendu(); } });
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-sousval') { opt.sousval = e.target.checked; sauver(); rendu(); } });
 $('#e-res').addEventListener('click', e => { const b = e.target.closest('[data-essai]'); if (!b) return; if (!choix.includes(b.dataset.essai)) choix.push(b.dataset.essai); opt.t = choix; sauver(); rendu(); scrollTo({ top: 0, behavior: 'smooth' }); });
