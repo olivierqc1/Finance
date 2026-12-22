@@ -7,6 +7,10 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-22
 
+**Un titre ajouté au portefeuille était encore proposé à l'achat**
+- Pourquoi : l'onglet Économétrie gardait sa liste de titres enregistrée (`opt.t`) et ne relisait le portefeuille qu'au changement de compte. Le nouveau titre restait une « idée » à 0 %, et tous les calculs partaient de l'ancien portefeuille.
+- Correction : `rendu()` compare les titres détenus à la dernière liste vue (`opt.detenus[compte]`) : achats ajoutés, ventes retirées.
+
 **Salesforce (CRM) ★ avec un rendement attendu de 25 % par an**
 - Pourquoi : le DCF projetait 13,4 % de croissance (`g0` = dernière croissance trimestrielle des revenus chez Yahoo, acquisitions comprises) alors que les flux venaient d'être révisés à la baisse. Le potentiel central (+76 %) entrait tel quel dans le rendement attendu (+15 pts par an).
 - Correction (`docs/econometrie.js`) : `potPrudent()` = la plus basse des méthodes, avec le DCF refait en croissance ÷ 2 (5 % au plus) et Ke + 1 pt (`ECO.dcfPrudent()`, testé contre `facteur()` de `valorisation.py`). `potCalcul()` l'utilise dans tous les rendements attendus. ★ seulement si le potentiel prudent est ≥ 10 % et si la base du DCF n'est pas « revision » (flux passés et prévisions en désaccord de plus de 25 %).

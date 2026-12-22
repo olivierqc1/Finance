@@ -869,6 +869,12 @@ function rendu() {
   if (!choix) choix = titresDepart();
   { const ex = window.tickersExclus ? window.tickersExclus() : new Set();      // crypto et positions hors analyse
     const ch = choix.filter(tk => !ex.has(tk)); if (ch.length !== choix.length) { choix = ch; opt.t = ch; sauver(); } }
+  // Suit le portefeuille : un titre acheté depuis la dernière visite entre dans l'analyse, un titre vendu en sort.
+  // (un titre détenu que tu retires avec ✕ n'est pas remis : on compare à la dernière liste vue pour ce compte)
+  { const cpt = opt.compte || 'tous', det = [...new Set(mesLignes().map(x => x.t))].filter(tk => P.cours[tk]), vus = (opt.detenus || {})[cpt] || [];
+    const plus = det.filter(tk => !vus.includes(tk) && !choix.includes(tk)), moins = vus.filter(tk => !det.includes(tk));
+    if (det.length && (plus.length || moins.length || det.length !== vus.length)) {
+      choix = [...choix.filter(tk => !moins.includes(tk)), ...plus]; opt.t = choix; opt.detenus = { ...(opt.detenus || {}), [cpt]: det }; sauver(); } }
   puces(); $('#e-compte').value = opt.compte || 'tous'; $('#e-base').value = opt.base || 'EUR'; $('#e-rf').value = opt.rf ?? 3; $('#e-ans').value = opt.ans || 5; $('#e-ref').value = opt.ref || 'SPY';
   $('#e-court').checked = !!opt.court; $('#e-lw').checked = opt.lw !== false;
   if (choix.length < 2) { $('#e-res').innerHTML = `<div class="empty">${t('e_min2')}</div>`; return; }
