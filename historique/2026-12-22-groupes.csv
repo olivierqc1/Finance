@@ -1,30 +1,30 @@
 groupe,etf_groupe,perf,etat,marche
-Énergie,XLE,42.55,fort,S&P 500
-Santé,XLV,16.92,fort,S&P 500
-Conso. de base,XLP,16.12,fort,S&P 500
-Immobilier,XLRE,13.49,fort,S&P 500
-Techno,XLK,13.21,fort,S&P 500
-Matériaux,XLB,9.25,neutre,S&P 500
-Industrie,XLI,6.8,neutre,S&P 500
-Serv. publics,XLU,4.29,neutre,S&P 500
-Financières,XLF,1.08,délaissé,S&P 500
-Communication,XLC,0.36,délaissé,S&P 500
-Conso. discr.,XLY,-3.11,délaissé,S&P 500
-Pays-Bas et Belgique,EWN,7.59,neutre,Europe
-Royaume-Uni,EWU,6.75,neutre,Europe
-Espagne,EWP,6.07,neutre,Europe
-Suisse,EWL,5.33,neutre,Europe
-Italie,EWI,4.73,neutre,Europe
-Pays nordiques,EDEN,2.67,neutre,Europe
-Allemagne,EWG,-3.23,délaissé,Europe
-France,EWQ,-4.05,délaissé,Europe
-Corée du Sud,EWY,52.09,fort,Asie
-Taïwan,EWT,33.62,fort,Asie
-Japon,EWJ,11.79,neutre,Asie
-Singapour,EWS,0.95,délaissé,Asie
-Inde,INDA,-3.61,délaissé,Asie
-Chine,MCHI,-21.55,délaissé,Asie
-Indonésie,EIDO,-43.71,délaissé,Asie
-S&P 500 (SPY),SPY,7.1,référence,S&P 500
-Asie hors Japon (AAXJ),AAXJ,7.66,référence,Asie
-Europe (VGK),VGK,2.75,référence,Europe
+Énergie,XLE,42.71,fort,S&P 500
+Santé,XLV,17.19,fort,S&P 500
+Conso. de base,XLP,16.17,fort,S&P 500
+Techno,XLK,13.93,fort,S&P 500
+Immobilier,XLRE,13.64,fort,S&P 500
+Matériaux,XLB,9.49,neutre,S&P 500
+Industrie,XLI,7.1,neutre,S&P 500
+Serv. publics,XLU,4.11,neutre,S&P 500
+Financières,XLF,1.2,délaissé,S&P 500
+Communication,XLC,0.55,délaissé,S&P 500
+Conso. discr.,XLY,-2.76,délaissé,S&P 500
+Pays-Bas et Belgique,EWN,7.75,neutre,Europe
+Royaume-Uni,EWU,6.93,neutre,Europe
+Espagne,EWP,6.34,neutre,Europe
+Suisse,EWL,5.55,neutre,Europe
+Italie,EWI,5.04,neutre,Europe
+Pays nordiques,EDEN,2.76,neutre,Europe
+Allemagne,EWG,-2.91,délaissé,Europe
+France,EWQ,-3.82,délaissé,Europe
+Corée du Sud,EWY,53.1,fort,Asie
+Taïwan,EWT,34.49,fort,Asie
+Japon,EWJ,12.06,neutre,Asie
+Singapour,EWS,1.12,délaissé,Asie
+Inde,INDA,-3.52,délaissé,Asie
+Chine,MCHI,-21.52,délaissé,Asie
+Indonésie,EIDO,-43.61,délaissé,Asie
+S&P 500 (SPY),SPY,7.49,référence,S&P 500
+Asie hors Japon (AAXJ),AAXJ,8.07,référence,Asie
+Europe (VGK),VGK,3.0,référence,Europe
