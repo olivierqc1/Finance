@@ -161,7 +161,8 @@ def ligne(tk: str, i: dict) -> dict:
          "beta": i.get("beta"), "fcf": fcf,
          "croissance": _pct(i.get("revenueGrowth")), "marge_op": _pct(i.get("operatingMargins")),
          "rdt_fcf": fcf / cap * 100 if fcf and cap else None,
-         "cible": i.get("targetMeanPrice"), "recommandation": i.get("recommendationKey"),
+         "cible": i.get("targetMeanPrice"), "cible_bas": i.get("targetLowPrice"), "cible_haut": i.get("targetHighPrice"),
+         "n_analystes": i.get("numberOfAnalystOpinions"), "recommandation": i.get("recommendationKey"),
          "devise": i.get("currency"), "secteur_yahoo": SECTEURS_YAHOO.get(i.get("sector"), i.get("sector")),
          "nom_yahoo": i.get("shortName") or i.get("longName"), "industrie": i.get("industry") or "",
          "dette": i.get("totalDebt"), "tresorerie": i.get("totalCash"), "devise_fin": i.get("financialCurrency"),
@@ -401,6 +402,26 @@ def modeles_valeur(d: dict, et: dict, rf: float, prime: float, g_terminal: float
 SECTEURS_EUROPE: dict[str, str] = {}   # ticker -> secteur, réutilisé par donnees_portefeuille.py
 
 
+def detail_analystes(d) -> dict:
+    """Nombre d'analystes et fourchette de leurs cibles (% du cours) : une moyenne de 3 avis dispersés ne vaut pas 30 avis serrés."""
+    ok = lambda v: v is not None and not pd.isna(v)
+    pct = lambda c: round((c / d["prix"] - 1) * 100, 1) if ok(c) and ok(d.get("prix")) and d["prix"] else None
+    n = d.get("n_analystes")
+    return {"an_n": int(n) if ok(n) else None, "an_bas": pct(d.get("cible_bas")), "an_haut": pct(d.get("cible_haut"))}
+
+
+def cabinets(tk: str, prix: float, jours: int = 180) -> list[list]:
+    """Dernière cible publiée par chaque cabinet : [[nom, % du cours], …], la plus récente d'abord. Titres en USD seulement
+    (pour un titre de Toronto, la devise de la cible n'est pas sûre)."""
+    try:
+        h = yf.Ticker(tk).upgrades_downgrades
+        h = h[pd.to_datetime(h.index).tz_localize(None) >= pd.Timestamp.now() - pd.Timedelta(days=jours)].sort_index(ascending=False)
+        h = h[h["currentPriceTarget"] > 0].drop_duplicates("Firm")
+        return [[str(r["Firm"]), round((float(r["currentPriceTarget"]) / prix - 1) * 100)] for _, r in h.head(8).iterrows()]
+    except Exception:
+        return []
+
+
 def valeur_rapide(tous: pd.DataFrame, med: pd.DataFrame, rf: float, prime: float, g_terminal: float) -> list[dict]:
     """
     Valorisation légère de TOUT l'univers (sans états financiers détaillés, donc rapide) :
@@ -445,7 +466,7 @@ def valeur_rapide(tous: pd.DataFrame, med: pd.DataFrame, rf: float, prime: float
                     "pe_sect": m.get("pe_prevu") if pd.notna(d["pe_prevu"]) else m.get("pe"),
                     "fcfe": mod.get("fcfe"), "ddm": mod.get("ddm"), "ke": mod.get("ke"), "g0": mod.get("g0"),
                     "pot": round(float(np.median(pots)), 1) if pots else None,
-                    "analystes": analystes, "inverse": inverse})
+                    "analystes": analystes, "inverse": inverse, **detail_analystes(d)})
     return [{k: (None if isinstance(v, float) and np.isnan(v) else v) for k, v in o.items()} for o in out]
 
 
@@ -470,7 +491,13 @@ def valoriser(marche: str, cibles: pd.DataFrame, univ: pd.DataFrame, hyp, rapide
         n = tous.groupby("comparables").size()
         med = med[n.reindex(med.index) >= 4]
     if rapides is not None:
-        rapides += valeur_rapide(tous, med, *hyp)
+        nouveaux = valeur_rapide(tous, med, *hyp)
+        if marche == "S&P 500":                # noms des cabinets : seulement pour les candidates (peu d'appels à Yahoo)
+            prix = dict(zip(tous["ticker"], tous["prix"]))
+            for o in nouveaux:
+                if (o["decote"] or 1) <= 0 and (o["pot"] or 0) >= 10 and pd.notna(prix.get(o["t"])):
+                    o["cabinets"] = cabinets(o["t"], prix[o["t"]])
+        rapides += nouveaux
     lignes = []
     for _, r in cibles.iterrows():
         d = tous[tous["ticker"] == r["ticker"]]

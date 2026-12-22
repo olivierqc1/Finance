@@ -11,7 +11,8 @@ Vérifie chaque réponse et chaque changement contre cette liste. Quand il donne
 2. **Pas de société en scission ou en fusion** (Aptiv, Kraft Heinz) : les modèles n'y sont pas fiables.
 3. **Éviter New York** (frais de change) : TSX ou Cboe Canada d'abord, sinon CDR en CAD. Actions européennes seulement hors comptes canadiens (banque espagnole).
 4. Les titres qu'il a écartés (bouton « écarter ») ne reviennent pas. La crypto reste affichée mais hors de tous les calculs.
-5. Les analystes sont une voix parmi d'autres : ni ignorés, ni suffisants.
+5. Les analystes sont une voix parmi d'autres : ni ignorés, ni suffisants. Dire combien ils sont, la fourchette de leurs cibles et qui ils sont.
+   Un écart entre méthodes n'est pas une contradiction si toutes sont nettement positives : c'est la plus basse qui décide.
 6. L'app fait la recherche et réévalue elle-même : il ne veut pas passer des heures à vérifier des titres.
 
 **Ce qu'il cherche à voir, dans cet ordre**

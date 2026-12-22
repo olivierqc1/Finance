@@ -679,14 +679,13 @@ const testInverse = v => v.inverse != null ? v.inverse >= 20 : !(v.analystes != 
 // nombre de méthodes derrière le potentiel : une seule (souvent la cible des analystes) ne suffit pas pour une ★ (voir CORRECTIONS.md)
 const voixL = v => [v.fin || EVT[v.t] ? null : v.fcfe, EVT[v.t] ? null : v.ddm, v.analystes].filter(x => x != null && x <= 100);
 const voix = v => voixL(v).length;
-// méthodes qui se contredisent (écart > 50 pts, ex. Charter : DCF +122 %, analystes −4 %) : pas de ★
-const coherent = v => { const l = voixL(v); return l.length < 2 || Math.max(...l) - Math.min(...l) <= 50; };
+// Un écart entre méthodes n'est pas un refus si elles vont dans le même sens : c'est la plus basse (potPrudent ≥ 10 %) qui décide.
 // P/E < 5 : bénéfice presque toujours exceptionnel (sommet de cycle, plus-value de cession) → pas de ★
 const peNormal = v => !(v.pe != null && v.pe > 0 && v.pe < 5);
 // Tests ★ : liste de ce qui manque (vide = ★). Affichée dans « Presque ★ ».
 const manques = v => { if (!v || EVT[v.t]) return ['evt']; const l = [], p = potRobuste(v);
   if (v.decote == null || v.decote > 0) l.push('cher');
-  if (voix(v) < 2) l.push('voix'); else if (!coherent(v)) l.push('desaccord');
+  if (voix(v) < 2) l.push('voix');
   if (!peNormal(v)) l.push('pe'); if (!testInverse(v)) l.push('inverse'); if (v.base === 'revision') l.push('revision');
   if (p == null || p < 10) l.push('pot'); else if (!(potPrudent(v) >= 10)) l.push('prudent');
   return l; };
@@ -696,6 +695,9 @@ const sousEvalG = v => !!v && manques(v).length === 0;
 const estAct = f => f.s !== 'FNB' && f.c === 'Actions';
 const proposable = f => { if (!estAct(f) || !VU.size) return true; const v = VU.get(f.t);
   return !!v && !EVT[f.t] && v.decote != null && v.decote <= 0 && voix(v) >= 2 && potRobuste(v) >= 0; };
+// Qui sont les analystes : nombre, fourchette des cibles, cabinets (données du relevé, absentes des anciens fichiers)
+const quiAnalystes = v => { if (!v || v.an_n == null) return ''; const f = x => x == null ? '—' : (x > 0 ? '+' : '') + nb(x, 0) + ' %';
+  return `<div class="mut" style="font-size:13px">${t('an_detail', { n: v.an_n, b: f(v.an_bas), h: f(v.an_haut) })}${v.an_n < 5 ? ' ' + t('an_peu') : ''}${v.cabinets?.length ? '<br>' + t('an_cab') + ' ' + v.cabinets.map(([n, p]) => `${esc(n)} ${f(p)}`).join(' · ') : ''}</div>`; };
 const methodes = v => [v.fin || v.fcfe == null || v.fcfe > 100 ? null : 'DCF', v.ddm == null || v.ddm > 100 ? null : t('mt_div'), v.analystes == null || v.analystes > 100 ? null : t('mt_ana')].filter(Boolean).join(' + ');
 // Validation économétrique minimale d'une idée ★ : pas de rupture structurelle (Chow) ni d'α MEDAF négatif significatif
 const valide = (r, M) => { try { if (ECO.chow(r, M).p < 0.05) return false; const m = ECO.mco(r, M); return !(m.a < 0 && m.p_a < 0.05); } catch (e) { return true; } };
@@ -740,6 +742,7 @@ function pistes(X, w, ok, base, total, M, rf) {
     const L = (lib, txt) => `<div style="margin-top:4px"><b>${lib} :</b> ${txt}</div>`;
     return `<div style="border-top:1px solid var(--line);padding:10px 0"><div><b style="font-size:17px">${esc(d.tk)}${sousEvalG(v) ? ' <span style="color:var(--rouge)">★</span>' : ''}</b> <span class="mut">${esc(f.n || '')} · ${esc(tg(f.s || ''))}</span>`
       + L(t('i2_prix'), t('i2_prix_txt', { pe: v.pe ? nb(v.pe, 0) + '×' : '—', ps: v.pe_sect ? nb(v.pe_sect, 0) + '×' : '—', d: v.decote == null ? '—' : Math.abs(Math.round(v.decote)) + ' % ' + t(cher ? 'i2_moins' : 'i2_plus'), m: methodes(v), pp: potPrudent(v) == null ? '—' : sg(potPrudent(v)), p: p == null ? '—' : sg(p), a: v.analystes == null ? '—' : sg(v.analystes) }))
+      + quiAnalystes(v)
       + (v.inverse != null ? L(t('i2_inverse'), t(v.inverse >= 20 ? 'i2_inverse_ok' : 'i2_inverse_non', { m: sg(v.inverse) })) : '')
       + L(t('i2_lien'), t('i2_lien_txt', { c: nb(d.corr, 2), n: t('i2_c_' + corrNiv) }))
       + L(t('i2_effet'), t('i2_effet_txt', { r0: pc(d.r_p), r: pc(d.r), v0: pc(d.vol0), v: pc(d.vol), s0: nb(d.sh0, 2), s: nb(d.sh, 2) }))
@@ -747,7 +750,7 @@ function pistes(X, w, ok, base, total, M, rf) {
       + `<div style="margin-top:6px" class="${potOk && risqueBaisse ? 'pos' : ''}"><b>→ ${verdict}</b></div></div>`
       + `<button class="btn sec" style="min-height:32px;width:auto;display:inline-block;margin-top:6px;padding:4px 14px" data-essai="${esc(d.tk)}">${t('d_essayer')}</button> ${btnEcarter(d.tk)}</div>`; };
   const blocI = VU.size ? `<div style="margin-bottom:16px"><h3 style="font:600 16px Outfit,Inter,sans-serif;margin:0 0 4px">${COURS.aide('idees', t('i_titre'))}</h3><p class="mut" style="margin:0 0 6px">${t('i_intro', { rp: toutes.length ? pc(toutes[0].r_p) : '—', v: toutes.length ? pc(toutes[0].vol0) : '—' })}</p>${I.length ? I.map(ligneI).join('') : `<p class="mut">${t('i_aucune', { n: evalues.length })}</p>`}
-    ${presque.length ? `<h3 style="font:600 15px Outfit,Inter,sans-serif;margin:16px 0 2px">${t('pq_titre')}</h3><p class="mut" style="margin:0 0 4px">${t('pq_intro')}</p>${presque.map(x => `<div style="border-top:1px solid var(--line);padding:8px 0"><b>${esc(x.tk)}</b>${pastilleCdr(x.tk)} <span class="mut">${esc(idx.get(x.tk)?.n || '')}</span><div style="font-size:14px">${t('pq_' + x.m[0])}</div><div class="mut" style="font-size:13px">${t('pq_val', { p: sg0(potRobuste(x.v)), pp: sg0(potPrudent(x.v)), pe: x.v.pe ? nb(x.v.pe, 0) + '×' : '—', ps: x.v.pe_sect ? nb(x.v.pe_sect, 0) + '×' : '—' })} ${btnEcarter(x.tk)}</div></div>`).join('')}` : ''}</div>` : `<p class="mut">${t('i_bientot')}</p>`;
+    ${presque.length ? `<h3 style="font:600 15px Outfit,Inter,sans-serif;margin:16px 0 2px">${t('pq_titre')}</h3><p class="mut" style="margin:0 0 4px">${t('pq_intro')}</p>${presque.map(x => `<div style="border-top:1px solid var(--line);padding:8px 0"><b>${esc(x.tk)}</b>${pastilleCdr(x.tk)} <span class="mut">${esc(idx.get(x.tk)?.n || '')}</span><div style="font-size:14px">${t('pq_' + x.m[0])}</div><div class="mut" style="font-size:13px">${t('pq_val', { p: sg0(potRobuste(x.v)), pp: sg0(potPrudent(x.v)), pe: x.v.pe ? nb(x.v.pe, 0) + '×' : '—', ps: x.v.pe_sect ? nb(x.v.pe_sect, 0) + '×' : '—' })}</div><div class="mut" style="font-size:13px">${t('pq_detail', { d: x.v.fin || x.v.fcfe == null ? '—' : sg0(x.v.fcfe), m: x.v.ddm == null ? '—' : sg0(x.v.ddm), a: x.v.analystes == null ? '—' : sg0(x.v.analystes) })}</div>${quiAnalystes(x.v)}${btnEcarter(x.tk)}</div>`).join('')}` : ''}</div>` : `<p class="mut">${t('i_bientot')}</p>`;
   return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${COURS.aide('correl', t('d_titre'))}</h2></div>${blocI}<p class="mut" style="margin-top:0">${t('d_intro')}</p>
     <label class="chk" style="margin-bottom:8px"><input type="checkbox" id="e-sousval" ${opt.sousval ? 'checked' : ''}> <span>${t('v_filtre')}</span> ${COURS.aide('sousval', '?')}</label>
     <div class="two">${bloc(t('d_fnb'), L.filter(d => estFnb(d.tk)))}${bloc(t('d_actions'), L.filter(d => !estFnb(d.tk) && (!opt.sousval || sousEval(VU.get(d.tk)))))}</div><p class="mut">${t('d_note')}</p></div>`;

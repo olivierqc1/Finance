@@ -7,6 +7,11 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-22
 
+**Test « méthodes qui se contredisent » trop sévère (Intuit)**
+- Pourquoi : un écart de plus de 50 points faisait perdre la ★ même quand toutes les méthodes étaient nettement positives (Intuit : DCF +93 %, analystes +29 %). C'est un désaccord sur l'ampleur, pas sur le sens. Remarque d'Olivier.
+- Correction : `coherent()` retiré. La méthode la plus basse, avec un DCF prudent, doit rester à +10 % ou plus (`potPrudent()`) : Charter (analystes −4 %) et Imperial Brands (+5 %) restent refusés.
+- Ajout : nombre d'analystes, fourchette de leurs cibles et cabinets (`detail_analystes()`, `cabinets()`).
+
 **Deux panneaux se contredisaient**
 - « Rejoindre la frontière » donnait des poids sans garde-fous (21 % dans une seule action) alors que la « Proposition » plafonne à 10 % : panneau retiré.
 - « Pistes pour diversifier » affichait le rendement passé (11 %) comme « espéré », à côté d'un rendement attendu de 7 % ailleurs : renommé « rendement passé ».

@@ -193,3 +193,10 @@ def test_comptes_autre_devise(monkeypatch):
     a, b = V.valeur_rapide(tous, med, 0.04, 0.05, 0.025)
     assert abs((1 + b["fcfe"] / 100) / (1 + a["fcfe"] / 100) - 1.4) < 0.01
     assert b["decote"] == 0
+
+
+def test_detail_analystes():
+    from valorisation import detail_analystes
+    d = detail_analystes({"prix": 100.0, "cible_bas": 90.0, "cible_haut": 150.0, "n_analystes": 12.0})
+    assert d == {"an_n": 12, "an_bas": -10.0, "an_haut": 50.0}
+    assert detail_analystes({"prix": 100.0, "cible_bas": None, "cible_haut": float("nan"), "n_analystes": None}) == {"an_n": None, "an_bas": None, "an_haut": None}
