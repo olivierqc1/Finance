@@ -7,6 +7,10 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-22
 
+**Pfizer présenté comme la seule ★ alors que son cash-flow est surestimé**
+- Pourquoi : le `freeCashflow` résumé de Yahoo (13,0 G$) ne correspond pas aux comptes publiés (9,1 G$ en 2025). Le DCF de l'app partait de ce chiffre, sans vérification.
+- Correction : contrôle avec les comptes annuels et les 4 derniers trimestres (`verification.py`) ; pas de ★ sans confirmation des deux.
+
 **DCF rapide : rémunération en actions non déduite (Intuit et surtout les titres techno)**
 - Pourquoi : `valeur_rapide()` prenait le FCF de Yahoo tel quel, alors que la fiche déduit la rémunération en actions. Ce coût est réel (dilution) : le DCF et le DCF inversé étaient gonflés. Trouvé en rendant le calcul visible, à la demande d'Olivier.
 - Correction : `verification.py` la déduit (`deduire_sbc()`) pour les titres contrôlés, et refait tout le DCF à partir des comptes déposés à la SEC. Contrôle sous +10 % = pas de ★.

@@ -660,7 +660,7 @@ const potRobuste = v => { if (!v) return null; const evt = EVT[v.t] && v.base !=
 const potPrudent = v => { if (!v) return null; const l = [];
   if (!v.fin && !EVT[v.t] && v.fcfe != null) l.push(v.ke != null ? ECO.dcfPrudent(v.fcfe, v.g0 || 0, v.ke) : v.fcfe);
   if (!EVT[v.t] && v.ddm != null) l.push(v.ddm); if (v.analystes != null) l.push(v.analystes);
-  if (!v.fin && !EVT[v.t] && v.ctrl) l.push(v.ctrl.pot);   // contrôleur indépendant (verification.py)
+  if (!v.fin && !EVT[v.t] && v.ctrl) l.push(v.ctrl.pot, ...(v.ctrl.pot_recent != null ? [v.ctrl.pot_recent] : []));   // contrôleur indépendant (verification.py)
   return l.length ? Math.min(...l) : null; };
 // Potentiel utilisé dans TOUS les rendements attendus : un potentiel positif est ramené au potentiel prudent (0 au moins) ;
 // un potentiel négatif est gardé tel quel.
@@ -694,7 +694,7 @@ const manques = v => { if (!v || EVT[v.t]) return ['evt']; const l = [], p = pot
   if (v.decote == null || v.decote > 0) l.push('cher');
   if (voix(v) < 2) l.push('voix');
   if (!peNormal(v)) l.push('pe'); if (!testInverse(v)) l.push('inverse'); if (v.base === 'revision') l.push('revision');
-  if (p == null || p < 10) l.push('pot'); else if (!v.fin && v.ctrl && v.ctrl.pot < 10) l.push('controle'); else if (!(potPrudent(v) >= 10)) l.push('prudent');
+  if (p == null || p < 10) l.push('pot'); else if (!v.fin && v.ctrl && niveauCtrl(v.ctrl) !== 'oui') l.push(niveauCtrl(v.ctrl) === 'non' ? 'controle' : 'mitige'); else if (!(potPrudent(v) >= 10)) l.push('prudent');
   return l; };
 const sousEvalG = v => !!v && manques(v).length === 0;
 // Règle d'Olivier : ne jamais proposer une action plus chère que son secteur, ni jugée sur une seule méthode, ni surévaluée,
@@ -705,8 +705,11 @@ const proposable = f => { if (!estAct(f) || !VU.size) return true; const v = VU.
 // Qui sont les analystes : nombre, fourchette des cibles, cabinets (données du relevé, absentes des anciens fichiers)
 const quiAnalystes = v => { if (!v || v.an_n == null) return ''; const f = x => x == null ? '—' : (x > 0 ? '+' : '') + nb(x, 0) + ' %';
   return `<div class="mut" style="font-size:13px">${t('an_detail', { n: v.an_n, b: f(v.an_bas), h: f(v.an_haut) })}${v.an_n < 5 ? ' ' + t('an_peu') : ''}${v.cabinets?.length ? '<br>' + t('an_cab') + ' ' + v.cabinets.map(([n, p]) => `${esc(n)} ${f(p)}`).join(' · ') : ''}</div>`; };
+// Contrôle : « oui » si le potentiel tient avec le flux moyen ET le flux récent, « mitige » avec un seul, « non » avec aucun
+function niveauCtrl(c) { const l = [c.pot, c.pot_recent ?? c.pot], k = l.filter(x => x >= 10).length; return k === 2 ? 'oui' : k ? 'mitige' : 'non'; }
+const CT_S = { oui: ['✓', 'pos'], mitige: ['≈', 'mut'], non: ['✗', 'neg'] };
 const btnCalcul = v => v && !v.fin && v.fcfe != null ? `<button class="lien" data-calc="${esc(v.t)}" style="font-size:13px">${t('cd_lien')}</button> · ` : '';
-const ctrlTxt = v => !v || v.fin || v.fcfe == null ? '' : `<div class="mut" style="font-size:13px">${v.ctrl ? `<span class="${v.ctrl.pot >= 10 ? 'pos' : 'neg'}">${v.ctrl.pot >= 10 ? '✓' : '✗'} ${t('ct_court', { p: sg0(v.ctrl.pot), s: t('ct_src_' + v.ctrl.src) })}</span>` : t('ct_absent')}</div>`;
+const ctrlTxt = v => !v || v.fin || v.fcfe == null ? '' : `<div class="mut" style="font-size:13px">${v.ctrl ? `<span class="${CT_S[niveauCtrl(v.ctrl)][1]}">${CT_S[niveauCtrl(v.ctrl)][0]} ${t('ct_court', { p: sg0(v.ctrl.pot), r: sg0(v.ctrl.pot_recent ?? v.ctrl.pot), s: t('ct_src_' + v.ctrl.src) })}</span>` : t('ct_absent')}</div>`;
 // Panneau « Vérifier un calcul » : le DCF de n'importe quel titre évalué, chaque chiffre avec sa source, puis le contrôle indépendant
 function calculHtml(defaut) {
   const l = [...VU.values()].filter(v => !v.fin && v.fcfe != null && idx.has(v.t)).map(v => v.t).sort(); if (!l.length) return '';
@@ -725,9 +728,9 @@ function calculHtml(defaut) {
     + H('3. ' + t('cd_proj')) + `<p style="margin:0 0 4px">${t('cd_proj_txt', { g: nb(v.g0, 1), gt: nb(k.gt, 1) })}</p>`
     + (net > 0 ? tab([t('cd_an'), t('cd_g'), t('cd_f'), t('cd_va')], p.l.map(r => [r.i, nb(r.g * 100, 1) + ' %', nb(r.f / 1e9, 2), nb(r.a / 1e9, 2)]))
       + H('4. ' + t('cd_res')) + `<p style="margin:0">${t('cd_res_txt', { a: md(p.va), vt: md(p.vta), q: nb(p.vta / p.total * 100, 0), tot: md(p.total), cap: md(k.cap), pot: sg0(v.fcfe) })}</p>` : `<p>${t('cd_negatif')}</p>`)
-    + H('5. ' + t('ct_titre')) + (c ? `<p style="margin:0 0 4px"><b class="${c.pot >= 10 ? 'pos' : 'neg'}">${t(c.pot >= 10 ? 'ct_oui' : 'ct_non', { p: sg0(c.pot), a: sg0(v.fcfe) })}</b> ${A(c.url, t('ct_lien_' + c.src))}</p>`
-      + tab([t('ct_ex'), t('ct_cfo'), t('ct_capex'), t('ct_sbc'), t('ct_libre')], c.ans.map(a => [a.a.slice(0, 4), nb(a.cfo / 1e9, 2), '−' + nb(a.capex / 1e9, 2), '−' + nb(a.sbc / 1e9, 2), `<b>${nb((a.cfo - a.capex - a.sbc) / 1e9, 2)}</b>`]))
-      + tab(['', t('ct_app'), t('ct_ctrl')], [[t('ct_l_flux'), md(net), md(c.flux)], ['β', nb(k.beta, 2), c.beta == null ? '—' : nb(c.beta, 2)], ['Ke', nb(v.ke, 1) + ' %', nb(c.ke, 1) + ' %'], [t('cd_g'), nb(v.g0, 1) + ' %', nb(c.g, 1) + ' %'], [`<b>${t('ct_l_pot')}</b>`, `<b>${sg0(v.fcfe)}</b>`, `<b>${sg0(c.pot)}</b>`]])
+    + H('5. ' + t('ct_titre')) + (c ? `<p style="margin:0 0 4px"><b class="${CT_S[niveauCtrl(c)][1]}">${CT_S[niveauCtrl(c)][0]} ${t('ct_' + niveauCtrl(c), { p: sg0(c.pot), r: sg0(c.pot_recent ?? c.pot), a: sg0(v.fcfe) })}</b> ${A(c.url, t('ct_lien_' + c.src))}</p>`
+      + tab([t('ct_ex'), t('ct_cfo'), t('ct_capex'), t('ct_sbc'), t('ct_libre')], [...(c.ttm ? [{ ...c.ttm, l: t('ct_12m') }] : []), ...c.ans].map(a => [a.l || a.a.slice(0, 4), nb(a.cfo / 1e9, 2), '−' + nb(a.capex / 1e9, 2), '−' + nb(a.sbc / 1e9, 2), `<b>${nb((a.cfo - a.capex - a.sbc) / 1e9, 2)}</b>`]))
+      + tab(['', t('ct_app'), t('ct_ctrl')], [[t('ct_l_flux'), md(net), md(c.flux_recent ?? c.flux)], [t('ct_l_moy'), '—', md(c.flux)], ['β', nb(k.beta, 2), c.beta == null ? '—' : nb(c.beta, 2)], ['Ke', nb(v.ke, 1) + ' %', nb(c.ke, 1) + ' %'], [t('cd_g'), nb(v.g0, 1) + ' %', nb(c.g, 1) + ' %'], [`<b>${t('ct_l_pot')}</b>`, `<b>${sg0(v.fcfe)}</b>`, `<b>${sg0(c.pot_recent ?? c.pot)}</b>`], [t('ct_l_potm'), '—', sg0(c.pot)]])
       + (c.alertes.length ? `<ul style="margin:6px 0 0;padding-inline-start:1.2em">${c.alertes.map(x => `<li>${t('ct_a_' + x)}</li>`).join('')}</ul>` : `<p class="pos" style="margin:6px 0 0">${t('ct_a_rien')}</p>`) : `<p class="mut" style="margin:0">${t(v.base === 'evenement' ? 'ct_evt' : 'ct_absent')}</p>`)
     + `<p class="alerte">${t('cd_note')}</p></div>`;
 }

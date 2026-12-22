@@ -4,9 +4,10 @@ Contrôleur indépendant de la valorisation (étape du workflow après valorisat
 Il ne fait pas confiance à valorisation.py : il refait le DCF à partir d'une AUTRE source et avec ses propres paramètres.
   - flux : comptes annuels déposés à la SEC (XBRL, 10-K/20-F/40-F) pour les actions américaines ; comptes annuels Yahoo
     ailleurs (source moins indépendante : c'est dit dans l'app) ;
-  - flux de départ : moyenne des 3 derniers exercices, rémunération en actions DÉDUITE (l'app part des 12 derniers mois) ;
+  - deux flux de départ, rémunération en actions DÉDUITE : moyenne des 3 derniers exercices, et 12 derniers mois
+    recalculés trimestre par trimestre (le « freeCashflow » résumé de Yahoo s'en écarte parfois beaucoup) ;
   - bêta : régression sur les cours hebdomadaires de prix.json (l'app prend celui de Yahoo) ;
-  - croissance : la plus basse entre celle de l'app et la croissance annuelle des revenus sur 3 ans, 10 % au plus.
+  - croissance : la plus basse entre celle de l'app et la croissance annuelle médiane des revenus, 10 % au plus.
 Il complète docs/valeur_univers.json : `ctrl` (résultat et alertes) et déduit la rémunération en actions du DCF de l'app.
 Un titre dont le potentiel recalculé est sous +10 % perd sa ★ (manques() dans econometrie.js).
 
@@ -19,6 +20,7 @@ import json
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
+from io import StringIO
 
 import numpy as np
 import pandas as pd
@@ -68,6 +70,27 @@ def comptes_sec(faits: dict, cik: int, n: int = 4) -> dict | None:
     return {"src": "SEC", "url": f"https://www.sec.gov/Archives/edgar/data/{cik}/{depot.replace('-', '')}/{depot}-index.htm", "ans": ans}
 
 
+def douze_mois(tk: str) -> dict | None:
+    """Quatre derniers trimestres additionnés {a, cfo, capex, sbc} ; None s'il en manque un (entreprises semestrielles, trous de Yahoo)."""
+    try:
+        q = yf.Ticker(tk).quarterly_cashflow
+    except Exception:
+        return None
+    return somme_trimestres(q)
+
+
+def somme_trimestres(q) -> dict | None:
+    cfo, capex = ligne_etat(q, "Operating Cash Flow", "Cash Flow From Continuing Operating Activities"), ligne_etat(q, "Capital Expenditure")
+    if cfo is None or capex is None or len(cfo) < 4:
+        return None
+    d = cfo.index[:4]
+    if not all(x in capex.index for x in d) or not 250 <= (d[0] - d[3]).days <= 290:
+        return None
+    sbc = ligne_etat(q, "Stock Based Compensation")
+    return {"a": str(d[0])[:10], "cfo": float(cfo[d].sum()), "capex": abs(float(capex[d].sum())),
+            "sbc": float(sbc.reindex(d).fillna(0).sum()) if sbc is not None else 0.0}
+
+
 def comptes_yahoo(tk: str, n: int = 4) -> dict | None:
     try:
         t = yf.Ticker(tk)
@@ -100,23 +123,25 @@ def controler(v: dict, c: dict, beta: float | None, aujourdhui=None) -> dict | N
     flux = float(np.mean(libre))
     b = 0.67 * (beta if beta is not None and beta > 0 else k["beta"]) + 0.33
     ke = float(np.clip(k["rf"] / 100 + b * k["prime"] / 100, 0.07, 0.14))
-    revs, tcam = [a["rev"] for a in ans if a["rev"]], None
-    if len(revs) >= 2 and revs[-1] > 0:
-        tcam = (revs[0] / revs[-1]) ** (1 / (len(revs) - 1)) - 1
+    # croissance médiane des revenus : une année hors norme (vaccins de Pfizer en 2022) ne fausse pas tout
+    revs = [a["rev"] for a in ans if a["rev"]]
+    tcam = float(np.median([x / y - 1 for x, y in zip(revs, revs[1:])])) if len(revs) >= 2 and min(revs) > 0 else None
     g = float(np.clip(min(x for x in (tcam, v["g0"] / 100) if x is not None), -0.05, 0.10))
-    pot = round((flux * facteur(g, ke, k["gt"] / 100) / k["cap"] - 1) * 100, 1) if flux > 0 else -100.0
-    alertes, dernier = [], (ans[0]["cfo"] - ans[0]["capex"]) * k["tx"]
+    potentiel = lambda f: round((f * facteur(g, ke, k["gt"] / 100) / k["cap"] - 1) * 100, 1) if f > 0 else -100.0
+    r = c.get("ttm") or ans[0]                             # 12 derniers mois, sinon dernier exercice
+    recent = (r["cfo"] - r["capex"] - r["sbc"]) * k["tx"]
+    alertes, dernier = [], (r["cfo"] - r["capex"]) * k["tx"]
     if k.get("hist") and (dernier <= 0 or abs(k["hist"] / dernier - 1) > 0.30):
         alertes.append("flux")                            # le FCF de Yahoo ne ressemble pas à celui des comptes publiés
-    if dernier > 0 and ans[0]["sbc"] * k["tx"] / dernier > 0.15:
+    if dernier > 0 and r["sbc"] * k["tx"] / dernier > 0.15:
         alertes.append("sbc")
     if abs(ke * 100 - v["ke"]) > 1.5:
         alertes.append("ke")
     if min(libre) < 0.5 * max(libre):
         alertes.append("instable")
-    return {"src": c["src"], "url": c["url"], "ans": ans, "flux": round(flux), "beta": None if beta is None else round(beta, 2),
+    return {"src": c["src"], "url": c["url"], "ans": ans, "ttm": c.get("ttm"), "flux": round(flux), "flux_recent": round(recent), "beta": None if beta is None else round(beta, 2),
             "ke": round(ke * 100, 1), "g": round(g * 100, 1), "tcam": None if tcam is None else round(tcam * 100, 1),
-            "pot": pot, "alertes": alertes}
+            "pot": potentiel(flux), "pot_recent": potentiel(recent), "alertes": alertes}
 
 
 def deduire_sbc(v: dict, sbc: float) -> None:
@@ -133,19 +158,38 @@ def deduire_sbc(v: dict, sbc: float) -> None:
     v["pot"] = round(float(np.median(pots)), 1) if pots else None
 
 
+SEC_REFUS = []            # la SEC refuse les accès de certains hébergeurs (403) : on n'insiste pas
+
+
 def lire_sec(cik: int) -> dict | None:
+    if SEC_REFUS:
+        return None
     for essai in range(3):
         try:
             r = requests.get(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json", headers=UA, timeout=40)
             time.sleep(0.4)                                # la SEC accepte 10 requêtes par seconde au plus
             if r.status_code == 200:
                 return r.json()
+            if r.status_code == 403:
+                SEC_REFUS.append(cik)
+                return None
             if r.status_code == 404:
                 return None
         except (requests.RequestException, ValueError):
             pass
         time.sleep(2 + 3 * essai)
     return None
+
+
+def ciks_wikipedia() -> dict:
+    try:
+        r = requests.get("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies", headers=UA, timeout=30)
+        r.raise_for_status()
+        t = pd.read_html(StringIO(r.text))[0]
+        return {str(s).replace(".", "-"): int(c) for s, c in zip(t["Symbol"], t["CIK"])}
+    except Exception as e:
+        print(f"CIK indisponibles ({e})")
+        return {}
 
 
 def main():
@@ -166,8 +210,8 @@ def main():
         r.raise_for_status()
         ciks = {x["ticker"]: x["cik_str"] for x in r.json().values()}
     except (requests.RequestException, ValueError) as e:
-        print(f"SEC injoignable ({e}) : contrôle sur les comptes annuels Yahoo")
-        ciks = {}
+        print(f"Liste de la SEC refusée ({e}) : numéros CIK pris sur Wikipédia")
+        ciks = ciks_wikipedia()
 
     def un(v):
         try:
@@ -180,6 +224,8 @@ def main():
                 c = comptes_yahoo(tk)
             if not c or not c["ans"]:
                 return
+            if (v.get("decote") or 1) <= 0:
+                c["ttm"] = douze_mois(tk)
             deduire_sbc(v, c["ans"][0]["sbc"] * v["calc"]["tx"])
             if v["base"] != "evenement":                   # scission, fusion : l'historique décrit une autre entreprise
                 v["ctrl"] = controler(v, c, beta_regression(P["cours"][tk], spy) if P["cours"].get(tk) else None)
@@ -190,7 +236,7 @@ def main():
         list(ex.map(un, titres))
     faits = [v for v in titres if v.get("ctrl")]
     D["controle"] = {"n": len(titres), "faits": len(faits), "sec": sum(v["ctrl"]["src"] == "SEC" for v in faits)}
-    print(D["controle"])
+    print(D["controle"], "— accès SEC refusé (403)" if SEC_REFUS else "")
     for v in faits:
         if v["t"] in ("INTU", "PFE", "CRM", "GIB-A.TO", "BCE.TO", "ABX.TO") or v["t"] in voulus:
             print(v["t"], "app", v["fcfe"], "contrôle", {x: y for x, y in v["ctrl"].items() if x not in ("ans", "url")}, v["calc"])

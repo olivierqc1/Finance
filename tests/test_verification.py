@@ -1,8 +1,9 @@
 import numpy as np
+import pandas as pd
 import pytest
 
 from valorisation import facteur
-from verification import annuels, beta_regression, comptes_sec, controler, deduire_sbc
+from verification import annuels, beta_regression, comptes_sec, controler, deduire_sbc, somme_trimestres
 
 
 def fait(fin, val, form="10-K", debut=None, depose="2026-08-30", accn="0001-26-000001"):
@@ -47,11 +48,18 @@ def test_controler_retrouve_le_dcf_et_signale_les_ecarts():
            {"a": "2024-06-30", "cfo": 120, "capex": 20, "sbc": 0, "rev": 100.0}]
     v = titre()
     r = controler(v, {"src": "SEC", "url": "", "ans": ans}, 1.0, "2026-12-22")
-    assert r["pot"] == pytest.approx(v["fcfe"], abs=0.06) and r["alertes"] == [] and r["tcam"] == 10.0
+    assert r["pot"] == pytest.approx(v["fcfe"], abs=0.06) and r["alertes"] == [] and r["tcam"] == 10.0 and r["pot_recent"] == r["pot"]
     ans[0].update(cfo=60, sbc=10)
     r = controler(v, {"src": "SEC", "url": "", "ans": ans}, 2.5, "2026-12-22")
     assert set(r["alertes"]) == {"flux", "sbc", "ke", "instable"}
     assert controler(v, {"src": "SEC", "url": "", "ans": ans}, 1.0, "2029-01-01") is None
+
+
+def test_somme_trimestres():
+    d = pd.to_datetime(["2026-09-30", "2026-06-30", "2026-03-31", "2025-12-31", "2025-09-30"])
+    q = pd.DataFrame([[4.0, 3, 2, 1, 9], [-1.0, -1, -1, -1, -9]], index=["Operating Cash Flow", "Capital Expenditure"], columns=d)
+    assert somme_trimestres(q) == {"a": "2026-09-30", "cfo": 10.0, "capex": 4.0, "sbc": 0.0}
+    assert somme_trimestres(q.drop(columns=d[1])) is None      # trimestre manquant
 
 
 def test_beta_regression():
