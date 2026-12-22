@@ -557,8 +557,9 @@ function sensibilites(X, Mx, fs, rfs, rf, wa, esp) {
     if (!ok) return '';
     const e = 1.96 * Math.sqrt(v + 4 * rg.se_e ** 2);
     return `<tr><td>${t('sf_sc_' + k)}</td><td class="n"><b class="${m < 0 ? 'neg' : 'pos'}">${m > 0 ? '+' : ''}${pc(m)}</b><br><span class="mut">${pc(m - e)} … ${pc(m + e)}</span></td>${total ? `<td class="n">${m > 0 ? '+' : '−'}${nb(Math.abs(m * total), 0)} ${devB}</td>` : ''}</tr>`; }).join('');
+  // β marché simple (MEDAF), comme celui des candidats — pas le coefficient « marché » de l'APT (regP.b[1])
   // β marché visé : mélange de ton portefeuille avec UN titre de l'univers, w = (β actuel − β visé) / (β actuel − β du titre)
-  const bP = regP.b[1], bVise = opt.bcible == null || opt.bcible === '' ? null : +opt.bcible;
+  const bP = ECO.mco(rp.map(v => v - rfs), Mx).b, bVise = opt.bcible == null || opt.bcible === '' ? null : +opt.bcible;
   let blocB = '';
   if (bVise != null && Math.abs(bVise - bP) > 0.02) {
     const baisse = bVise < bP, shP = (muP - rf) / volP;
@@ -953,14 +954,15 @@ function rendu() {
       const ref = actuel || F.tangent || F.minvar;
       F2.gain = Math.max(0, ECO.cibles(F2, Sall, muAll, ref).risque.r - ECO.cibles(F, S, mu, ref).risque.r); }
   }
-  const prop = F2 ? proposition(F2, Sall, muAll, wa, actuel || F.tangent || F.minvar, rf, !!actuel) : null;
+  const prop = F2 ? proposition(F2, Sall, muAll, wa, actuel || F.tangent || F.minvar, rf, !!actuel,
+    { b: Xall.map(r => ECO.mco(r.map(v => v - rfs), Mx).b), s: volm, nom: refTk === 'SPY' ? 'S&P 500' : 'Stoxx 600' }) : null;
   if (F) graphe(F, actifs, actuel, rf, F2, rouges, wa, prop?.p);
   if (prop) { $('#e-prop').innerHTML = prop.html; if (opt.vue3d) setTimeout(dessiner3D, 0); }
 }
 
 // Portefeuille proposé sur la courbe rouge : même risque que le portefeuille actuel (sinon le tangent),
 // avec les meilleures idées ★. Montants à acheter ou vendre si les positions sont connues.
-// Vue 3D : x = volatilité, y = rendement attendu, z = β avec ton portefeuille (≈ ton risque de marché).
+// Vue 3D : x = volatilité, y = rendement attendu, z = β marché (MEDAF).
 // Rotation au doigt ou à la souris (touch-action:none sur le canvas), bouton pour revenir de face.
 let ROT3D = { a: -0.6, b: 0.35 }, PTS3D = [];
 function dessiner3D() {
@@ -981,7 +983,7 @@ function dessiner3D() {
   const c = [-1, 1], cub = []; c.forEach(x => c.forEach(y => c.forEach(z => cub.push([x, y, z]))));
   g.strokeStyle = col('--line'); cub.forEach((p, i) => cub.forEach((q, j) => { if (j > i && p.filter((v, n) => v !== q[n]).length === 1) { const A = proj(p), B = proj(q); g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke(); } }));
   const etiq = (p, txt, cl) => { const P = proj(p); g.fillStyle = cl; g.fillText(txt, P[0], P[1]); };
-  if (b0 < 0 && b1 > 0) {   // ligne β = 0 au sol : devant = titres qui montent quand ton portefeuille baisse
+  if (b0 < 0 && b1 > 0) {   // ligne β = 0 au sol : devant = titres qui montent quand le marché baisse
     const z0 = ((0 - b0) / (b1 - b0)) * 2 - 1, A = proj([-1, -1, z0]), B = proj([1, -1, z0]);
     g.strokeStyle = col('--sky'); g.setLineDash([5, 4]); g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke(); g.setLineDash([]);
     g.fillStyle = col('--sky'); g.fillText('β = 0', B[0] + 4, B[1]); }
@@ -995,7 +997,7 @@ function dessiner3D() {
   L.forEach(({ p, n, P }) => { const S = proj([n[0], -1, n[2]]); g.strokeStyle = col('--line'); g.setLineDash([2, 3]); g.beginPath(); g.moveTo(S[0], S[1]); g.lineTo(P[0], P[1]); g.stroke(); g.setLineDash([]);
     const cl = p.moi ? col('--ink') : p.type === 'etoile' ? col('--rouge') : p.type === 'div' ? col('--up') : col('--mut'), r = (p.moi ? 7 : 5) * P[3];
     g.fillStyle = cl; g.beginPath(); g.arc(P[0], P[1], r, 0, 7); g.fill();
-    if (p.b < 0) { g.strokeStyle = col('--sky'); g.lineWidth = 3; g.beginPath(); g.arc(P[0], P[1], r + 3, 0, 7); g.stroke(); g.lineWidth = 1; }   // β < 0 : couvre ton portefeuille
+    if (p.b < 0) { g.strokeStyle = col('--sky'); g.lineWidth = 3; g.beginPath(); g.arc(P[0], P[1], r + 3, 0, 7); g.stroke(); g.lineWidth = 1; }   // β < 0 : va à l'inverse du marché
     if (p.moi || p.type !== 'moi' || p.w >= 0.1) { g.font = (p.moi ? 'bold ' : '') + '11px system-ui'; g.fillText(p.tk + (p.type === 'etoile' ? ' ★' : p.type === 'div' ? ' ◆' : ''), P[0] + r + 2, P[1] + 4); } });
   tmp.remove();
 }
@@ -1027,7 +1029,8 @@ function grapheFleches(L) {
     <p class="mut" style="font-size:12px;margin:0 0 6px;text-align:center"><span style="color:var(--rouge);font-weight:700">★</span> ${t('pf_etoile')} · <span style="color:var(--up);font-weight:700">◆</span> ${t('pf_losange')}<br>${t('pf_bulle')}</p>
     <style>.pf-anim{stroke-dasharray:400;stroke-dashoffset:400;animation:pfTrace 1.1s ease-out forwards}@keyframes pfTrace{to{stroke-dashoffset:0}}</style>`;
 }
-function proposition(F2, Sall, muAll, wa, ref, rf, aPort) {
+// marche = { b: β marché (MEDAF) de chaque titre puis de chaque idée, s: volatilité du marché, nom: indice }
+function proposition(F2, Sall, muAll, wa, ref, rf, aPort, marche) {
   const base = opt.base || 'EUR';
   // Optimum brut de la courbe rouge, puis garde-fou de diversification : 10 % max. par idée ★ (30 % au total),
   // le reste réparti comme sur la courbe bleue au même risque (tes titres seulement)
@@ -1106,11 +1109,9 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort) {
   if (aPort && wa && IDEES_GRAPHE.length) {
     const w0 = [...wa, ...IDEES_GRAPHE.map(() => 0)], q0 = ECO.point(Sall, muAll, w0), sh0 = (q0.r - rf) / q0.s;
     const L = IDEES_GRAPHE.map((d, j) => { const w = w0.map(v => v * 0.9); w[k0 + j] += 0.1; const q = ECO.point(Sall, muAll, w);
-      const Sw = Sall[k0 + j].reduce((a, v, i) => a + v * w0[i], 0), vp = q0.s * q0.s;
-      return { d, q, ds: q.s - q0.s, dr: q.r - q0.r, dsh: (q.r - rf) / q.s - sh0, beta: vp > 0 ? Sw / vp : null, pot: d.div ? null : potRobuste(VU.get(d.tk)) }; }).sort((x, y) => y.dsh - x.dsh);
-    const vp0 = q0.s * q0.s;
-    D3D = { moi: { tk: t('e_actuel_c'), s: q0.s, r: q0.r, b: 1, moi: true }, pts: tks.map((tk, i) => ({ tk, s: Math.sqrt(Sall[i][i]), r: muAll[i],
-      b: vp0 > 0 ? Sall[i].reduce((a, v, j) => a + v * w0[j], 0) / vp0 : 0, sp: q0.s, type: i < k0 ? 'moi' : IDEES_GRAPHE[i - k0].div ? 'div' : 'etoile', w: w0[i] })) };
+            return { d, q, ds: q.s - q0.s, dr: q.r - q0.r, dsh: (q.r - rf) / q.s - sh0, beta: marche.b[k0 + j], pot: d.div ? null : potRobuste(VU.get(d.tk)) }; }).sort((x, y) => y.dsh - x.dsh);
+    D3D = { moi: { tk: t('e_actuel_c'), s: q0.s, r: q0.r, b: w0.reduce((a, v, i) => a + v * marche.b[i], 0), moi: true }, marche, pts: tks.map((tk, i) => ({ tk, s: Math.sqrt(Sall[i][i]), r: muAll[i],
+      b: marche.b[i], type: i < k0 ? 'moi' : IDEES_GRAPHE[i - k0].div ? 'div' : 'etoile', w: w0[i] })) };
     const fl = o => o.ds < -0.0005 && o.dr > 0.0005 ? '↖' : o.ds < -0.0005 ? '←' : o.dr > 0.0005 ? '↑' : '·';
     const pt = v => (v >= 0 ? '+' : '−') + nb(Math.abs(v) * 100, 1) + ' pt';
     rapproche = `<div style="margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:10px">
@@ -1185,8 +1186,8 @@ $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-vue3
     if (glisse && e.target.id === 'e-3d' && Math.hypot(e.clientX - glisse.x, e.clientY - glisse.y) < 6) {   // simple toucher : infos du point le plus proche
       const r = e.target.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
       const o = PTS3D.reduce((m, q) => { const d = Math.hypot(q.x - x, q.y - y); return d < m.d ? { d, q } : m; }, { d: 40, q: null }).q, el = document.getElementById('e-3d-pt');
-      if (o && el) { const p = o.p, rho = p.moi ? 1 : p.s > 0 ? p.b * p.sp / p.s : null;
-        el.innerHTML = t('v3_info', { tk: esc(p.tk), s: pc(p.s), r: pc(p.r), b: nb(p.b, 2), c: rho == null ? '—' : nb(rho, 2) }); } }
+      if (o && el) { const p = o.p, rho = p.s > 0 ? p.b * D3D.marche.s / p.s : null;   // corrélation avec le marché = β × σ marché ÷ σ titre
+        el.innerHTML = t('v3_info', { m: esc(D3D.marche.nom), tk: esc(p.tk), s: pc(p.s), r: pc(p.r), b: nb(p.b, 2), c: rho == null ? '—' : nb(rho, 2) }); } }
     glisse = null; }); }
 $('#e-res').addEventListener('change', e => { if (e.target.matches('[data-bcible]')) { opt.bcible = e.target.value; sauver(); rendu(); setTimeout(() => document.querySelector('[data-bcible]')?.scrollIntoView({ block: 'center' }), 50); return; }
   if (e.target.id === 'e-complet') { opt.complet = e.target.checked; sauver(); rendu(); } });

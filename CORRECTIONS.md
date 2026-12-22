@@ -5,6 +5,18 @@ Claude : lis ce fichier avant de modifier la valorisation, l'économétrie ou le
 
 Format : date · ce qui était faux · pourquoi · correction · où dans le code.
 
+## 2026-12-22
+
+**« Choisis ton β marché » : β du portefeuille et β des titres calculés différemment**
+- Pourquoi : le β de départ venait de la régression à plusieurs facteurs (0,97 sur le portefeuille de test) alors que celui des titres venait de la régression simple (MEDAF). Le vrai β simple était 0,78 : les parts proposées étaient trop élevées (ex. HYG 56 % pour viser 0,6).
+- Correction : régression simple des deux côtés dans `sensibilites()`.
+- Leçon : ne jamais combiner un coefficient d'APT et un β MEDAF dans la même formule.
+
+**« β » mesuré contre le portefeuille au lieu du marché (graphiques 2D et 3D « Où chaque idée t'emmène »)**
+- Pourquoi : le graphique utilisait covariance(titre, portefeuille) ÷ variance du portefeuille. Le calcul était juste, mais ce n'est pas ce qu'on appelle le β (MEDAF : contre le marché), et il contredisait les autres panneaux.
+- Correction : β marché (`ECO.mco` contre l'indice de référence) partout ; corrélation affichée = corrélation avec le marché.
+- Leçon : « β » sans précision = β marché. L'effet d'un titre sur le risque du portefeuille se lit sur la flèche (Δ volatilité), pas avec un second β.
+
 ## 2026-12-21 (revue titre par titre des ★)
 
 Revue à la main des 37 titres qui passaient les filtres ★ (données du relevé du 21 décembre). Quatre défauts systématiques :
