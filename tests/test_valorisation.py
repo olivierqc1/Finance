@@ -176,3 +176,20 @@ def test_univers_canada():
     assert u["ticker"].is_unique and u["ticker"].str.endswith(".TO").all() and len(u) >= 70
     assert set(u["groupe"]) <= set(SECTEURS_YAHOO.values())
     assert u.groupby("groupe").size().min() >= 4          # assez de comparables par secteur
+
+
+def test_comptes_autre_devise(monkeypatch):
+    """Comptes en USD, cours en CAD : FCF converti, et seulement les P/E dans la décote."""
+    import pandas as pd
+    import valorisation as V
+    monkeypatch.setattr(V, "taux_change", lambda de, vers: 1.0 if de == vers else 1.4)
+    base = {"ticker": "A.TO", "cap": 1000.0, "prix": 10.0, "beta": 1.0, "fcf": 50.0, "croissance": 3.0, "marge_op": 10.0, "rdt_fcf": 5.0,
+            "cible": 12.0, "recommandation": "buy", "devise": "CAD", "secteur_yahoo": "Matériaux", "nom_yahoo": "A", "industrie": "Gold",
+            "dette": 0.0, "tresorerie": 0.0, "devise_fin": "CAD", "distribution": None, "roe": 10.0, "rdt_div": None, "bpa_prevu": None,
+            "actions": 100.0, "ni": 50.0, "groupe": "Matériaux", "comparables": "Matériaux"}
+    base.update({k: 10.0 for k in V.RATIOS})
+    tous = pd.DataFrame([base, {**base, "ticker": "B.TO", "devise_fin": "USD", "p_ventes": 30.0}])
+    med = pd.DataFrame({k: [10.0] for k in V.RATIOS}, index=["Matériaux"])
+    a, b = V.valeur_rapide(tous, med, 0.04, 0.05, 0.025)
+    assert abs((1 + b["fcfe"] / 100) / (1 + a["fcfe"] / 100) - 1.4) < 0.01
+    assert b["decote"] == 0

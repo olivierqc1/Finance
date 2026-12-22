@@ -7,6 +7,16 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-22
 
+**« Meilleures idées » montrait des titres qui rataient les tests**
+- Exemples : Alphabet (plus cher que son secteur), Celestica (+91 %) et Oracle (+75 %) sur la seule cible des analystes, présentée comme « DCF, dividendes, analystes ».
+- Pourquoi : la liste était triée par gain de Sharpe, et le filtre ★ ne servait qu'à changer le verdict. Un potentiel fondé sur une seule méthode entrait aussi dans le rendement attendu (+18 pts par an pour Celestica).
+- Correction : `proposable()` filtre toutes les listes ; le panneau ne montre que les ★, puis les « presque ★ » avec le test raté ; `potCalcul()` vaut 0 avec une seule méthode ; les méthodes utilisées sont nommées.
+
+**Sociétés canadiennes qui publient en dollars US : pas de DCF**
+- Exemples : Barrick, Kinross, Celestica, TFI, Couche-Tard, Nutrien.
+- Pourquoi : le FCF (USD) n'était pas comparé à une capitalisation en CAD, donc ces titres n'avaient qu'une méthode.
+- Correction : `taux_change()` convertit le FCF ; la décote de ces titres n'utilise que les P/E, car Yahoo mélange les devises dans les autres ratios. Vaut aussi pour l'Europe.
+
 **CDR traités comme des actions en dollars US**
 - Exemple : TJX (CDR) proposé pour réduire l'exposition au dollar canadien. Un CDR est couvert contre le change : il ne peut pas jouer ce rôle.
 - Pourquoi : les rendements venaient de l'action américaine convertie en CAD, donc avec l'effet du dollar US. Volatilité, corrélations et β de change des CDR étaient faux (Pfizer compris).

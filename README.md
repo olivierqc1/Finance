@@ -1,6 +1,6 @@
 # Finance
 
-Mes outils d'investissement. Les consignes de travail pour Claude sont dans [`CLAUDE.md`](CLAUDE.md).
+Mes outils d'investissement. Les consignes de travail pour Claude sont dans [`CLAUDE.md`](CLAUDE.md) (mes règles permanentes sont en haut), et les erreurs corrigées dans [`CORRECTIONS.md`](CORRECTIONS.md).
 
 ## Radar des baisses
 

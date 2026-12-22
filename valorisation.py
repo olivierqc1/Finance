@@ -87,6 +87,21 @@ def dernier_releve(dossier="historique") -> tuple[str, pd.DataFrame]:
 DDM_RDT_MIN = 2.0   # rendement du dividende minimal (%) pour calculer un DDM
 
 
+_TAUX: dict[tuple, float | None] = {}
+
+
+def taux_change(de: str, vers: str) -> float | None:
+    """Unités de `vers` pour 1 unité de `de` (Yahoo, mis en cache) ; None si indisponible."""
+    if de == vers:
+        return 1.0
+    if (de, vers) not in _TAUX:
+        try:
+            _TAUX[(de, vers)] = float(yf.Ticker(f"{de}{vers}=X").history(period="10d")["Close"].dropna().iloc[-1])
+        except Exception:
+            _TAUX[(de, vers)] = None
+    return _TAUX[(de, vers)]
+
+
 def groupe_comparables(groupe, industrie) -> str:
     """
     Groupe de comparaison des multiples. Les financières sont séparées en banques et assureurs :
@@ -399,17 +414,24 @@ def valeur_rapide(tous: pd.DataFrame, med: pd.DataFrame, rf: float, prime: float
     for _, d in tous.iterrows():
         g_comp = d.get("comparables") or d["groupe"]
         m = med.loc[g_comp] if g_comp in med.index else pd.Series(dtype=float)
-        ecarts = [(d[c] / m[c] - 1) * 100 for c in RATIOS if pd.notna(d[c]) and pd.notna(m.get(c)) and m.get(c)]
+        # comptes dans une autre devise que le cours (Barrick, Celestica : comptes en USD, cours en CAD) : les ratios
+        # VE/EBITDA, P/ventes et P/B de Yahoo mélangent les deux devises → seulement les P/E
+        dev = str(d.get("devise") or "").replace("GBp", "GBP")
+        meme = not d.get("devise_fin") or d.get("devise_fin") == dev
+        ecarts = [(d[c] / m[c] - 1) * 100 for c in RATIOS if (meme or c in ("pe", "pe_prevu"))
+                  and pd.notna(d[c]) and pd.notna(m.get(c)) and m.get(c)]
         mod = modeles_valeur(d.to_dict(), {}, rf, prime, g_terminal)          # DDM seulement (pas d'états)
         cap, fcf = d.get("cap"), d.get("fcf")
-        meme = not d.get("devise_fin") or d.get("devise_fin") == str(d.get("devise") or "").replace("GBp", "GBP")
+        if not meme and pd.notna(fcf):         # FCF ramené dans la devise du cours
+            tx = taux_change(d["devise_fin"], dev)
+            fcf = fcf * tx if tx else None
         # banques et assureurs : le FCF n'a pas de sens ; FCF > 20 % de la capitalisation : donnée douteuse
         # (filiales consolidées, activité de crédit, flux exceptionnels)
         fin = d["groupe"] == "Financières" and bool(re.search(r"bank|insurance|banco|seguros|capital markets", str(d.get("industrie") or ""), re.I))
-        fcf_hist, prosp = (fcf if pd.notna(fcf) else None), (flux_prospectif(d) if meme else None)
+        fcf_hist, prosp = (fcf if fcf is not None and pd.notna(fcf) else None), (flux_prospectif(d) if meme else None)
         fcf, raison = reevaluer(fcf_hist, prosp, d["ticker"] in EVT_PREC, False)
         mod["base"] = raison or "historique"
-        if (pd.notna(cap) and cap > 0 and fcf is not None and fcf > 0 and meme and d.get("devise") != "GBp"
+        if (pd.notna(cap) and cap > 0 and fcf is not None and fcf > 0 and d.get("devise") != "GBp"
                 and not fin and fcf / cap <= 0.20):
             mod["fcfe"] = round((fcf * facteur(mod["g0"] / 100, mod["ke"] / 100, g_terminal) / cap - 1) * 100, 1)
         inverse = (marge_inverse(cap, fcf_hist, prosp, mod["ke"] / 100, g_terminal)

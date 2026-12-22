@@ -328,7 +328,7 @@ if (typeof module !== 'undefined') module.exports = ECO;
 
 // ------------------------------------------------------------ interface
 if (typeof document !== 'undefined') (() => {
-let LEVIERS = '', D3D = null, REC_COUV = [], FICHES = new Set(), GAUCHE_ACT = [], FS_COUR = [], VA_LANCER = null, BT_LANCER = null, GAUCHE = new Set(), CANDS = [], P = null, idx = new Map(), choix = null, VU = new Map(), EVT = {}, IDEES_GRAPHE = [], X_COUR = [], CAL_ECO = new Map();
+let COMPTE = null, LEVIERS = '', D3D = null, REC_COUV = [], FICHES = new Set(), GAUCHE_ACT = [], FS_COUR = [], VA_LANCER = null, BT_LANCER = null, GAUCHE = new Set(), CANDS = [], P = null, idx = new Map(), choix = null, VU = new Map(), EVT = {}, IDEES_GRAPHE = [], X_COUR = [], CAL_ECO = new Map();
 const CLE = 'radar-eco', opt = (() => { try { return JSON.parse(localStorage.getItem(CLE)) || {}; } catch (e) { return {}; } })();
 const sauver = () => { try { localStorage.setItem(CLE, JSON.stringify(opt)); } catch (e) {} };
 const pc = (v, d = 1) => v == null || isNaN(v) ? '—' : nb(v * 100, d) + ' %';
@@ -488,6 +488,7 @@ function leviers(X, wa, M, rf, esp) {
       return `<div style="border-top:1px solid var(--line);padding:8px 0"><div class="mut" style="font-size:13px">${t('lv_expo', { f: t('f_' + x.k), b: nb(x.b, 2), p: pc(x.p, 0) })}</div>${o
         ? `<b>${esc(o.tk)}</b> <span class="mut">${esc(idx.get(o.tk)?.n || '')}${pastilleCdr(o.tk)}</span><br>${t('lv_fact_effet', { b0: nb(x.b, 2), b1: nb(o.b2, 2), s: pt(o.v2 - volP), r: pt(o.m2 - muP) })} ${btnEcarter(o.tk)}`
         : `<span class="mut">${t('lv_fact_rien')}</span>`}</div>`; }).join('') + `<button class="lien" data-aller="e-sf" style="font-size:13px">${t('lv_fact_plus')}</button>` : `<p class="mut">${t('sf_red_aucune')}</p>`}
+    ${COMPTE ? `<p class="mut" style="font-size:13px;margin:12px 0 0">${t('lv_compte', COMPTE)}</p>` : ''}
     ${monte.length && !monte.some(x => x.et) ? `<p class="alerte">${t('lv_sans_et')}</p>` : ''}</div>`;
 }
 function recommandations(X, wa, esp, rf) {
@@ -656,7 +657,8 @@ const potPrudent = v => { if (!v) return null; const l = [];
   return l.length ? Math.min(...l) : null; };
 // Potentiel utilisé dans TOUS les rendements attendus : un potentiel positif est ramené au potentiel prudent (0 au moins) ;
 // un potentiel négatif est gardé tel quel.
-const potCalcul = v => { const p = potRobuste(v); if (p == null || p <= 0) return p; return Math.max(0, Math.min(p, potPrudent(v))); };
+const potCalcul = v => { const p = potRobuste(v); if (p == null || p <= 0) return p; if (voix(v) < 2) return 0;   // une seule méthode (souvent les analystes) : pas de bonus de rendement
+  return Math.max(0, Math.min(p, potPrudent(v))); };
 // Titre refusé par Olivier (bouton « Écarter ») : retiré de toutes les idées et de tous les calculs
 const ecarte = tk => (opt.ecartes || []).includes(tk);
 // Où acheter : Olivier évite New York (frais de change). Par défaut : titres cotés au Canada, et actions américaines
@@ -668,6 +670,7 @@ const achetable = tk => aCanada(tk) || (aNewYork(tk) ? !!(opt.us || cdr(tk)) : !
 // local de l'action. Sinon on lui prête à tort une exposition au dollar US. (Titre détenu : devise réelle gardée.)
 const deviseA = tk => cdr(tk) && !opt.us && !mesLignes().some(x => x.t === tk) ? 'CAD' : idx.get(tk).d;
 const pastilleCdr = tk => cdr(tk) ? ` <span class="pill">${t('cdr_pill', { c: cdr(tk) })}</span>` : '';
+const sg0 = x => (x > 0 ? '+' : '') + nb(x, 0) + ' %';
 const btnEcarter = tk => `<button class="lien" data-ecarter="${esc(tk)}" style="font-size:13px;color:var(--mut)">${t('ec_btn')}</button>`;
 // ★ : DCF inversé (le cours suppose nettement moins que ce que l'entreprise produit déjà, marge ≥ 20 %) ;
 // banques et assureurs (pas de flux) : cible des analystes au-dessus du cours
@@ -679,27 +682,42 @@ const voix = v => voixL(v).length;
 const coherent = v => { const l = voixL(v); return l.length < 2 || Math.max(...l) - Math.min(...l) <= 50; };
 // P/E < 5 : bénéfice presque toujours exceptionnel (sommet de cycle, plus-value de cession) → pas de ★
 const peNormal = v => !(v.pe != null && v.pe > 0 && v.pe < 5);
-const sousEvalG = v => v && !EVT[v.t] && voix(v) >= 2 && coherent(v) && peNormal(v) && testInverse(v) && potRobuste(v) != null && potRobuste(v) >= 10 && v.decote != null && v.decote <= 0
-  && v.base !== 'revision'      // flux passés et prévisions en désaccord de plus de 25 % (Salesforce, Orange) : DCF trop incertain
-  && potPrudent(v) >= 10;       // encore sous-évaluée avec des hypothèses prudentes
+// Tests ★ : liste de ce qui manque (vide = ★). Affichée dans « Presque ★ ».
+const manques = v => { if (!v || EVT[v.t]) return ['evt']; const l = [], p = potRobuste(v);
+  if (v.decote == null || v.decote > 0) l.push('cher');
+  if (voix(v) < 2) l.push('voix'); else if (!coherent(v)) l.push('desaccord');
+  if (!peNormal(v)) l.push('pe'); if (!testInverse(v)) l.push('inverse'); if (v.base === 'revision') l.push('revision');
+  if (p == null || p < 10) l.push('pot'); else if (!(potPrudent(v) >= 10)) l.push('prudent');
+  return l; };
+const sousEvalG = v => !!v && manques(v).length === 0;
+// Règle d'Olivier : ne jamais proposer une action plus chère que son secteur, ni jugée sur une seule méthode, ni surévaluée,
+// ni en pleine scission ou fusion. Appliquée à TOUTES les listes (idées, couvertures, équivalents, β visé, gauche de la frontière).
+const estAct = f => f.s !== 'FNB' && f.c === 'Actions';
+const proposable = f => { if (!estAct(f) || !VU.size) return true; const v = VU.get(f.t);
+  return !!v && !EVT[f.t] && v.decote != null && v.decote <= 0 && voix(v) >= 2 && potRobuste(v) >= 0; };
+const methodes = v => [v.fin || v.fcfe == null || v.fcfe > 100 ? null : 'DCF', v.ddm == null || v.ddm > 100 ? null : t('mt_div'), v.analystes == null || v.analystes > 100 ? null : t('mt_ana')].filter(Boolean).join(' + ');
 // Validation économétrique minimale d'une idée ★ : pas de rupture structurelle (Chow) ni d'α MEDAF négatif significatif
 const valide = (r, M) => { try { if (ECO.chow(r, M).p < 0.05) return false; const m = ECO.mco(r, M); return !(m.a < 0 && m.p_a < 0.05); } catch (e) { return true; } };
 function pistes(X, w, ok, base, total, M, rf) {
   const rp = ok.map((_, k) => X.reduce((s, a, j) => s + w[j] * a[k], 0)), cands = [];
   for (const f of P.titres) {
-    if (choix.includes(f.t) || !P.cours[f.t] || /-USD$/.test(f.t) || ecarte(f.t) || !achetable(f.t)) continue;   // pas de crypto directe
+    if (choix.includes(f.t) || !P.cours[f.t] || /-USD$/.test(f.t) || ecarte(f.t) || !achetable(f.t) || !proposable(f)) continue;   // pas de crypto directe
     const r = rend(enBase(P.cours[f.t], deviseA(f.t), base)), v = ok.map(i => r[i]);
     if (v.every(x => x != null && isFinite(x))) cands.push({ tk: f.t, r: v });
   }
   const estAction = tk => { const f = idx.get(tk); return f.s !== 'FNB' && f.c === 'Actions'; };
-  const toutes = ECO.idees(rp, M, cands.filter(c => estAction(c.tk) && VU.get(c.tk)).map(c => ({ ...c, pot: potCalcul(VU.get(c.tk)), ke: VU.get(c.tk).ke })), rf)
-    .filter(d => d.dsh > 0 && !EVT[d.tk]);
-  const I = toutes.filter(d => !opt.sousval || sousEvalG(VU.get(d.tk))).slice(0, 8);
+  const toutes = ECO.idees(rp, M, cands.filter(c => estAction(c.tk) && VU.get(c.tk)).map(c => ({ ...c, pot: potCalcul(VU.get(c.tk)), ke: VU.get(c.tk).ke })), rf);
   const serie = new Map(cands.map(c => [c.tk, c.r])); CANDS = cands;
+  const I = toutes.filter(d => sousEvalG(VU.get(d.tk)) && valide(serie.get(d.tk), M));      // seulement les ★ : tous les tests passés
+  // Presque ★ : un seul test raté, affiché avec la raison
+  const evalues = P.titres.filter(f => estAct(f) && VU.get(f.t) && !choix.includes(f.t) && !ecarte(f.t) && achetable(f.t));
+  const presque = evalues.map(f => { const v = VU.get(f.t), m = manques(v); if (!m.length && serie.has(f.t) && !valide(serie.get(f.t), M)) m.push('valide'); return { tk: f.t, v, m }; })
+    .filter(x => x.m.length === 1 && !['cher', 'evt', 'voix', 'pe'].includes(x.m[0]) && potRobuste(x.v) >= 10).sort((a, b) => potPrudent(b.v) - potPrudent(a.v)).slice(0, 5);
+  COMPTE = { n: evalues.length, k: I.length };
   const L = ECO.diversifier(rp, cands), estFnb = tk => { const f = idx.get(tk); return f.s === 'FNB' || f.c !== 'Actions'; };
   // Courbe rouge : idées ★ sous-évaluées (rendement) + 3 meilleurs FNB diversifiants ◆ (risque, partie gauche du graphe ;
   // or exclu : longues périodes sans rendement)
-  const etoiles = toutes.filter(d => sousEvalG(VU.get(d.tk)) && valide(serie.get(d.tk), M)).slice(0, 5).map(d => ({ tk: d.tk, r: serie.get(d.tk) }));
+  const etoiles = I.slice(0, 5).map(d => ({ tk: d.tk, r: serie.get(d.tk) }));
   const divs = L.filter(d => estFnb(d.tk) && !/GLD|IAU|CGL|PHYS|SGOL|GOLD|SLV|XGD/i.test(d.tk) && !etoiles.some(x => x.tk === d.tk))
     .slice(0, 3).map(d => ({ tk: d.tk, r: serie.get(d.tk), div: true }));
   IDEES_GRAPHE = [...etoiles, ...divs];
@@ -720,14 +738,15 @@ function pistes(X, w, ok, base, total, M, rf) {
     const sg = x => (x > 0 ? '+' : '') + nb(x, 0) + ' %';
     const L = (lib, txt) => `<div style="margin-top:4px"><b>${lib} :</b> ${txt}</div>`;
     return `<div style="border-top:1px solid var(--line);padding:10px 0"><div><b style="font-size:17px">${esc(d.tk)}${sousEvalG(v) ? ' <span style="color:var(--rouge)">★</span>' : ''}</b> <span class="mut">${esc(f.n || '')} · ${esc(tg(f.s || ''))}</span>`
-      + L(t('i2_prix'), t('i2_prix_txt', { pe: v.pe ? nb(v.pe, 0) + '×' : '—', ps: v.pe_sect ? nb(v.pe_sect, 0) + '×' : '—', d: v.decote == null ? '—' : Math.abs(Math.round(v.decote)) + ' % ' + t(cher ? 'i2_moins' : 'i2_plus'), p: p == null ? '—' : sg(p), a: v.analystes == null ? '—' : sg(v.analystes) }))
+      + L(t('i2_prix'), t('i2_prix_txt', { pe: v.pe ? nb(v.pe, 0) + '×' : '—', ps: v.pe_sect ? nb(v.pe_sect, 0) + '×' : '—', d: v.decote == null ? '—' : Math.abs(Math.round(v.decote)) + ' % ' + t(cher ? 'i2_moins' : 'i2_plus'), m: methodes(v), pp: potPrudent(v) == null ? '—' : sg(potPrudent(v)), p: p == null ? '—' : sg(p), a: v.analystes == null ? '—' : sg(v.analystes) }))
       + (v.inverse != null ? L(t('i2_inverse'), t(v.inverse >= 20 ? 'i2_inverse_ok' : 'i2_inverse_non', { m: sg(v.inverse) })) : '')
       + L(t('i2_lien'), t('i2_lien_txt', { c: nb(d.corr, 2), n: t('i2_c_' + corrNiv) }))
       + L(t('i2_effet'), t('i2_effet_txt', { r0: pc(d.r_p), r: pc(d.r), v0: pc(d.vol0), v: pc(d.vol), s0: nb(d.sh0, 2), s: nb(d.sh, 2) }))
       + (EVT[d.tk] ? `<p class="alerte" style="margin:6px 0 0">${t('evt_alerte', { ty: t('evt_' + EVT[d.tk].type), d: EVT[d.tk].date })}</p>` : '')
       + `<div style="margin-top:6px" class="${potOk && risqueBaisse ? 'pos' : ''}"><b>→ ${verdict}</b></div></div>`
       + `<button class="btn sec" style="min-height:32px;width:auto;display:inline-block;margin-top:6px;padding:4px 14px" data-essai="${esc(d.tk)}">${t('d_essayer')}</button> ${btnEcarter(d.tk)}</div>`; };
-  const blocI = VU.size ? `<div style="margin-bottom:16px"><h3 style="font:600 16px Outfit,Inter,sans-serif;margin:0 0 4px">${COURS.aide('idees', t('i_titre'))}</h3><p class="mut" style="margin:0 0 6px">${t('i_intro', { rp: I.length ? pc(I[0].r_p) : '—', v: I.length ? pc(I[0].vol0) : '—' })}</p>${I.length ? I.map(ligneI).join('') : `<p class="mut">${t('d_rien')}</p>`}</div>` : `<p class="mut">${t('i_bientot')}</p>`;
+  const blocI = VU.size ? `<div style="margin-bottom:16px"><h3 style="font:600 16px Outfit,Inter,sans-serif;margin:0 0 4px">${COURS.aide('idees', t('i_titre'))}</h3><p class="mut" style="margin:0 0 6px">${t('i_intro', { rp: toutes.length ? pc(toutes[0].r_p) : '—', v: toutes.length ? pc(toutes[0].vol0) : '—' })}</p>${I.length ? I.map(ligneI).join('') : `<p class="mut">${t('i_aucune', { n: evalues.length })}</p>`}
+    ${presque.length ? `<h3 style="font:600 15px Outfit,Inter,sans-serif;margin:16px 0 2px">${t('pq_titre')}</h3><p class="mut" style="margin:0 0 4px">${t('pq_intro')}</p>${presque.map(x => `<div style="border-top:1px solid var(--line);padding:8px 0"><b>${esc(x.tk)}</b>${pastilleCdr(x.tk)} <span class="mut">${esc(idx.get(x.tk)?.n || '')}</span><div style="font-size:14px">${t('pq_' + x.m[0])}</div><div class="mut" style="font-size:13px">${t('pq_val', { p: sg0(potRobuste(x.v)), pp: sg0(potPrudent(x.v)), pe: x.v.pe ? nb(x.v.pe, 0) + '×' : '—', ps: x.v.pe_sect ? nb(x.v.pe_sect, 0) + '×' : '—' })} ${btnEcarter(x.tk)}</div></div>`).join('')}` : ''}</div>` : `<p class="mut">${t('i_bientot')}</p>`;
   return `<div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${COURS.aide('correl', t('d_titre'))}</h2></div>${blocI}<p class="mut" style="margin-top:0">${t('d_intro')}</p>
     <label class="chk" style="margin-bottom:8px"><input type="checkbox" id="e-sousval" ${opt.sousval ? 'checked' : ''}> <span>${t('v_filtre')}</span> ${COURS.aide('sousval', '?')}</label>
     <div class="two">${bloc(t('d_fnb'), L.filter(d => estFnb(d.tk)))}${bloc(t('d_actions'), L.filter(d => !estFnb(d.tk) && (!opt.sousval || sousEval(VU.get(d.tk)))))}</div><p class="mut">${t('d_note')}</p></div>`;
@@ -853,7 +872,7 @@ function graphe(F, actifs, actuel, rf, F2, rouges, poids, propose) {
   const boitesR = coeur.map(p => [X(p.s) - 8, Y(p.r) - 14, 100, 20]);
   const repT = [];   // une étiquette par groupe de points proches (« Moi · Tangent · Var. min. »)
   const pointB = Math.max(...F.pts.map(q => q.s)) - Math.min(...F.pts.map(q => q.s)) < 0.015;   // frontière bleue réduite à un point
-  (pointB ? [[actuel || T, actuel ? t('e_moi_front') : t('e_tangent_c')]] : [[actuel, t('e_actuel_c')], [T, t('e_tangent_c')], [F.minvar, t('e_minvar_c')]]).forEach(([p, l]) => { if (!p) return;
+  (pointB ? [[actuel || T, actuel ? t('e_moi_front') : t('e_tangent_c')]] : actuel ? [[actuel, t('e_actuel_c')]] : [[T, t('e_tangent_c')], [F.minvar, t('e_minvar_c')]]).forEach(([p, l]) => { if (!p) return;
     const g = repT.find(q => Math.abs(X(q.p.s) - X(p.s)) < 45 && Math.abs(Y(q.p.r) - Y(p.r)) < 16); if (g) g.l.push(l); else repT.push({ p, l: [l] }); });
   const etiqM = repT.map(q => { const txt = q.l.join(' · '), x = X(q.p.s), dep = x + 9 + txt.length * 6.8 > W;   // trop à droite : texte à gauche du point
     const bx = dep ? x - 9 - txt.length * 6.8 : x + 9; boitesR.push([bx, Y(q.p.r) + 5, txt.length * 6.8, 16]);
