@@ -660,6 +660,7 @@ const potPrudent = v => { if (!v) return null; const l = [];
 const potCalcul = v => { const p = potRobuste(v); if (p == null || p <= 0) return p; if (voix(v) < 2) return 0;   // une seule méthode (souvent les analystes) : pas de bonus de rendement
   return Math.max(0, Math.min(p, potPrudent(v))); };
 // Titre refusé par Olivier (bouton « Écarter ») : retiré de toutes les idées et de tous les calculs
+if (!opt.ecartes) opt.ecartes = ['CRM'];   // refusé par Olivier (22 déc. 2026) ; « remettre » le fait revenir
 const ecarte = tk => (opt.ecartes || []).includes(tk);
 // Où acheter : Olivier évite New York (frais de change). Par défaut : titres cotés au Canada, et actions américaines
 // seulement si un CDR en CAD existe ; case « Autoriser aussi New York » (opt.us) pour tout ouvrir.
