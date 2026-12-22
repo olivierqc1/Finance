@@ -407,7 +407,7 @@ function testHors(Rfull, Mfull, wa, rf, base) {
   const tks = [...choix, ...IDEES_GRAPHE.map(d => d.tk)], k0 = choix.length;
   // référence : l'indice de marché choisi (S&P 500 ou Stoxx 600), toujours disponible sur 10 ans
   const bench = '__marche__';
-  const R = [...Rfull, ...IDEES_GRAPHE.map(d => rend(enBase(P.cours[d.tk], idx.get(d.tk).d, base))), Mfull];
+  const R = [...Rfull, ...IDEES_GRAPHE.map(d => rend(enBase(P.cours[d.tk], deviseA(d.tk), base))), Mfull];
   const all = [...tks, bench], fnb = all.map(tk => tk === bench || idx.get(tk)?.s === 'FNB');
   const cap = all.map((tk, i) => tk === bench ? 1 : fnb[i] ? 0.30 : 0.10), w0 = all.map((_, i) => i < k0 && wa ? wa[i] : 0);
   // sous-ensemble : optimisation sur les actifs disponibles qui respectent le filtre, poids 0 ailleurs
@@ -484,6 +484,10 @@ function leviers(X, wa, M, rf, esp) {
     <p class="mut" style="font-size:13px;margin:0 0 6px">${t('lv_intro', { s: pc(s0), r: pc(r0) })}</p>
     <h4 style="margin:10px 0 4px">← ${t('lv_baisse')}</h4>${l(baisse, t('lv_rien_b'))}
     <h4 style="margin:14px 0 4px">↑ ${t('lv_monte')}</h4>${l(monte, t('lv_rien_m'))}
+    <h4 style="margin:14px 0 4px">⇄ ${t('lv_fact')}</h4>${REC_COUV.length ? REC_COUV.map(({ x, opp, volP, muP }) => { const o = opp[0];
+      return `<div style="border-top:1px solid var(--line);padding:8px 0"><div class="mut" style="font-size:13px">${t('lv_expo', { f: t('f_' + x.k), b: nb(x.b, 2), p: pc(x.p, 0) })}</div>${o
+        ? `<b>${esc(o.tk)}</b> <span class="mut">${esc(idx.get(o.tk)?.n || '')}${pastilleCdr(o.tk)}</span><br>${t('lv_fact_effet', { b0: nb(x.b, 2), b1: nb(o.b2, 2), s: pt(o.v2 - volP), r: pt(o.m2 - muP) })} ${btnEcarter(o.tk)}`
+        : `<span class="mut">${t('lv_fact_rien')}</span>`}</div>`; }).join('') + `<button class="lien" data-aller="e-sf" style="font-size:13px">${t('lv_fact_plus')}</button>` : `<p class="mut">${t('sf_red_aucune')}</p>`}
     ${monte.length && !monte.some(x => x.et) ? `<p class="alerte">${t('lv_sans_et')}</p>` : ''}</div>`;
 }
 function recommandations(X, wa, esp, rf) {
@@ -568,7 +572,9 @@ function sensibilites(X, Mx, fs, rfs, rf, wa, esp) {
       const r = o.c.r, n = r.length, mr = ECO.moy(r), mp = ECO.moy(rp); let cv = 0; for (let i = 0; i < n; i++) cv += (r[i] - mr) * (rp[i] - mp); cv /= n - 1;
       const vr = ECO.ecart(r) ** 2, v2 = Math.sqrt((0.81 * vp + 0.01 * vr + 0.18 * cv) * 52), b2 = 0.9 * x.b + 0.1 * o.reg.b[x.j + 1], m2 = 0.9 * muP + 0.1 * esp(r, o.c.tk);
       return { tk: o.c.tk, bc: o.reg.b[x.j + 1], b2, v2, m2, corr: cv / Math.sqrt(vr * vp) };
-    }).filter(o => o.v2 <= volP + 0.002).sort((a, b) => Math.abs(a.b2) - Math.abs(b.b2) || a.v2 - b.v2).slice(0, 3);
+    }).filter(o => o.v2 <= volP + 0.002 && o.m2 >= muP - 0.006)      // pas plus de risque total, et au plus 0,6 pt de rendement attendu perdu
+      .filter(o => idx.get(o.tk)?.s === 'FNB' || (x.k !== 'marche' && (potCalcul(VU.get(o.tk)) ?? -1) >= 0))   // marché : FNB seulement ; ailleurs, pas d'action jugée surévaluée
+      .sort((a, b) => Math.abs(a.b2) - Math.abs(b.b2) || a.v2 - b.v2).slice(0, 3);
     REC_COUV.push({ x, opp, volP, muP });
     return `<div class="sea" style="margin-top:8px"><b>${t('sf_red_t', { f: t('f_' + x.k), b: nb(x.b, 2), p: pc(x.p, 0) })}</b>
       ${opp.length ? opp.map(o => carteCouv(o, x, volP, muP)).join('') : `<p class="mut">${t('sf_red_rien')}</p>`}</div>`;
@@ -658,6 +664,9 @@ const ecarte = tk => (opt.ecartes || []).includes(tk);
 // Comptes enregistrés (Wealthsimple) : jamais de bourses européennes.
 const aCanada = tk => /\.(TO|V|NE|CN)$/.test(tk), aNewYork = tk => !/\.[A-Z]+$/.test(tk), cdr = tk => aNewYork(tk) ? CDR_CAD[tk] : null;
 const achetable = tk => aCanada(tk) || (aNewYork(tk) ? !!(opt.us || cdr(tk)) : !['celiapp', 'celi', 'reer'].includes(opt.compte));
+// Un CDR est couvert contre le change : pour un investisseur, il se comporte comme un titre en CAD qui fait le rendement
+// local de l'action. Sinon on lui prête à tort une exposition au dollar US. (Titre détenu : devise réelle gardée.)
+const deviseA = tk => cdr(tk) && !opt.us && !mesLignes().some(x => x.t === tk) ? 'CAD' : idx.get(tk).d;
 const pastilleCdr = tk => cdr(tk) ? ` <span class="pill">${t('cdr_pill', { c: cdr(tk) })}</span>` : '';
 const btnEcarter = tk => `<button class="lien" data-ecarter="${esc(tk)}" style="font-size:13px;color:var(--mut)">${t('ec_btn')}</button>`;
 // ★ : DCF inversé (le cours suppose nettement moins que ce que l'entreprise produit déjà, marge ≥ 20 %) ;
@@ -679,7 +688,7 @@ function pistes(X, w, ok, base, total, M, rf) {
   const rp = ok.map((_, k) => X.reduce((s, a, j) => s + w[j] * a[k], 0)), cands = [];
   for (const f of P.titres) {
     if (choix.includes(f.t) || !P.cours[f.t] || /-USD$/.test(f.t) || ecarte(f.t) || !achetable(f.t)) continue;   // pas de crypto directe
-    const r = rend(enBase(P.cours[f.t], f.d, base)), v = ok.map(i => r[i]);
+    const r = rend(enBase(P.cours[f.t], deviseA(f.t), base)), v = ok.map(i => r[i]);
     if (v.every(x => x != null && isFinite(x))) cands.push({ tk: f.t, r: v });
   }
   const estAction = tk => { const f = idx.get(tk); return f.s !== 'FNB' && f.c === 'Actions'; };
@@ -903,7 +912,7 @@ function rendu() {
   $('#e-court').checked = !!opt.court; $('#e-lw').checked = opt.lw !== false; $('#e-us').checked = !!opt.us;
   if (choix.length < 2) { $('#e-res').innerHTML = `<div class="empty">${t('e_min2')}</div>`; return; }
   const base = opt.base || 'EUR', rf = (opt.rf === undefined || opt.rf === '' ? 3 : +opt.rf) / 100, nSem = Math.round((+opt.ans || 5) * 52), refTk = opt.ref || 'SPY';
-  const R = choix.map(tk => rend(enBase(P.cours[tk], idx.get(tk).d, base)));
+  const R = choix.map(tk => rend(enBase(P.cours[tk], deviseA(tk), base)));
   const Rm = rend(enBase(P.reperes[refTk] || [], refTk === 'SPY' ? 'USD' : 'EUR', base));
   const T = P.dates.length, debut = Math.max(1, T - nSem);
   const ok = [...Array(T).keys()].filter(i => i >= debut && R.every(r => r[i] != null) && Rm[i] != null);

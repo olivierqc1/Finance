@@ -7,6 +7,15 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-22
 
+**CDR traités comme des actions en dollars US**
+- Exemple : TJX (CDR) proposé pour réduire l'exposition au dollar canadien. Un CDR est couvert contre le change : il ne peut pas jouer ce rôle.
+- Pourquoi : les rendements venaient de l'action américaine convertie en CAD, donc avec l'effet du dollar US. Volatilité, corrélations et β de change des CDR étaient faux (Pfizer compris).
+- Correction : `deviseA()` : une action proposée en CDR est traitée comme un titre en CAD (rendement local). Le coût de la couverture n'est pas modélisé.
+
+**Couvertures de facteur trop chères ou fragiles**
+- Exemple : Telus proposé contre le risque de marché (β −0,25 dans la régression à 15 facteurs, −1 pt de rendement attendu).
+- Correction : contre le marché, FNB seulement ; ailleurs, pas d'action jugée surévaluée ; au plus 0,6 pt de rendement attendu perdu. Repris dans « Tes trois leviers ».
+
 **Plus aucune idée pour monter le rendement après avoir écarté New York**
 - Pourquoi : (1) l'app n'évaluait aucune action canadienne ; (2) les ★ étaient cherchées parmi les 8 premières idées seulement, avant le filtre : une ★ achetable (Pfizer, CDR) restait cachée derrière des titres non ★.
 - Correction : `univers_canada.py` (≈ 80 actions du TSX, évaluées et avec cours) ; ★ cherchées dans toute la liste (`toutes` dans `pistes()`) ; bloc « Tes deux leviers » (`leviers()`).
