@@ -459,7 +459,7 @@ function validation(X, Mx, fs, rfs) {
 
 // Cartes lisibles sur téléphone : nom et explication en pleine largeur, effet chiffré dessous, bouton Essayer
 const carte = (tk, lignes, effet) => { const f = idx.get(tk) || {};
-  return `<div style="border-top:1px solid var(--line);padding:10px 0"><div><b>${esc(tk)}</b> <span class="mut">${esc(f.n || '')}</span></div>
+  return `<div style="border-top:1px solid var(--line);padding:10px 0"><div><b>${esc(tk)}</b>${pastilleCdr(tk)} <span class="mut">${esc(f.n || '')}</span></div>
     ${lignes.map(l => `<div class="mut" style="font-size:13px">${l}</div>`).join('')}${effet ? `<div style="font-size:14px;margin-top:2px">${effet}</div>` : ''}
     <button class="btn sec" style="min-height:32px;width:auto;display:inline-block;margin-top:6px;padding:4px 14px" data-essai="${esc(tk)}">${t('d_essayer')}</button> ${btnEcarter(tk)}</div>`; };
 const carteCouv = (o, x, volP, muP) => carte(o.tk, [t('sf_red_l', { bc: nb(o.bc, 2), c: nb(o.corr, 2) })],
@@ -634,8 +634,12 @@ const potPrudent = v => { if (!v) return null; const l = [];
 const potCalcul = v => { const p = potRobuste(v); if (p == null || p <= 0) return p; return Math.max(0, Math.min(p, potPrudent(v))); };
 // Titre refusé par Olivier (bouton « Écarter ») : retiré de toutes les idées et de tous les calculs
 const ecarte = tk => (opt.ecartes || []).includes(tk);
-// Comptes enregistrés canadiens = Wealthsimple : titres cotés au Canada ou aux États-Unis seulement
-const achetable = tk => !['celiapp', 'celi', 'reer'].includes(opt.compte) || !/\.[A-Z]+$/.test(tk) || /\.(TO|V|NE|CN)$/.test(tk);
+// Où acheter : Olivier évite New York (frais de change). Par défaut : titres cotés au Canada, et actions américaines
+// seulement si un CDR en CAD existe ; case « Autoriser aussi New York » (opt.us) pour tout ouvrir.
+// Comptes enregistrés (Wealthsimple) : jamais de bourses européennes.
+const aCanada = tk => /\.(TO|V|NE|CN)$/.test(tk), aNewYork = tk => !/\.[A-Z]+$/.test(tk), cdr = tk => aNewYork(tk) ? CDR_CAD[tk] : null;
+const achetable = tk => aCanada(tk) || (aNewYork(tk) ? !!(opt.us || cdr(tk)) : !['celiapp', 'celi', 'reer'].includes(opt.compte));
+const pastilleCdr = tk => cdr(tk) ? ` <span class="pill">${t('cdr_pill', { c: cdr(tk) })}</span>` : '';
 const btnEcarter = tk => `<button class="lien" data-ecarter="${esc(tk)}" style="font-size:13px;color:var(--mut)">${t('ec_btn')}</button>`;
 // ★ : DCF inversé (le cours suppose nettement moins que ce que l'entreprise produit déjà, marge ≥ 20 %) ;
 // banques et assureurs (pas de flux) : cible des analystes au-dessus du cours
@@ -876,7 +880,7 @@ function rendu() {
     if (det.length && (plus.length || moins.length || det.length !== vus.length)) {
       choix = [...choix.filter(tk => !moins.includes(tk)), ...plus]; opt.t = choix; opt.detenus = { ...(opt.detenus || {}), [cpt]: det }; sauver(); } }
   puces(); $('#e-compte').value = opt.compte || 'tous'; $('#e-base').value = opt.base || 'EUR'; $('#e-rf').value = opt.rf ?? 3; $('#e-ans').value = opt.ans || 5; $('#e-ref').value = opt.ref || 'SPY';
-  $('#e-court').checked = !!opt.court; $('#e-lw').checked = opt.lw !== false;
+  $('#e-court').checked = !!opt.court; $('#e-lw').checked = opt.lw !== false; $('#e-us').checked = !!opt.us;
   if (choix.length < 2) { $('#e-res').innerHTML = `<div class="empty">${t('e_min2')}</div>`; return; }
   const base = opt.base || 'EUR', rf = (opt.rf === undefined || opt.rf === '' ? 3 : +opt.rf) / 100, nSem = Math.round((+opt.ans || 5) * 52), refTk = opt.ref || 'SPY';
   const R = choix.map(tk => rend(enBase(P.cours[tk], idx.get(tk).d, base)));
@@ -1153,7 +1157,7 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort, marche) {
         <p id="e-3d-pt" class="chl" style="text-align:center;font-size:14px;min-height:1.4em">${t('v3_toucher')}</p>
         <p class="mut" style="font-size:12px;text-align:center">${t('v3_aide')}</p>` : grapheFleches(L)}
       ${L.map(o => `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${fl(o)} ${o.d.div ? `<span style="color:var(--up)">${esc(o.d.tk)} ◆</span>` : `<span style="color:var(--rouge)">${esc(o.d.tk)} ★</span>`}</b><span>${t('rp_effet', { s0: pc(q0.s), s1: pc(o.q.s), r0: pc(q0.r), r1: pc(o.q.r), s: pt(o.ds), r: pt(o.dr) })}</span></div>
-        <div class="mut" style="font-size:13px">${esc(idx.get(o.d.tk)?.n || '')} · ${t(o.dsh > 0.002 ? 'rp_oui' : o.dsh > -0.002 ? 'rp_neutre' : 'rp_non')} <button class="lien" data-voir="${esc(o.d.tk)}" style="font-size:13px">${t('py_analyse')}</button> ${btnEcarter(o.d.tk)}</div></div>`).join('')}
+        <div class="mut" style="font-size:13px">${esc(idx.get(o.d.tk)?.n || '')}${pastilleCdr(o.d.tk)} · ${t(o.dsh > 0.002 ? 'rp_oui' : o.dsh > -0.002 ? 'rp_neutre' : 'rp_non')} <button class="lien" data-voir="${esc(o.d.tk)}" style="font-size:13px">${t('py_analyse')}</button> ${btnEcarter(o.d.tk)}</div></div>`).join('')}
       <p class="mut" style="font-size:13px;margin:6px 0 0">${t('rp_fleches')}</p></div>`;
   }
   return { p, html: rapproche + `<div style="margin-top:14px;padding:12px;border:2px dashed var(--rouge);border-radius:10px">
@@ -1165,7 +1169,7 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort, marche) {
     ${cashB > 0 ? `<p><b>${t('pr_cash', { m: nb(cashB, 0) + ' ' + base })}</b></p>` : ''}
     <p class="mut" style="margin-top:0">${obj ? t('ob_d_' + obj) + ' ' : ''}${t('pr_md_' + mode)} ${t('pr_plafond_' + garde)}</p>
     <p class="mut" style="font-size:13px;margin:6px 0 0">${aPort ? t('pr_entete') : t('j_cible')}</p>
-    ${lignes.map(l => `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline"><b>${l.idee ? (IDEES_GRAPHE.find(d => d.tk === l.tk)?.div ? `<span style="color:var(--up)">${esc(l.tk)} ◆</span>` : FICHES.has(l.tk) ? `<a href="#fiche/${esc(l.tk)}" style="color:var(--rouge)">${esc(l.tk)} ★</a>` : `<span style="color:var(--rouge)">${esc(l.tk)} ★</span>`) : esc(l.tk)}</b><span>${aPort ? `${pc(l.a, 0)} → ` : ''}<b>${pc(l.c, 0)}</b>${aPort ? ` · ${montant(l)}` : ''}</span></div>${l.idee ? `<div class="mut" style="font-size:13px">${pourquoi(l.tk)} <button class="lien" data-voir="${esc(l.tk)}" style="font-size:13px">${t('py_analyse')}</button> ${btnEcarter(l.tk)}</div>` : ''}</div>`).join('')}
+    ${lignes.map(l => `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline"><b>${l.idee ? (IDEES_GRAPHE.find(d => d.tk === l.tk)?.div ? `<span style="color:var(--up)">${esc(l.tk)} ◆</span>` : FICHES.has(l.tk) ? `<a href="#fiche/${esc(l.tk)}" style="color:var(--rouge)">${esc(l.tk)} ★</a>` : `<span style="color:var(--rouge)">${esc(l.tk)} ★</span>`) : esc(l.tk)}</b><span>${aPort ? `${pc(l.a, 0)} → ` : ''}<b>${pc(l.c, 0)}</b>${aPort ? ` · ${montant(l)}` : ''}</span></div>${l.idee ? `<div class="mut" style="font-size:13px">${pastilleCdr(l.tk)} ${pourquoi(l.tk)} <button class="lien" data-voir="${esc(l.tk)}" style="font-size:13px">${t('py_analyse')}</button> ${btnEcarter(l.tk)}</div>` : ''}</div>`).join('')}
     <p>${t('pr_avant')} ${resume(ref)}<br>${t('pr_apres')} <b>${resume(p)}</b></p>
     <p><b class="${p.s < ref.s ? 'pos' : 'neg'}">${t('pr_vol', { a: pc(ref.s), b: pc(p.s) })}</b> · <b class="${p.r > ref.r ? 'pos' : 'neg'}">${t('pr_rend', { a: pc(ref.r), b: pc(p.r) })}</b></p>
     ${mode === 'deux' && !domine ? `<p class="alerte">${t('pr_pas_dom')}</p>` : ''}
@@ -1179,14 +1183,14 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort, marche) {
     const dansObj = cand.filter(x => !vmax || x.q.s <= vmax + 1e-4);
     if (!cand.length) return '';
     if (dansObj.length) cand.splice(0, cand.length, ...dansObj); else { const smin = Math.min(...cand.map(x => x.q.s)); cand.splice(0, cand.length, ...cand.filter(x => x.q.s <= smin * 1.05)); }
-    const m = cand.reduce((a, b) => sh(b.q) > sh(a.q) ? b : a), garde = m.c.w.map(v => v >= 0.10 ? v : 0), sg = garde.reduce((a, v) => a + v, 0), wl = sg > 0 ? garde.map(v => v / sg) : m.c.w;   // peu de lignes : ≥ 10 % de l'argent chacune
+    const m = cand.reduce((a, b) => sh(b.q) > sh(a.q) ? b : a), garde = m.c.w.map((v, i) => v >= 0.10 && achetable(tks[i]) ? v : 0), sg = garde.reduce((a, v) => a + v, 0), wl = sg > 0 ? garde.map(v => v / sg) : m.c.w;   // peu de lignes : ≥ 10 % de l'argent chacune
     m.q = ECO.point(Sall, muAll, wv.map((v, i) => (v + cashB * wl[i]) / T1));
     const cours = tk => enBase(P.cours[tk], idx.get(tk).d, base).filter(z => z != null).at(-1);
     const achats = tks.map((tk, i) => [tk, cashB * wl[i], i]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
     return `<div style="margin-top:12px;padding:10px;border-radius:8px;background:var(--panel2, rgba(0,0,0,.03))"><h3 style="margin:0 0 6px">${t('pl_titre', { m: nb(cashB, 0) + ' ' + base })}</h3>
       <p class="mut" style="margin-top:0">${t('pl_d')}</p>
-      ${achats.map(([tk, v, i]) => `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(tk)}</b><span><b class="pos">+${nb(v, 0)} ${base}</b>${cours(tk) ? ` · ${t('pl_parts', { n: nb(v / cours(tk), 1) })}` : ''}</span></div>
-        <div class="mut" style="font-size:13px">${i < k0 && w0[i] > 0 ? t('pl_deja') : pourquoi(tk) + ' ' + btnEcarter(tk)}</div></div>`).join('')}
+      ${achats.map(([tk, v, i]) => `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(tk)}</b><span><b class="pos">+${nb(v, 0)} ${base}</b>${cours(tk) && !cdr(tk) ? ` · ${t('pl_parts', { n: nb(v / cours(tk), 1) })}` : ''}</span></div>
+        <div class="mut" style="font-size:13px">${pastilleCdr(tk)} ${i < k0 && w0[i] > 0 ? t('pl_deja') : pourquoi(tk) + ' ' + btnEcarter(tk)}</div></div>`).join('')}
       <p>${t('pr_avant')} ${resume(ref)}<br>${t('pr_apres')} <b>${resume(m.q)}</b></p></div>`;
   }
 }
@@ -1241,7 +1245,7 @@ $('#e-puces').addEventListener('click', e => { const b = e.target.closest('[data
 $('#e-port').addEventListener('click', () => { opt.t = null; choix = null; const l = mesLignes(); if (l.length) opt.t = l.map(x => x.t); sauver(); rendu(); });
 $('#e-compte').addEventListener('change', () => { opt.compte = $('#e-compte').value; const l = mesLignes().map(x => x.t).filter(t => P?.cours[t]); if (l.length >= 2) { choix = l; opt.t = l; } sauver(); rendu(); });
 [['#e-base', 'base'], ['#e-ans', 'ans'], ['#e-ref', 'ref'], ['#e-rf', 'rf']].forEach(([s, k]) => $(s).addEventListener('change', () => { opt[k] = $(s).value; sauver(); rendu(); }));
-[['#e-court', 'court'], ['#e-lw', 'lw']].forEach(([s, k]) => $(s).addEventListener('change', () => { opt[k] = $(s).checked; sauver(); rendu(); }));
+[['#e-court', 'court'], ['#e-lw', 'lw'], ['#e-us', 'us']].forEach(([s, k]) => $(s).addEventListener('change', () => { opt[k] = $(s).checked; sauver(); rendu(); }));
 
 chargerJSON('fiches/index.json').then(l => { FICHES = new Set(Array.isArray(l) ? l : []); }).catch(() => {});
 // scissions annoncées que la détection par titres d'articles peut rater (à retirer une fois l'opération faite et digérée)

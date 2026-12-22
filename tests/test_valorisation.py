@@ -159,3 +159,11 @@ def test_comparables_banques_assureurs():
     assert groupe_comparables("Financières", "Insurance - Diversified") == "Financières – assurances"
     assert groupe_comparables("Financières", "Credit Services") == "Financières"
     assert groupe_comparables("Techno", "Software") == "Techno"
+
+
+def test_cdr_js_identique():
+    import json
+    from pathlib import Path
+    from valorisation import CDR_CAD
+    js = (Path(__file__).parent.parent / "docs" / "cdr.js").read_text(encoding="utf-8")
+    assert json.loads(js[js.index("= {") + 2:].rstrip().rstrip(";")) == CDR_CAD

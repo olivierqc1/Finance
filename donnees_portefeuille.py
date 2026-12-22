@@ -44,6 +44,13 @@ FNB = [
     ("XIC.TO", "iShares S&P/TSX Capped", "Actions", "Canada"), ("XEQT.TO", "iShares All-Equity (CAD)", "Actions", "Monde"),
     ("VEQT.TO", "Vanguard All-Equity (CAD)", "Actions", "Monde"), ("VGRO.TO", "Vanguard Growth 80/20 (CAD)", "Mixte", "Monde"),
     ("XEF.TO", "iShares EAFE (CAD)", "Actions", "Monde hors US"), ("ZAG.TO", "BMO Aggregate Bond (CAD)", "Obligations", "Canada"),
+    # équivalents canadiens des FNB de New York (Olivier évite New York : pas de change à payer)
+    ("XHY.TO", "iShares US High Yield couvert (CAD)", "Obligations", "États-Unis"), ("ZHY.TO", "BMO US High Yield couvert (CAD)", "Obligations", "États-Unis"),
+    ("ZTM.TO", "BMO Trésor US 5-10 ans (CAD)", "Obligations", "États-Unis"), ("ZTL.TO", "BMO Trésor US long terme (CAD)", "Obligations", "États-Unis"),
+    ("XSB.TO", "iShares obligations canadiennes court terme", "Obligations", "Canada"), ("VBAL.TO", "Vanguard Balanced 60/40 (CAD)", "Mixte", "Monde"),
+    ("XMU.TO", "iShares MSCI Min Vol USA (CAD)", "Actions", "États-Unis"), ("VGG.TO", "Vanguard US Dividend Appreciation (CAD)", "Actions", "États-Unis"),
+    ("XQLT.TO", "iShares MSCI USA Quality (CAD)", "Actions", "États-Unis"), ("XVLU.TO", "iShares MSCI USA Value (CAD)", "Actions", "États-Unis"),
+    ("XMTM.TO", "iShares MSCI USA Momentum (CAD)", "Actions", "États-Unis"), ("VUN.TO", "Vanguard US Total Market (CAD)", "Actions", "États-Unis"),
     ("IWDA.AS", "iShares Core MSCI World (UCITS)", "Actions", "Monde"), ("VWCE.DE", "Vanguard FTSE All-World (UCITS)", "Actions", "Monde"),
     ("SXR8.DE", "iShares Core S&P 500 (UCITS)", "Actions", "États-Unis"), ("EUNL.DE", "iShares Core MSCI World (UCITS, Xetra)", "Actions", "Monde"),
     ("EXSA.DE", "iShares Stoxx Europe 600 (UCITS)", "Actions", "Europe"), ("MEUD.PA", "Amundi Stoxx Europe 600 (UCITS)", "Actions", "Europe"),
@@ -152,7 +159,10 @@ def ajouter(tickers: list[str], chemin: str, annees: int | None = None) -> tuple
     titres = [{"t": t, "n": "", "s": "", "p": "", "c": "Actions", "d": devise(t), "extra": True}
               for t in nouveaux if t in prix and prix[t].notna().sum() >= 20]
     completer_extras(titres)
+    connus = {x[0]: x for x in FNB}                 # nom et classe d'actif de la liste FNB, plus propres que ceux de Yahoo
     for f in titres:
+        if f["t"] in connus:
+            _, f["n"], f["c"], f["p"] = connus[f["t"]]; f["s"] = "FNB"
         d["cours"][f["t"]] = [None if pd.isna(v) else float(f"{v:.5g}") for v in prix[f["t"]]]
         d["titres"].append(f)
     with open(chemin, "w", encoding="utf-8") as fh:
