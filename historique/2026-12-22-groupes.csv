@@ -1,30 +1,30 @@
 groupe,etf_groupe,perf,etat,marche
-Énergie,XLE,42.71,fort,S&P 500
-Santé,XLV,17.19,fort,S&P 500
-Conso. de base,XLP,16.17,fort,S&P 500
-Techno,XLK,13.93,fort,S&P 500
-Immobilier,XLRE,13.64,fort,S&P 500
-Matériaux,XLB,9.49,neutre,S&P 500
-Industrie,XLI,7.1,neutre,S&P 500
-Serv. publics,XLU,4.11,neutre,S&P 500
-Financières,XLF,1.2,délaissé,S&P 500
-Communication,XLC,0.55,délaissé,S&P 500
-Conso. discr.,XLY,-2.76,délaissé,S&P 500
-Pays-Bas et Belgique,EWN,7.75,neutre,Europe
-Royaume-Uni,EWU,6.93,neutre,Europe
-Espagne,EWP,6.34,neutre,Europe
-Suisse,EWL,5.55,neutre,Europe
-Italie,EWI,5.04,neutre,Europe
-Pays nordiques,EDEN,2.76,neutre,Europe
-Allemagne,EWG,-2.91,délaissé,Europe
-France,EWQ,-3.82,délaissé,Europe
-Corée du Sud,EWY,53.1,fort,Asie
-Taïwan,EWT,34.49,fort,Asie
-Japon,EWJ,12.06,neutre,Asie
-Singapour,EWS,1.12,délaissé,Asie
-Inde,INDA,-3.52,délaissé,Asie
-Chine,MCHI,-21.52,délaissé,Asie
-Indonésie,EIDO,-43.61,délaissé,Asie
-S&P 500 (SPY),SPY,7.49,référence,S&P 500
-Asie hors Japon (AAXJ),AAXJ,8.07,référence,Asie
-Europe (VGK),VGK,3.0,référence,Europe
+Énergie,XLE,42.6,fort,S&P 500
+Santé,XLV,16.83,fort,S&P 500
+Conso. de base,XLP,16.01,fort,S&P 500
+Techno,XLK,13.84,fort,S&P 500
+Immobilier,XLRE,13.52,fort,S&P 500
+Matériaux,XLB,9.33,neutre,S&P 500
+Industrie,XLI,6.97,neutre,S&P 500
+Serv. publics,XLU,4.1,neutre,S&P 500
+Financières,XLF,1.1,délaissé,S&P 500
+Communication,XLC,0.67,délaissé,S&P 500
+Conso. discr.,XLY,-2.79,délaissé,S&P 500
+Pays-Bas et Belgique,EWN,7.97,fort,Europe
+Royaume-Uni,EWU,6.79,neutre,Europe
+Espagne,EWP,6.3,neutre,Europe
+Suisse,EWL,5.5,neutre,Europe
+Italie,EWI,5.0,neutre,Europe
+Pays nordiques,EDEN,2.72,neutre,Europe
+Allemagne,EWG,-3.02,délaissé,Europe
+France,EWQ,-3.79,délaissé,Europe
+Corée du Sud,EWY,52.91,fort,Asie
+Taïwan,EWT,34.4,fort,Asie
+Japon,EWJ,11.94,neutre,Asie
+Singapour,EWS,1.08,délaissé,Asie
+Inde,INDA,-3.51,délaissé,Asie
+Chine,MCHI,-21.46,délaissé,Asie
+Indonésie,EIDO,-43.64,délaissé,Asie
+S&P 500 (SPY),SPY,7.38,référence,S&P 500
+Asie hors Japon (AAXJ),AAXJ,8.13,référence,Asie
+Europe (VGK),VGK,2.94,référence,Europe
