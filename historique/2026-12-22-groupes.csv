@@ -1,30 +1,30 @@
 groupe,etf_groupe,perf,etat,marche
-Énergie,XLE,42.6,fort,S&P 500
-Santé,XLV,16.83,fort,S&P 500
-Conso. de base,XLP,16.01,fort,S&P 500
-Techno,XLK,13.84,fort,S&P 500
-Immobilier,XLRE,13.52,fort,S&P 500
-Matériaux,XLB,9.33,neutre,S&P 500
-Industrie,XLI,6.97,neutre,S&P 500
-Serv. publics,XLU,4.1,neutre,S&P 500
-Financières,XLF,1.1,délaissé,S&P 500
-Communication,XLC,0.67,délaissé,S&P 500
-Conso. discr.,XLY,-2.79,délaissé,S&P 500
-Pays-Bas et Belgique,EWN,7.97,fort,Europe
-Royaume-Uni,EWU,6.79,neutre,Europe
-Espagne,EWP,6.3,neutre,Europe
-Suisse,EWL,5.5,neutre,Europe
-Italie,EWI,5.0,neutre,Europe
+Énergie,XLE,42.81,fort,S&P 500
+Santé,XLV,16.8,fort,S&P 500
+Conso. de base,XLP,15.94,fort,S&P 500
+Techno,XLK,13.95,fort,S&P 500
+Immobilier,XLRE,13.48,fort,S&P 500
+Matériaux,XLB,9.31,neutre,S&P 500
+Industrie,XLI,7.0,neutre,S&P 500
+Serv. publics,XLU,4.04,neutre,S&P 500
+Financières,XLF,1.19,délaissé,S&P 500
+Communication,XLC,0.72,délaissé,S&P 500
+Conso. discr.,XLY,-2.83,délaissé,S&P 500
+Pays-Bas et Belgique,EWN,7.94,neutre,Europe
+Royaume-Uni,EWU,6.86,neutre,Europe
+Espagne,EWP,6.34,neutre,Europe
+Suisse,EWL,5.52,neutre,Europe
+Italie,EWI,5.04,neutre,Europe
 Pays nordiques,EDEN,2.72,neutre,Europe
-Allemagne,EWG,-3.02,délaissé,Europe
-France,EWQ,-3.79,délaissé,Europe
-Corée du Sud,EWY,52.91,fort,Asie
-Taïwan,EWT,34.4,fort,Asie
-Japon,EWJ,11.94,neutre,Asie
-Singapour,EWS,1.08,délaissé,Asie
-Inde,INDA,-3.51,délaissé,Asie
-Chine,MCHI,-21.46,délaissé,Asie
+Allemagne,EWG,-3.01,délaissé,Europe
+France,EWQ,-3.86,délaissé,Europe
+Corée du Sud,EWY,53.07,fort,Asie
+Taïwan,EWT,34.64,fort,Asie
+Japon,EWJ,11.99,neutre,Asie
+Singapour,EWS,1.16,délaissé,Asie
+Inde,INDA,-3.53,délaissé,Asie
+Chine,MCHI,-21.42,délaissé,Asie
 Indonésie,EIDO,-43.64,délaissé,Asie
-S&P 500 (SPY),SPY,7.38,référence,S&P 500
-Asie hors Japon (AAXJ),AAXJ,8.13,référence,Asie
-Europe (VGK),VGK,2.94,référence,Europe
+S&P 500 (SPY),SPY,7.44,référence,S&P 500
+Asie hors Japon (AAXJ),AAXJ,8.19,référence,Asie
+Europe (VGK),VGK,2.98,référence,Europe
