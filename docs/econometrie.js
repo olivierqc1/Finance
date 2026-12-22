@@ -961,12 +961,17 @@ function dessiner3D() {
   const c = [-1, 1], cub = []; c.forEach(x => c.forEach(y => c.forEach(z => cub.push([x, y, z]))));
   g.strokeStyle = col('--line'); cub.forEach((p, i) => cub.forEach((q, j) => { if (j > i && p.filter((v, n) => v !== q[n]).length === 1) { const A = proj(p), B = proj(q); g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke(); } }));
   const etiq = (p, txt, cl) => { const P = proj(p); g.fillStyle = cl; g.fillText(txt, P[0], P[1]); };
+  if (b0 < 0 && b1 > 0) {   // ligne β = 0 au sol : devant = titres qui montent quand ton portefeuille baisse
+    const z0 = ((0 - b0) / (b1 - b0)) * 2 - 1, A = proj([-1, -1, z0]), B = proj([1, -1, z0]);
+    g.strokeStyle = col('--sky'); g.setLineDash([5, 4]); g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke(); g.setLineDash([]);
+    g.fillStyle = col('--sky'); g.fillText('β = 0', B[0] + 4, B[1]); }
   etiq([1.15, -1, -1], t('v3_x'), col('--mut')); etiq([-1, 1.15, -1], t('v3_y'), col('--mut')); etiq([-1, -1, 1.25], t('v3_z'), col('--mut'));
   // points, du plus loin au plus proche ; tige vers le « sol » pour lire la hauteur
   const L = pts.map(p => ({ p, n: nrm(p) })).map(o => ({ ...o, P: proj(o.n) })).sort((x, y) => y.P[2] - x.P[2]);
   L.forEach(({ p, n, P }) => { const S = proj([n[0], -1, n[2]]); g.strokeStyle = col('--line'); g.setLineDash([2, 3]); g.beginPath(); g.moveTo(S[0], S[1]); g.lineTo(P[0], P[1]); g.stroke(); g.setLineDash([]);
     const cl = p.moi ? col('--ink') : p.type === 'etoile' ? col('--rouge') : p.type === 'div' ? col('--up') : col('--mut'), r = (p.moi ? 7 : 5) * P[3];
     g.fillStyle = cl; g.beginPath(); g.arc(P[0], P[1], r, 0, 7); g.fill();
+    if (p.b < 0) { g.strokeStyle = col('--sky'); g.lineWidth = 3; g.beginPath(); g.arc(P[0], P[1], r + 3, 0, 7); g.stroke(); g.lineWidth = 1; }   // β < 0 : couvre ton portefeuille
     if (p.moi || p.type !== 'moi' || p.w >= 0.1) { g.font = (p.moi ? 'bold ' : '') + '11px system-ui'; g.fillText(p.tk + (p.type === 'etoile' ? ' ★' : p.type === 'div' ? ' ◆' : ''), P[0] + r + 2, P[1] + 4); } });
   tmp.remove();
 }
@@ -981,7 +986,7 @@ function grapheFleches(L) {
   const fl = L.map(o => { const x = X(o.ds), y = Y(o.dr), c = o.d.div ? 'var(--up)' : 'var(--rouge)';
     let ly = y + (o.dr >= 0 ? -8 : 16); while (pris.some(p => Math.abs(p.x - x) < 70 && Math.abs(p.y - ly) < 14)) ly += o.dr >= 0 ? -14 : 14;
     pris.push({ x, y: ly }); const ancre = x > W - 70 ? 'end' : x < 70 ? 'start' : 'middle';
-    const rb = o.pot != null ? 5 + Math.min(14, Math.max(0, o.pot) / 5) : 6, cb = o.beta == null ? 'var(--mut)' : o.beta < 0.3 ? 'var(--up)' : o.beta < 0.8 ? 'var(--or)' : 'var(--rouge)';
+    const rb = o.pot != null ? 5 + Math.min(14, Math.max(0, o.pot) / 5) : 6, cb = o.beta == null ? 'var(--mut)' : o.beta < 0 ? 'var(--sky)' : o.beta < 0.3 ? 'var(--up)' : o.beta < 0.8 ? 'var(--or)' : 'var(--rouge)';
     return `<line class="pf-anim" x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${c}" stroke-width="2.5" marker-end="url(#pf-${o.d.div ? 'v' : 'r'})"/>
       <circle cx="${x}" cy="${y}" r="${rb}" fill="${c}" fill-opacity=".15" stroke="${cb}" stroke-width="2.5"/>
       <text x="${x}" y="${ly}" text-anchor="${ancre}" style="font-size:12px;font-weight:700;fill:${c}">${esc(o.d.tk)} ${o.d.div ? '◆' : '★'}${o.pot != null ? ` +${nb(o.pot, 0)} %` : ''}</text>`; }).join('');
