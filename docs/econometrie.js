@@ -942,7 +942,7 @@ function rendu() {
 // avec les meilleures idées ★. Montants à acheter ou vendre si les positions sont connues.
 // Vue 3D : x = volatilité, y = rendement attendu, z = β avec ton portefeuille (≈ ton risque de marché).
 // Rotation au doigt ou à la souris (touch-action:none sur le canvas), bouton pour revenir de face.
-let ROT3D = { a: -0.6, b: 0.35 };
+let ROT3D = { a: -0.6, b: 0.35 }, PTS3D = [];
 function dessiner3D() {
   const cv = document.getElementById('e-3d'); if (!cv || !D3D) return;
   const tmp = document.createElement('span'); cv.parentNode.appendChild(tmp);   // light-dark() : couleur résolue par le navigateur
@@ -968,6 +968,7 @@ function dessiner3D() {
   etiq([1.15, -1, -1], t('v3_x'), col('--mut')); etiq([-1, 1.15, -1], t('v3_y'), col('--mut')); etiq([-1, -1, 1.25], t('v3_z'), col('--mut'));
   // points, du plus loin au plus proche ; tige vers le « sol » pour lire la hauteur
   const L = pts.map(p => ({ p, n: nrm(p) })).map(o => ({ ...o, P: proj(o.n) })).sort((x, y) => y.P[2] - x.P[2]);
+  PTS3D = L.map(o => ({ p: o.p, x: o.P[0], y: o.P[1] })); window.__pts3d = PTS3D;   // pour les tests
   L.forEach(({ p, n, P }) => { const S = proj([n[0], -1, n[2]]); g.strokeStyle = col('--line'); g.setLineDash([2, 3]); g.beginPath(); g.moveTo(S[0], S[1]); g.lineTo(P[0], P[1]); g.stroke(); g.setLineDash([]);
     const cl = p.moi ? col('--ink') : p.type === 'etoile' ? col('--rouge') : p.type === 'div' ? col('--up') : col('--mut'), r = (p.moi ? 7 : 5) * P[3];
     g.fillStyle = cl; g.beginPath(); g.arc(P[0], P[1], r, 0, 7); g.fill();
@@ -1086,7 +1087,7 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort) {
       return { d, q, ds: q.s - q0.s, dr: q.r - q0.r, dsh: (q.r - rf) / q.s - sh0, beta: vp > 0 ? Sw / vp : null, pot: d.div ? null : potRobuste(VU.get(d.tk)) }; }).sort((x, y) => y.dsh - x.dsh);
     const vp0 = q0.s * q0.s;
     D3D = { moi: { tk: t('e_actuel_c'), s: q0.s, r: q0.r, b: 1, moi: true }, pts: tks.map((tk, i) => ({ tk, s: Math.sqrt(Sall[i][i]), r: muAll[i],
-      b: vp0 > 0 ? Sall[i].reduce((a, v, j) => a + v * w0[j], 0) / vp0 : 0, type: i < k0 ? 'moi' : IDEES_GRAPHE[i - k0].div ? 'div' : 'etoile', w: w0[i] })) };
+      b: vp0 > 0 ? Sall[i].reduce((a, v, j) => a + v * w0[j], 0) / vp0 : 0, sp: q0.s, type: i < k0 ? 'moi' : IDEES_GRAPHE[i - k0].div ? 'div' : 'etoile', w: w0[i] })) };
     const fl = o => o.ds < -0.0005 && o.dr > 0.0005 ? '↖' : o.ds < -0.0005 ? '←' : o.dr > 0.0005 ? '↑' : '·';
     const pt = v => (v >= 0 ? '+' : '−') + nb(Math.abs(v) * 100, 1) + ' pt';
     rapproche = `<div style="margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:10px">
@@ -1094,6 +1095,7 @@ function proposition(F2, Sall, muAll, wa, ref, rf, aPort) {
       <div class="seg" id="e-vue3d" style="margin:4px 0">${['2d', '3d'].map(v => `<button data-v3="${v}" aria-pressed="${(opt.vue3d ? '3d' : '2d') === v}">${t('v3_' + v)}</button>`).join('')}</div>
       ${opt.vue3d ? `<canvas id="e-3d" style="width:100%;max-width:460px;aspect-ratio:1/1;display:block;margin:6px auto;touch-action:none;border:1px solid var(--line);border-radius:10px"></canvas>
         <div style="text-align:center"><button class="btn sec" id="e-3d-reset" style="width:auto;display:inline-block;min-height:30px;padding:4px 14px">${t('v3_reset')}</button></div>
+        <p id="e-3d-pt" class="chl" style="text-align:center;font-size:14px;min-height:1.4em">${t('v3_toucher')}</p>
         <p class="mut" style="font-size:12px;text-align:center">${t('v3_aide')}</p>` : grapheFleches(L)}
       ${L.map(o => `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${fl(o)} ${o.d.div ? `<span style="color:var(--up)">${esc(o.d.tk)} ◆</span>` : `<span style="color:var(--rouge)">${esc(o.d.tk)} ★</span>`}</b><span>${t('rp_effet', { s0: pc(q0.s), s1: pc(o.q.s), r0: pc(q0.r), r1: pc(o.q.r), s: pt(o.ds), r: pt(o.dr) })}</span></div>
         <div class="mut" style="font-size:13px">${esc(idx.get(o.d.tk)?.n || '')} · ${t(o.dsh > 0.002 ? 'rp_oui' : o.dsh > -0.002 ? 'rp_neutre' : 'rp_non')} <button class="lien" data-voir="${esc(o.d.tk)}" style="font-size:13px">${t('py_analyse')}</button></div></div>`).join('')}
@@ -1156,7 +1158,13 @@ $('#e-res').addEventListener('click', e => { const b = e.target.closest('#e-vue3
 { let glisse = null;   // rotation de la vue 3D au doigt ou à la souris
   $('#e-res').addEventListener('pointerdown', e => { if (e.target.id !== 'e-3d') return; glisse = { x: e.clientX, y: e.clientY, a: ROT3D.a, b: ROT3D.b }; e.target.setPointerCapture(e.pointerId); });
   $('#e-res').addEventListener('pointermove', e => { if (!glisse || e.target.id !== 'e-3d') return; ROT3D = { a: glisse.a + (e.clientX - glisse.x) / 90, b: Math.max(-1.4, Math.min(1.4, glisse.b + (e.clientY - glisse.y) / 90)) }; dessiner3D(); });
-  $('#e-res').addEventListener('pointerup', () => { glisse = null; }); }
+  $('#e-res').addEventListener('pointerup', e => {
+    if (glisse && e.target.id === 'e-3d' && Math.hypot(e.clientX - glisse.x, e.clientY - glisse.y) < 6) {   // simple toucher : infos du point le plus proche
+      const r = e.target.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+      const o = PTS3D.reduce((m, q) => { const d = Math.hypot(q.x - x, q.y - y); return d < m.d ? { d, q } : m; }, { d: 40, q: null }).q, el = document.getElementById('e-3d-pt');
+      if (o && el) { const p = o.p, rho = p.moi ? 1 : p.s > 0 ? p.b * p.sp / p.s : null;
+        el.innerHTML = t('v3_info', { tk: esc(p.tk), s: pc(p.s), r: pc(p.r), b: nb(p.b, 2), c: rho == null ? '—' : nb(rho, 2) }); } }
+    glisse = null; }); }
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-complet') { opt.complet = e.target.checked; sauver(); rendu(); } });
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-rouge') { opt.rouge = e.target.checked; sauver(); rendu(); } });
 $('#e-res').addEventListener('change', e => { if (e.target.id === 'e-sousval') { opt.sousval = e.target.checked; sauver(); rendu(); } });
