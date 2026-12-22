@@ -167,3 +167,12 @@ def test_cdr_js_identique():
     from valorisation import CDR_CAD
     js = (Path(__file__).parent.parent / "docs" / "cdr.js").read_text(encoding="utf-8")
     assert json.loads(js[js.index("= {") + 2:].rstrip().rstrip(";")) == CDR_CAD
+
+
+def test_univers_canada():
+    from univers_canada import univers_canada
+    from valorisation import SECTEURS_YAHOO
+    u = univers_canada()
+    assert u["ticker"].is_unique and u["ticker"].str.endswith(".TO").all() and len(u) >= 70
+    assert set(u["groupe"]) <= set(SECTEURS_YAHOO.values())
+    assert u.groupby("groupe").size().min() >= 4          # assez de comparables par secteur

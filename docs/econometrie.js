@@ -328,7 +328,7 @@ if (typeof module !== 'undefined') module.exports = ECO;
 
 // ------------------------------------------------------------ interface
 if (typeof document !== 'undefined') (() => {
-let D3D = null, REC_COUV = [], FICHES = new Set(), GAUCHE_ACT = [], FS_COUR = [], VA_LANCER = null, BT_LANCER = null, GAUCHE = new Set(), CANDS = [], P = null, idx = new Map(), choix = null, VU = new Map(), EVT = {}, IDEES_GRAPHE = [], X_COUR = [], CAL_ECO = new Map();
+let LEVIERS = '', D3D = null, REC_COUV = [], FICHES = new Set(), GAUCHE_ACT = [], FS_COUR = [], VA_LANCER = null, BT_LANCER = null, GAUCHE = new Set(), CANDS = [], P = null, idx = new Map(), choix = null, VU = new Map(), EVT = {}, IDEES_GRAPHE = [], X_COUR = [], CAL_ECO = new Map();
 const CLE = 'radar-eco', opt = (() => { try { return JSON.parse(localStorage.getItem(CLE)) || {}; } catch (e) { return {}; } })();
 const sauver = () => { try { localStorage.setItem(CLE, JSON.stringify(opt)); } catch (e) {} };
 const pc = (v, d = 1) => v == null || isNaN(v) ? '—' : nb(v * 100, d) + ' %';
@@ -467,6 +467,25 @@ const carteCouv = (o, x, volP, muP) => carte(o.tk, [t('sf_red_l', { bc: nb(o.bc,
 
 // Panneau « Recommandations » : 1) actions sous-évaluées ★ ; 2) pour chacun de tes titres, des équivalents
 // (corrélation ≥ 0,75) moins volatils ; 3) ce qui réduit tes expositions aux facteurs (calculé par sensibilites())
+// « Tes deux leviers » : ce qui baisse le plus ton risque, et ce qui monte le plus ton rendement attendu,
+// cherché dans tout l'univers achetable (10 % du portefeuille chacun, le reste réduit d'autant)
+function leviers(X, wa, M, rf, esp) {
+  const rp = X[0].map((_, k) => X.reduce((s, a, j) => s + wa[j] * a[k], 0)), an = Math.sqrt(52), s0 = ECO.ecart(rp) * an, r0 = X.reduce((s, a, i) => s + wa[i] * esp(a, choix[i]), 0);
+  const fnb = tk => idx.get(tk)?.s === 'FNB' || idx.get(tk)?.c !== 'Actions';
+  const corr = (a, b) => { const ma = ECO.moy(a), mb = ECO.moy(b); let c = 0; for (let i = 0; i < a.length; i++) c += (a[i] - ma) * (b[i] - mb); return c / (a.length - 1) / (ECO.ecart(a) * ECO.ecart(b)); };
+  const E = CANDS.filter(c => !EVT[c.tk]).map(c => { const et = !fnb(c.tk) && sousEvalG(VU.get(c.tk)) && valide(c.r, M);
+    return { tk: c.tk, r: c.r, et, fnb: fnb(c.tk), ds: ECO.ecart(rp.map((v, i) => 0.9 * v + 0.1 * c.r[i])) * an - s0, dr: 0.1 * (esp(c.r, c.tk) - r0) }; });
+  const varies = l => { const g = []; for (const x of l) if (!g.some(y => corr(x.r, y.r) > 0.9)) { g.push(x); if (g.length === 3) break; } return g; };   // pas trois fois la même chose
+  const baisse = varies(E.filter(x => x.ds < -0.002 && (x.fnb || x.et)).sort((a, b) => (b.dr - b.ds * 0.3) - (a.dr - a.ds * 0.3)));   // 1 pt de risque en moins vaut 0,3 pt de rendement
+  const monte = varies([...E.filter(x => x.et && x.dr > 0.0005).sort((a, b) => b.dr - a.dr), ...E.filter(x => x.fnb && x.dr > 0.0005).sort((a, b) => b.dr / Math.max(0.001, b.ds) - a.dr / Math.max(0.001, a.ds))]);
+  const pt = v => (v >= 0 ? '+' : '−') + nb(Math.abs(v) * 100, 1) + ' pt', l = (L, vide) => L.length ? L.map(x => `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(x.tk)}${x.et ? ' <span style="color:var(--rouge)">★</span>' : ''}</b><span>${t('lv_effet', { s: pt(x.ds), r: pt(x.dr) })}</span></div>
+      <div class="mut" style="font-size:13px">${esc(idx.get(x.tk)?.n || '')}${pastilleCdr(x.tk)} · ${t(x.et ? 'lv_et' : 'lv_fnb')} ${btnEcarter(x.tk)}</div></div>`).join('') : `<p class="mut">${vide}</p>`;
+  return `<div style="margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:10px"><h3 style="margin:0 0 4px">${t('lv_titre')}</h3>
+    <p class="mut" style="font-size:13px;margin:0 0 6px">${t('lv_intro', { s: pc(s0), r: pc(r0) })}</p>
+    <h4 style="margin:10px 0 4px">← ${t('lv_baisse')}</h4>${l(baisse, t('lv_rien_b'))}
+    <h4 style="margin:14px 0 4px">↑ ${t('lv_monte')}</h4>${l(monte, t('lv_rien_m'))}
+    ${monte.length && !monte.some(x => x.et) ? `<p class="alerte">${t('lv_sans_et')}</p>` : ''}</div>`;
+}
 function recommandations(X, wa, esp, rf) {
   const vol = r => ECO.ecart(r) * Math.sqrt(52), corr = (a, b) => { const ma = ECO.moy(a), mb = ECO.moy(b); let c = 0; for (let i = 0; i < a.length; i++) c += (a[i] - ma) * (b[i] - mb); return c / (a.length - 1) / (ECO.ecart(a) * ECO.ecart(b)); };
   // 1. sous-évaluées
@@ -664,13 +683,14 @@ function pistes(X, w, ok, base, total, M, rf) {
     if (v.every(x => x != null && isFinite(x))) cands.push({ tk: f.t, r: v });
   }
   const estAction = tk => { const f = idx.get(tk); return f.s !== 'FNB' && f.c === 'Actions'; };
-  const I = ECO.idees(rp, M, cands.filter(c => estAction(c.tk) && VU.get(c.tk)).map(c => ({ ...c, pot: potCalcul(VU.get(c.tk)), ke: VU.get(c.tk).ke })), rf)
-    .filter(d => d.dsh > 0 && !EVT[d.tk] && (!opt.sousval || sousEvalG(VU.get(d.tk)))).slice(0, 8);
+  const toutes = ECO.idees(rp, M, cands.filter(c => estAction(c.tk) && VU.get(c.tk)).map(c => ({ ...c, pot: potCalcul(VU.get(c.tk)), ke: VU.get(c.tk).ke })), rf)
+    .filter(d => d.dsh > 0 && !EVT[d.tk]);
+  const I = toutes.filter(d => !opt.sousval || sousEvalG(VU.get(d.tk))).slice(0, 8);
   const serie = new Map(cands.map(c => [c.tk, c.r])); CANDS = cands;
   const L = ECO.diversifier(rp, cands), estFnb = tk => { const f = idx.get(tk); return f.s === 'FNB' || f.c !== 'Actions'; };
   // Courbe rouge : idées ★ sous-évaluées (rendement) + 3 meilleurs FNB diversifiants ◆ (risque, partie gauche du graphe ;
   // or exclu : longues périodes sans rendement)
-  const etoiles = I.filter(d => sousEvalG(VU.get(d.tk)) && valide(serie.get(d.tk), M)).slice(0, 5).map(d => ({ tk: d.tk, r: serie.get(d.tk) }));
+  const etoiles = toutes.filter(d => sousEvalG(VU.get(d.tk)) && valide(serie.get(d.tk), M)).slice(0, 5).map(d => ({ tk: d.tk, r: serie.get(d.tk) }));
   const divs = L.filter(d => estFnb(d.tk) && !/GLD|IAU|CGL|PHYS|SGOL|GOLD|SLV|XGD/i.test(d.tk) && !etoiles.some(x => x.tk === d.tk))
     .slice(0, 3).map(d => ({ tk: d.tk, r: serie.get(d.tk), div: true }));
   IDEES_GRAPHE = [...etoiles, ...divs];
@@ -989,10 +1009,11 @@ function rendu() {
       const ref = actuel || F.tangent || F.minvar;
       F2.gain = Math.max(0, ECO.cibles(F2, Sall, muAll, ref).risque.r - ECO.cibles(F, S, mu, ref).risque.r); }
   }
+  LEVIERS = wa ? leviers(X, wa, M, rf, esp) : '';
   const prop = F2 ? proposition(F2, Sall, muAll, wa, actuel || F.tangent || F.minvar, rf, !!actuel,
     { b: Xall.map(r => ECO.mco(r.map(v => v - rfs), Mx).b), s: volm, nom: refTk === 'SPY' ? 'S&P 500' : 'Stoxx 600' }) : null;
   if (F) graphe(F, actifs, actuel, rf, F2, rouges, wa, prop?.p);
-  if (prop) { $('#e-prop').innerHTML = prop.html; if (opt.vue3d) setTimeout(dessiner3D, 0); }
+  if (prop) { $('#e-prop').innerHTML = LEVIERS + prop.html; if (opt.vue3d) setTimeout(dessiner3D, 0); }
 }
 
 // Portefeuille proposé sur la courbe rouge : même risque que le portefeuille actuel (sinon le tangent),

@@ -21,6 +21,7 @@ import pandas as pd
 import yfinance as yf
 
 from radar import univers_asie, univers_europe, univers_sp500
+from univers_canada import univers_canada
 from yahoo import telecharger_robuste
 
 # FNB courants : (ticker Yahoo, nom, classe d'actif, région). Achetables sur Wealthsimple (US, .TO)
@@ -124,6 +125,8 @@ def fiches() -> list[dict]:
         print(f"S&P 500 indisponible : {e}")
     for r in univers_europe().itertuples():
         out.append({"t": r.ticker, "n": r.nom, "s": secteurs_eu.get(r.ticker, ""), "p": r.groupe, "c": "Actions"})
+    for r in univers_canada().itertuples():
+        out.append({"t": r.ticker, "n": r.nom, "s": r.groupe, "p": "Canada", "c": "Actions"})
     for r in univers_asie().itertuples():
         out.append({"t": r.ticker, "n": r.nom, "s": "", "p": r.groupe, "c": "Actions"})
     for tk, nom, classe, region in FNB:
@@ -159,10 +162,10 @@ def ajouter(tickers: list[str], chemin: str, annees: int | None = None) -> tuple
     titres = [{"t": t, "n": "", "s": "", "p": "", "c": "Actions", "d": devise(t), "extra": True}
               for t in nouveaux if t in prix and prix[t].notna().sum() >= 20]
     completer_extras(titres)
-    connus = {x[0]: x for x in FNB}                 # nom et classe d'actif de la liste FNB, plus propres que ceux de Yahoo
+    connus = {**{x[0]: (*x, "FNB") for x in FNB}, **{r.ticker: (r.ticker, r.nom, "Actions", "Canada", r.groupe) for r in univers_canada().itertuples()}}                 # nom et classe d'actif de la liste FNB, plus propres que ceux de Yahoo
     for f in titres:
         if f["t"] in connus:
-            _, f["n"], f["c"], f["p"] = connus[f["t"]]; f["s"] = "FNB"
+            _, f["n"], f["c"], f["p"], f["s"] = connus[f["t"]]
         d["cours"][f["t"]] = [None if pd.isna(v) else float(f"{v:.5g}") for v in prix[f["t"]]]
         d["titres"].append(f)
     with open(chemin, "w", encoding="utf-8") as fh:

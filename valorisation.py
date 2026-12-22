@@ -34,6 +34,7 @@ import pandas as pd
 import yfinance as yf
 
 from radar import univers_europe, univers_sp500
+from univers_canada import univers_canada
 from yahoo import rendement_dividende, telecharger_robuste
 
 # Secteurs Yahoo (Europe) -> mêmes libellés que les secteurs GICS du S&P 500
@@ -443,6 +444,9 @@ def valoriser(marche: str, cibles: pd.DataFrame, univ: pd.DataFrame, hyp, rapide
     comp = ["pe", "pe_prevu", "ve_ebitda", "p_ventes", "p_b", "roe", "rdt_fcf", "rdt_div", "croissance", "marge_op"]
     tous["comparables"] = [groupe_comparables(g, ind) for g, ind in zip(tous["groupe"], tous["industrie"])]
     med = tous.groupby("comparables")[comp].median()
+    if marche == "Canada":                     # médiane sur moins de 4 sociétés : pas une vraie comparaison
+        n = tous.groupby("comparables").size()
+        med = med[n.reindex(med.index) >= 4]
     if rapides is not None:
         rapides += valeur_rapide(tous, med, *hyp)
     lignes = []
@@ -479,7 +483,7 @@ def valoriser(marche: str, cibles: pd.DataFrame, univ: pd.DataFrame, hyp, rapide
         cdr = CDR_CAD.get(r["ticker"]) if marche == "S&P 500" else None
         lignes.append({
             "marche": marche, "ticker": r["ticker"], "nom": d["nom"], "secteur": d["groupe"],
-            "pays": d.get("pays") if marche == "Europe" else "États-Unis", "devise": d["devise"],
+            "pays": d.get("pays") if marche == "Europe" else "Canada" if marche == "Canada" else "États-Unis", "devise": d["devise"],
             "indices": r.get("indices", "") if isinstance(r.get("indices", ""), str) else "",
             "categorie": r["categorie"], "baisse": r["baisse"], "ecart_groupe": r["ecart_groupe"],
             "cdr": cdr, "prix": d["prix"], "cap_g": d["cap"] / 1e9 if pd.notna(d["cap"]) else None,
@@ -520,7 +524,7 @@ def main():
     print(f"Taux sans risque : {a.taux_sans_risque} % — {source_rf}")
     hyp = (a.taux_sans_risque / 100, a.prime_risque / 100, a.croissance_terminale / 100)
     lignes, rapides = [], []
-    for marche, univ in (("S&P 500", univers_sp500), ("Europe", univers_europe)):
+    for marche, univ in (("S&P 500", univers_sp500), ("Europe", univers_europe), ("Canada", univers_canada)):
         cibles = releve[(releve["marche"] == marche) & (releve["baisse"] <= a.baisse_min)]
         try:
             u = univ()
