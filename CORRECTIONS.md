@@ -7,6 +7,10 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-22
 
+**Deux panneaux se contredisaient**
+- « Rejoindre la frontière » donnait des poids sans garde-fous (21 % dans une seule action) alors que la « Proposition » plafonne à 10 % : panneau retiré.
+- « Pistes pour diversifier » affichait le rendement passé (11 %) comme « espéré », à côté d'un rendement attendu de 7 % ailleurs : renommé « rendement passé ».
+
 **« Meilleures idées » montrait des titres qui rataient les tests**
 - Exemples : Alphabet (plus cher que son secteur), Celestica (+91 %) et Oracle (+75 %) sur la seule cible des analystes, présentée comme « DCF, dividendes, analystes ».
 - Pourquoi : la liste était triée par gain de Sharpe, et le filtre ★ ne servait qu'à changer le verdict. Un potentiel fondé sur une seule méthode entrait aussi dans le rendement attendu (+18 pts par an pour Celestica).
