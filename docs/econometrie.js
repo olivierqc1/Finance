@@ -1263,7 +1263,7 @@ function simGraphe(q0, etapes, fin, pts, nomFin) {
   const bouge = fin && (Math.abs(fin.s - q0.s) > 1e-6 || Math.abs(fin.r - q0.r) > 1e-6), fx = fin ? X(fin.s) : cx, fy = fin ? Y(fin.r) : cy;
   const av = SIM_AV && !matchMedia('(prefers-reduced-motion: reduce)').matches ? { x: X(SIM_AV.s), y: Y(SIM_AV.r) } : null;
   const anim = (a, v0, v1) => av ? `<animate attributeName="${a}" from="${v0}" to="${v1}" dur=".6s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".3 0 .2 1"/>` : '';
-  const chemin = [q0, ...etapes, ...(bouge ? [fin] : [])].map(q => `${X(q.s)},${Y(q.r)}`).join(' '), droite = fx > W * 0.6, bas = Math.abs(fy - cy) < 24 && Math.abs(fx - cx) < 90;
+  const chemin = [q0, ...etapes, ...(bouge ? [fin] : [])].map(q => `${X(q.s)},${Y(q.r)}`).join(' '), bas = Math.abs(fy - cy) < 24 && Math.abs(fx - cx) < 90;
   SIM_AV = fin || q0;
   return `<svg id="sm-svg" viewBox="0 0 ${W} ${H}" style="width:100%;max-width:min(560px,52vh);display:block;margin:0 auto" role="img" aria-label="${t('sm_titre')}">
     <clipPath id="sm-clip"><rect x="${g}" y="${h}" width="${W - g - d}" height="${H - b - h}"/></clipPath>
@@ -1276,7 +1276,7 @@ function simGraphe(q0, etapes, fin, pts, nomFin) {
     ${bouge ? `<polyline points="${chemin}" fill="none" stroke="var(--or)" stroke-width="2" stroke-dasharray="4 4"/>` : ''}
     ${etapes.slice(0, -1).map(q => `<circle cx="${X(q.s)}" cy="${Y(q.r)}" r="3.5" fill="var(--or)"/>`).join('')}
     <circle cx="${cx}" cy="${cy}" r="7" fill="var(--ink)" stroke="var(--bg)" stroke-width="2"/><text x="${cx + (cx > W * 0.75 ? -11 : 11)}" y="${cy + (bas && fy <= cy ? 18 : bas ? -9 : 4)}" text-anchor="${cx > W * 0.75 ? 'end' : 'start'}" style="font-size:13px;font-weight:700;fill:var(--ink)">${t('e_actuel_c')}</text>
-    ${bouge ? `<circle cx="${fx}" cy="${fy}" r="9" fill="var(--or)" stroke="var(--bg)" stroke-width="2">${av ? anim('cx', av.x, fx) + anim('cy', av.y, fy) : ''}</circle><text x="${fx + (droite ? -13 : 13)}" y="${fy + (bas && fy <= cy ? -8 : bas ? 18 : 4)}" text-anchor="${droite ? 'end' : 'start'}" style="font-size:13px;font-weight:700;fill:var(--or)">${nomFin}</text>` : ''}</svg>
+    ${bouge ? `<circle cx="${fx}" cy="${fy}" r="9" fill="var(--or)" stroke="var(--bg)" stroke-width="2">${av ? anim('cx', av.x, fx) + anim('cy', av.y, fy) : ''}</circle><text x="${Math.max(g + 42, Math.min(W - d - 42, fx))}" y="${fy > cy ? Math.min(H - b - 6, fy + 25) : Math.max(h + 12, fy - 15)}" text-anchor="middle" style="font-size:13px;font-weight:700;fill:var(--or)">${nomFin}</text>` : ''}</svg>
     <p class="mut" style="font-size:12px;text-align:center;margin:0"><span style="color:var(--sky);font-weight:700">━</span> ${t('sm_courbe')}</p>`;
 }
 function simRendu() {
@@ -1314,7 +1314,7 @@ function simRendu() {
     ${groupe('action', '★ ' + t('sm_g_action'), t('sm_aucune_action'), O.some(o => o.et) ? '' : `<p class="mut" style="font-size:13px;margin:0 0 6px">${t('sm_presque')}</p>`)}
     ${groupe('rend', '↑ ' + t('sm_g_rend'), '')}
     ${groupe('autre', '+ ' + t('sm_g_autre'), ' ')}
-    <form id="e-sim-f" style="display:flex;gap:8px;margin-top:8px"><input type="text" id="e-sim-t" list="e-liste" placeholder="${t('sm_ajout')}" autocomplete="off" style="flex:1 1 auto;width:auto;min-width:0;font:inherit;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit"><button class="btn sec" type="submit" style="width:110px;flex:0 0 110px">${t('ajouter')}</button></form><div id="e-sim-msg" class="mut"></div>
+    <form id="e-sim-f" style="display:flex;gap:8px;margin-top:8px"><input type="text" id="e-sim-t" list="e-liste" placeholder="${t('sm_ajout')}" autocomplete="off" style="flex:1 1 auto;width:auto;min-width:0;font:inherit;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit"><button class="btn sec" type="submit" aria-label="${t('sm_ajout')}" style="flex:0 0 52px;padding:0">+</button></form><div id="e-sim-msg" class="mut"></div>
     ${E.res ? '' : ordres}
     <div style="margin-top:16px;padding:12px;border:2px solid var(--or);border-radius:12px"><h3 style="margin:0 0 6px;font-size:16px">${t('sm_o_titre')}</h3>
       <div class="seg" style="margin-bottom:8px">${['sharpe', 'risque', 'rendement'].map(b => `<button data-but="${b}" aria-pressed="${E.but === b}">${t('sm_b_' + b)}</button>`).join('')}</div>
