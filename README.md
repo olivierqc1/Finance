@@ -6,8 +6,8 @@ Mes outils d'investissement. Les consignes de travail pour Claude sont dans [`CL
 
 Chaque soir de semaine, GitHub lance `radar.py` gratuitement. Le script :
 
-1. télécharge les prix sur 12 mois (Yahoo Finance) du S&P 500 et d'une liste d'actions asiatiques cotées à New York ;
-2. compare chaque action à son groupe : son secteur pour le S&P 500, son pays pour l'Asie ;
+1. télécharge les prix sur 12 mois (Yahoo Finance) du S&P 500, de grandes actions européennes et d'une liste d'actions asiatiques cotées à New York ;
+2. compare chaque action à son groupe : son secteur pour le S&P 500, son pays pour l'Europe et l'Asie ;
 3. t'envoie le résultat sur Telegram ;
 4. garde un fichier CSV par jour dans le dossier `historique/`.
 
@@ -15,6 +15,19 @@ Le script classe chaque action dans une catégorie :
 
 - **Chute isolée** : le groupe monte, mais l'action a plongé, avec au moins une séance à −10 % ou pire. C'est souvent le signe d'une annonce.
 - **Groupe délaissé** : le secteur ou le pays fait au moins 5 points de moins que son indice de référence (SPY pour le S&P 500, AAXJ pour l'Asie).
+
+## Le site
+
+https://olivierqc1.github.io/Finance/ (français et espagnol). Mes positions et mon argent disponible restent dans mon navigateur, jamais ici.
+
+- **Portefeuille** : positions par compte, argent disponible, risque.
+- **Économétrie → Simulateur** : chaque titre est un point (● action, ◆ FNB) qui montre l'effet de l'ajouter. On coche des options, puis « Optimiser » répartit l'argent disponible selon un but : meilleur équilibre, moins de risque ou plus de rendement.
+  - **Risque** = volatilité annuelle totale, mesurée sur le passé.
+  - **Rendement attendu** = taux sans risque + β × 5 % + potentiel prudent ÷ 5 ans. C'est un rendement total et une hypothèse, pas une prévision.
+  - **Sharpe** = (rendement − taux sans risque) ÷ risque.
+  - **★** : tous les tests passés. **≈** : un seul raté. **○** : au moins deux ratés.
+- **Économétrie → Calcul DCF** : chaque chiffre avec sa source, puis un contrôle refait par `verification.py` avec les comptes détaillés.
+- **Actions → Contrôle des DCF** : refait la valorisation et le contrôle sans attendre le relevé du soir.
 
 ## Installation (une seule fois, environ 10 minutes)
 
@@ -35,7 +48,7 @@ Les fichiers sont déjà dans ce dépôt. Il reste deux réglages :
 
 ### 3. Activer la page web
 
-Dans **Settings → Pages**, sous « Build and deployment », choisis **Deploy from a branch**, puis la branche `main` et le dossier `/docs`, et appuie sur **Save**. Après une ou deux minutes, la page est en ligne à l'adresse https://olivierqc1.github.io/Finance/. Elle affiche le dernier relevé et l'historique, pour le S&P 500 comme pour l'Asie.
+Dans **Settings → Pages**, sous « Build and deployment », choisis **GitHub Actions**. Après le prochain relevé, la page est en ligne à l'adresse https://olivierqc1.github.io/Finance/. Elle affiche le dernier relevé et l'historique, pour le S&P 500, l'Europe et l'Asie.
 
 ### 4. Tester
 
