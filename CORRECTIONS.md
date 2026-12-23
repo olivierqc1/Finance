@@ -7,6 +7,10 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-23
 
+**FNB large signalé comme une position trop concentrée**
+- Pourquoi : l'alerte de concentration traitait un FNB comme une seule action.
+- Correction : elle ne vise plus que les actions ; l'alerte sur le nombre de positions se tait quand les FNB font plus de la moitié.
+
 **Graphique du portefeuille pris pour une projection, argent disponible invisible**
 - Pourquoi : titre « sur 10 ans » alors que la série s'arrête au titre le plus récent, mois sans année sur l'axe, et l'argent disponible n'était ni dans le tableau ni dans le total.
 - Correction : titre avec la vraie date de départ et une phrase d'explication, années sur l'axe, total du compte = titres + hors analyse + argent disponible, comparable à celui du courtier.

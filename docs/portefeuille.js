@@ -138,12 +138,13 @@ function rendu() {
   const heat = `<div class="scroll"><table class="heat"><tr><th></th>${top.map(([l]) => `<th>${esc(l.t)}</th>`).join('')}</tr>${top.map(([l, i]) => `<tr><th>${esc(l.t)}</th>${top.map(([, j]) => `<td style="background:${i === j ? 'var(--line)' : coul(A.corr[i][j])}">${i === j ? '' : nb(A.corr[i][j], 2)}</td>`).join('')}</tr>`).join('')}</table></div>`;
 
   const al = [];
-  for (const l of A.lignes) { if (l.w > .2) al.push(t('a_pos', { t: l.t, p: pc(l.w) })); if (l.risque > 2 * l.w && l.risque > .1) al.push(t('a_risque', { t: l.t, r: pc(l.risque), p: pc(l.w) })); }
+  for (const l of A.lignes) { if (l.w > .2 && l.f.s !== 'FNB') al.push(t('a_pos', { t: l.t, p: pc(l.w) })); if (l.risque > 2 * l.w && l.risque > .1) al.push(t('a_risque', { t: l.t, r: pc(l.risque), p: pc(l.w) })); }
   for (const [k, w] of groupe(A.lignes, l => l.f.s)) if (w > .35 && k !== 'FNB' && k !== 'Autre') al.push(t('a_sect', { s: tg(k), p: pc(w) }));
   for (const [k, w] of groupe(A.lignes, l => l.f.p)) if (w > .6) al.push(t('a_pays', { s: tg(k), p: pc(w) }));
   const horsBase = A.lignes.filter(l => (l.f.d === 'GBp' ? 'GBP' : l.f.d) !== b).reduce((s, l) => s + l.w, 0); if (horsBase > .5) al.push(t('a_dev', { p: pc(horsBase), b }));
   for (let i = 0; i < A.lignes.length; i++) for (let j = i + 1; j < A.lignes.length; j++) if (A.corr[i][j] > .8) al.push(t('a_corr', { a: A.lignes[i].t, b: A.lignes[j].t, c: nb(A.corr[i][j], 2) }));
-  if (A.neff < 8) al.push(t('a_neff', { n: nb(A.neff, 1) }));
+  // un FNB contient déjà beaucoup de titres : le nombre de positions ne dit rien quand les FNB dominent
+  if (A.neff < 8 && A.lignes.filter(l => l.f.s === 'FNB').reduce((s, l) => s + l.w, 0) < .5) al.push(t('a_neff', { n: nb(A.neff, 1) }));
 
   const sug = l => l.map(c => `<div class="tb" style="grid-template-columns:6em minmax(0,1fr) auto"><span class="tk">${esc(c.f.t)}</span><span class="mut">${esc(c.f.n)} · ${esc(tg(c.f.p))}</span><span class="n">${pc(c.vol)}<br><span class="mut">${t('corr_port')} ${nb(c.corr, 2)}</span></span></div>`).join('');
 
