@@ -1206,7 +1206,7 @@ function simPrep(X, wa, M, fs, rf, rfs, esp, ok, base) {
   REC_COUV.forEach(({ x, opp }) => { const o = opp.find(y => !O.some(z => z.tk === y.tk)) || opp[0]; if (o) met('risque', o.tk, { k: x.k }); });
   LV.baisse.slice(0, 2).forEach(x => met('risque', x.tk, { k: 'total' }));
   IDEES_GRAPHE.filter(d => !d.div).forEach(d => met('action', d.tk, { et: true }));
-  PRESQUE.slice(0, 4).forEach(p => met('action', p.tk, { raison: p.m[0] }));
+  PRESQUE.slice(0, 5).forEach(p => met('action', p.tk, { raison: p.m[0] }));
   LV.monte.filter(x => x.fnb).slice(0, 2).forEach(x => met('rend', x.tk));
   // Autres actions ○ : règles de base (CANDS est déjà filtré par proposable() et achetable()) + potentiel central ≥ 10 %, analystes positifs
   // et DCF confirmé par le contrôle, mais au moins deux tests ratés (affichés). Classées par l'effet de 10 % sur le Sharpe, 2 par secteur au plus
@@ -1228,6 +1228,9 @@ function simPrep(X, wa, M, fs, rf, rfs, esp, ok, base) {
   // effet de chaque option seule, à la même dose que sur le graphique
   SIM.dose = Math.min(0.10, cash > 0 && !E.vendre ? cash / SIM.T1 : 0.10); const q0 = ECO.point(S, SIM.mu, w0);
   SIM.O.forEach(o => { const q = ECO.point(S, SIM.mu, simPoids({ [o.tk]: SIM.dose })); o.q = q; o.ds = q.s - q0.s; o.dr = q.r - q0.r; o.dsh = (q.r - rf) / q.s - (q0.r - rf) / q0.s; });
+  // plus de risque sans amélioration du Sharpe : jamais proposé (sauf titre ajouté par Olivier lui-même)
+  SIM.O = SIM.O.filter(o => o.g === 'autre' || !(o.ds > 0 && o.dsh <= 0));
+  Object.keys(E.m).forEach(tk => { if (!SIM.O.some(o => o.tk === tk)) delete E.m[tk]; }); E.ordre = E.ordre.filter(tk => E.m[tk] > 0);
   const rang = { risque: 0, action: 1, utile: 2, rend: 3, autre: 4 }; SIM.O.sort((a, b) => rang[a.g] - rang[b.g] || b.dsh - a.dsh);
   Object.keys(E.m).forEach(tk => { if (!SIM.O.some(o => o.tk === tk)) delete E.m[tk]; }); E.ordre = (E.ordre || []).filter(tk => E.m[tk] > 0);
   if (!(cash > 0)) E.vendre = true;
@@ -1329,7 +1332,7 @@ function simRendu() {
       <p class="mut" style="font-size:13px;margin:4px 0">${reste >= -1 ? (reste > 1 ? t('sm_reste', { m: arg(reste) }) : t('sm_tout')) : t('sm_vente', { m: arg(reste) })}</p>`; }
   z.innerHTML = `<p style="margin:0 0 8px"><b>${cash > 0 ? t('sm_cash', { m: arg(cash) }) : t('sm_sans_cash')}</b><br><span class="mut" style="font-size:13px">${t('sm_marche_sh', { a: nb((q0.r - rf) / q0.s, 2), m: nb((SIM.marche.r - rf) / SIM.marche.s, 2) })}</span></p>
     <div id="e-sim-fixe" style="position:sticky;top:0;z-index:3;background:var(--bg);padding:4px 0 8px;border-bottom:1px solid var(--line)">${simGraphe(q0, etapes, fin, pts, t(E.res ? 'sm_opt' : 'sm_simu'))}
-      <p style="margin:4px 0 0;text-align:center;font-size:13px;min-height:2.9em">${actif ? `<b>${t('sm_l_risque')} ${pc(q0.s)} → ${pc(fin.s)} · ${t('sm_rend_c')} ${pc(q0.r)} → ${pc(fin.r)}</b><br>${verdict}` : `<b>${t('sm_debut')}</b>`}</p></div>
+      <p style="margin:4px 0 0;text-align:center;font-size:13px;min-height:2.9em">${actif ? `<b>${t('sm_l_risque')} ${pc(q0.s)} → ${pc(fin.s)} · ${t('sm_rend_c')} ${pc(q0.r)} → ${pc(fin.r)}</b><br>${E.res ? t('sm_optdef_' + E.but) : verdict}` : `<b>${t('sm_debut')}</b>`}</p></div>
     <p class="mut" style="font-size:12px;text-align:center;margin:8px 0 0"><span style="color:var(--sky);font-weight:700">━</span> ${t('sm_courbe')} · ┄ ${t('sm_meme')}<br>● ${t('sm_pt_act')} · ◆ ${t('sm_pt_fnb')} · ${t('sm_pt', { d: pc(SIM.dose, 0) })}</p>
     ${groupe('risque', '← ' + t('sm_g_risque'), t('sm_aucun_risque'))}
     ${groupe('action', '★ ' + t('sm_g_action'), t('sm_aucune_action'), O.some(o => o.et) ? '' : `<p class="mut" style="font-size:13px;margin:0 0 6px">${t('sm_presque')}</p>`)}

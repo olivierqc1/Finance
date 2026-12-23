@@ -7,6 +7,10 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-23
 
+**Kinross proposé alors qu'il ajoute du risque sans rendement**
+- Pourquoi : le simulateur affichait tous les « presque ★ » sans regarder leur effet sur le portefeuille.
+- Correction : `simPrep()` retire tout titre qui augmente le risque sans améliorer le Sharpe.
+
 **Simulateur : presque que des FNB**
 - Pourquoi : seules les ★ et 4 « presque » étaient montrées, et leur effet n'apparaissait qu'après les avoir cochées.
 - Correction : groupe ○ (au moins deux tests ratés, affichés) et un point par titre sur le graphique, avec la droite « même Sharpe ».

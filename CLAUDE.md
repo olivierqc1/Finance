@@ -8,13 +8,14 @@ Vérifie chaque réponse et chaque changement contre cette liste. Quand il donne
 
 **Ce que l'app peut proposer**
 1. **Jamais une action plus chère que son secteur**, ni jugée sur une seule méthode (souvent les analystes seuls), ni surévaluée. Codé dans `proposable()` : s'applique à toutes les listes.
-2. **Pas de société en scission ou en fusion** (Aptiv, Kraft Heinz) : les modèles n'y sont pas fiables.
-3. **Éviter New York** (frais de change) : TSX ou Cboe Canada d'abord, sinon CDR en CAD. Actions européennes seulement hors comptes canadiens (banque espagnole).
-4. Les titres qu'il a écartés (bouton « écarter ») ne reviennent pas. La crypto reste affichée mais hors de tous les calculs.
-5. Les analystes sont une voix parmi d'autres : ni ignorés, ni suffisants. Dire combien ils sont, la fourchette de leurs cibles et qui ils sont.
+2. **Jamais un titre qui augmente le risque sans améliorer le rapport rendement / risque** (Kinross) : filtré dans `simPrep()`.
+3. **Pas de société en scission ou en fusion** (Aptiv, Kraft Heinz) : les modèles n'y sont pas fiables.
+4. **Éviter New York** (frais de change) : TSX ou Cboe Canada d'abord, sinon CDR en CAD. Actions européennes seulement hors comptes canadiens (banque espagnole).
+5. Les titres qu'il a écartés (bouton « écarter ») ne reviennent pas. La crypto reste affichée mais hors de tous les calculs.
+6. Les analystes sont une voix parmi d'autres : ni ignorés, ni suffisants. Dire combien ils sont, la fourchette de leurs cibles et qui ils sont.
    Un écart entre méthodes n'est pas une contradiction si toutes sont nettement positives : c'est la plus basse qui décide.
-6. Tout DCF affiché doit être vérifiable (flux, coût du capital, sources) et confirmé par le contrôle indépendant (`verification.py`) avant une ★.
-7. L'app fait la recherche et réévalue elle-même : il ne veut pas passer des heures à vérifier des titres.
+7. Tout DCF affiché doit être vérifiable (flux, coût du capital, sources) et confirmé par le contrôle indépendant (`verification.py`) avant une ★.
+8. L'app fait la recherche et réévalue elle-même : il ne veut pas passer des heures à vérifier des titres.
 
 **Ce qu'il cherche à voir, dans cet ordre**
 1. Des actions sous-évaluées (★), et pourquoi. S'il y en a peu, le dire et montrer les « presque ★ » avec le test raté, jamais combler avec des titres qui échouent.
