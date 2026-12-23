@@ -148,3 +148,14 @@ console.log('projection DCF : OK');
   assert(ECO.optParts({ ...o, hi: [1, 1, 1], lam: 0.1, buts: [{ b: [1, 1, 0], p: 1 }] })[2] > 0.19, 'but : réduire un facteur');
   const g = ECO.optParts({ ...o, hi: [1, 1, 1], lam: 50, groupes: [{ b: [0, 0, 1], max: 0.1 }] }); assert(g[2] <= 0.1 + 1e-9);
   console.log('simulateur : OK'); }
+
+{ // financer : l'argent disponible d'abord, puis une vente ; jamais plus que ce qu'on a
+  const score = w => -w[0], so = w => w.reduce((a, b) => a + b, 0), dep = [0.5, 0.42, 0], c = 0.08;
+  let f = ECO.financer({ dep, achats: [0, 0, 0.08], c, score }); assert(!f.ventes.length && f.reste < 1e-9); proche(f.w[0], 0.5, 1e-9, 'rien vendu'); proche(so(f.w), 1, 1e-9, 'somme');
+  f = ECO.financer({ dep, achats: [0, 0, 0.04], c, score }); proche(f.reste, 0.04, 1e-9, 'reste'); proche(so(f.w), 1, 1e-9, 'somme');
+  f = ECO.financer({ dep, achats: [0, 0, 0.10], c, score }); assert(f.ventes.length === 1 && f.ventes[0].i === 0); proche(f.ventes[0].v, 0.02, 1e-9, 'vente'); proche(so(f.w), 1, 1e-9, 'somme');
+  f = ECO.financer({ dep, achats: [0, 0, 0.10], c, score, source: 1 }); assert(f.ventes[0].i === 1, 'titre choisi');
+  f = ECO.financer({ dep: [0.05, 0.05, 0], achats: [0, 0, 0.98], c: 0.9, score }); assert(f.ventes.length === 2, 'deux ventes si une ne suffit pas'); assert(f.w.every(v => v > -1e-9));
+  assert.equal(ECO.financer({ dep: [0.1, 0, 0], achats: [0, 0, 2], c: 0.9, score }), null);
+}
+console.log('financement : OK');

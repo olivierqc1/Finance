@@ -7,6 +7,11 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-23
 
+**Le simulateur proposait d'acheter pour plus que l'argent disponible**
+- Pourquoi : quand aucune liquidité n'était saisie, le mode « vendre » s'activait et restait enregistré, même après l'ajout d'argent. L'interrupteur était tout en bas, et les ventes nécessaires n'étaient pas dites (« au prorata »).
+- Correction : le mode par défaut est « avec mon argent » à chaque fois, choix visible au-dessus du graphique. En mode vente, `ECO.financer()` utilise l'argent d'abord, puis désigne le titre à vendre et le montant.
+- Aussi : « Recalibrer » pouvait vendre en entier un FNB mondial pour un gain qui dépend surtout de rendements estimés. Il vend maintenant au plus la moitié d'un titre.
+
 **FNB large signalé comme une position trop concentrée**
 - Pourquoi : l'alerte de concentration traitait un FNB comme une seule action.
 - Correction : elle ne vise plus que les actions ; l'alerte sur le nombre de positions se tait quand les FNB font plus de la moitié.
