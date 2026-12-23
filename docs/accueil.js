@@ -1,4 +1,4 @@
-// Accueil guidé : 1) ton portefeuille, 2) tes risques, 3) ce qui a changé, 4) des idées chiffrées, 5) le simulateur.
+// Accueil guidé : 1) ton risque, 2) ton portefeuille, 3) ce qui a changé, 4) des idées chiffrées, 5) le simulateur.
 // Tout vient du simulateur de l'onglet Économétrie (window.SIMU) : une seule source de calcul, donc jamais deux réponses différentes.
 (() => {
 let S = null, MEMO = null, CHARGE = false, REGLES = false;
@@ -27,18 +27,22 @@ function rendu() {
   const arg = v => nb(Math.abs(v), 0) + ' ' + S.base, ex = S.q0;
   if (!reperes()[S.compte]) garder();
   const rep = reperes()[S.compte];
-  // 1. portefeuille
-  const h1 = `<p style="margin:0 0 4px;font-size:20px"><b>${arg(S.T0)}</b> <span class="mut">${t('ac_titres', { n: S.lignes.length, c: t('cpt_' + S.compte) })}</span></p>
-    <p style="margin:0 0 12px">${S.cash > 0 ? t('ac_cash', { m: arg(S.cash) }) : t('ac_sans_cash')}</p>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn sec" data-ac="port">${t('ac_modifier')}</button>${S.comptes.length > 1 ? `<label class="chk">${t('compte')} <select id="ac-compte">${['tous', ...S.comptes].map(c => `<option value="${c}" ${c === S.compte ? 'selected' : ''}>${t('cpt_' + c)}</option>`).join('')}</select></label>` : ''}</div>`;
-  // 2. risques : phrase concrète, parts du risque, sensibilités, distance à la frontière
-  const parts = S.lignes.map(l => ({ ...l, part: l.risque })).sort((a, b) => b.part - a.part).slice(0, 3), mx = Math.max(...parts.map(x => x.part), 0.01);
-  const sens = S.facteurs.filter(f => Math.abs(f.b) >= 0.05);
+  // 1. risque, en premier : chiffre du portefeuille, risque de chaque titre seul contre risque de l'ensemble, liens vers les régressions
+  const lien = (tk, txt) => `<a href="#modele/${encodeURIComponent(tk)}" style="font-weight:600">${txt}</a>`;
+  const seuls = S.lignes.reduce((a, l) => a + l.w * l.vol, 0) / S.lignes.reduce((a, l) => a + l.w, 0), tri = [...S.lignes].sort((a, b) => b.risque - a.risque), mx = Math.max(...tri.map(x => x.risque), 0.01);
+  const sens = S.facteurs.filter(f => Math.abs(f.b) >= 0.05), chiffre = (v, txt, c = '') => `<div style="flex:1 1 0;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px"><div class="n" style="text-align:left;font-size:20px;font-weight:700${c}">${v}</div><div class="mut" style="font-size:13px;line-height:1.3">${txt}</div></div>`;
+  const h1 = `${S.comptes.length > 1 ? `<label class="chk">${t('compte')} <select id="ac-compte">${['tous', ...S.comptes].map(c => `<option value="${c}" ${c === S.compte ? 'selected' : ''}>${t('cpt_' + c)}</option>`).join('')}</select></label>` : ''}
+    <div style="font-size:44px;font-weight:700;line-height:1.1;margin:4px 0" id="ac-risque-n">± ${pc(ex.s)}</div>
+    <p style="margin:0 0 12px">${t('ac_risque', { m: arg(ex.s * S.T0), v: arg(S.T0) })}</p>
+    <div style="display:flex;gap:8px">${chiffre(pc(seuls), t('ac_seuls'))}${chiffre('−' + nb((seuls - ex.s) * 100, 1) + ' pt', t('ac_divers'), ';color:var(--up)')}${chiffre(pc(ex.s), t('ac_ensemble'))}</div>
+    <p style="margin:12px 0">${t('ac_marche', { m: nb(S.r2 * 100, 0), r: nb(100 - S.r2 * 100, 0) })} ${t('ac_krach', { m: arg(0.2 * S.beta * S.T0), p: pc(0.2 * S.beta, 0), b: nb(S.beta, 2) })}</p>
+    <p style="margin:0 0 4px">${lien('portefeuille', t('ac_lien_port') + ' →')}</p>
+    <h3 style="margin:16px 0 4px;font-size:16px">${t('ac_dou')}</h3>${tri.map(x => barre(lien(x.t, esc(x.t)), Math.max(0, x.risque), mx, t('ac_part', { p: pc(x.risque, 0) }), x.risque > x.w * 1.3 ? '--or' : '--sky') + `<div class="mut" style="font-size:13px;margin-top:-4px">${t('ac_seul_l', { w: pc(x.w, 0), v: pc(x.vol, 0), b: nb(x.b, 2) })}</div>`).join('')}<p class="mut" style="margin:8px 0 0;font-size:13px">${t('ac_dou_txt')}</p>
+    ${sens.length ? `<details class="aide" style="margin-top:12px"><summary>${t('ac_sens')}</summary><ul style="margin:0;padding-inline-start:1.2em">${sens.map(f => `<li>${t(f.b > 0 ? 'ac_sens_p' : 'ac_sens_n', { f: t('f_' + f.k), x: nb(Math.abs(f.b), 2) })}</li>`).join('')}</ul></details>` : ''}`;
+  // 2. portefeuille et place sur la frontière
   const g = S.front, fr = g ? (g.dr >= 0.002 || g.ds >= 0.004 ? t('ac_front', { r: nb(g.dr * 100, 1), s: nb(g.ds * 100, 1) }) : t('ac_front_ok')) : '';
-  const h2 = `<p style="margin-top:0">${t('ac_risque', { s: pc(ex.s), m: arg(ex.s * S.T0) })}</p>
-    <p>${t('ac_krach', { m: arg(0.2 * S.beta * S.T0), p: pc(0.2 * S.beta, 0), b: nb(S.beta, 2) })}</p>
-    <h3 style="margin:14px 0 4px;font-size:15px">${t('ac_dou')}</h3>${parts.map(x => barre(`<b>${esc(x.t)}</b> <span class="mut">${t('ac_pese', { w: pc(x.w, 0) })}</span>`, x.part, mx, pc(x.part, 0), x.part > x.w * 1.3 ? '--or' : '--sky')).join('')}<p class="mut" style="margin:4px 0 0">${t('ac_dou_txt')}</p>
-    ${sens.length ? `<h3 style="margin:14px 0 4px;font-size:15px">${t('ac_sens')}</h3><ul style="margin:0;padding-inline-start:1.2em">${sens.map(f => `<li>${t(f.b > 0 ? 'ac_sens_p' : 'ac_sens_n', { f: t('f_' + f.k), x: nb(Math.abs(f.b), 2) })}</li>`).join('')}</ul>` : ''}
+  const h2 = `<p style="margin:0 0 4px;font-size:20px"><b>${arg(S.T0)}</b> <span class="mut">${t('ac_titres', { n: S.lignes.length, c: t('cpt_' + S.compte) })}</span></p>
+    <p style="margin:0 0 12px">${S.cash > 0 ? t('ac_cash', { m: arg(S.cash) }) : t('ac_sans_cash')}</p><button class="btn sec" data-ac="port">${t('ac_modifier')}</button>
     <p style="border-top:1px solid var(--line);padding-top:12px;margin:14px 0 0"><b>${t('ac_front_titre')}</b> ${fr}</p>`;
   // 3. changements
   const AL = ALERTES.calculer({ lignes: S.lignes, valo: S.valo, memoire: MEMO, resultats: S.resultats, evenements: S.evenements, aujourdhui: new Date().toISOString().slice(0, 10), facteurs: S.facteurs, risque: ex.s, repere: rep, vol: S.vol, max: window.SIMU.regles().max });
@@ -49,7 +53,7 @@ function rendu() {
   const O = S.options.filter(o => o.g !== 'autre'), act = O.filter(o => o.action).sort((a, b) => !!b.et - !!a.et || b.dsh - a.dsh), ris = O.filter(o => o.ds < -0.002).sort((a, b) => (b.dr - b.ds * 0.3) - (a.dr - a.ds * 0.3));
   const id = [...new Set([act[0], ris.find(o => o !== act[0]), act[1], ...O.filter(o => o.dsh > 0)].filter(Boolean))].slice(0, 3);
   const h4 = id.map(o => `<div style="border-top:1px solid var(--line);padding:12px 0"><div><b>${esc(o.nom || o.tk)}</b> <span class="mut">${esc(o.tk)} · ${t('ac_t_' + (o.et ? 'et' : o.raison ? 'presque' : o.action ? 'rond' : 'fnb'))}</span></div>
-      <p style="margin:4px 0 8px">${t('sm_phrase', { m: arg(o.m), p: pc(o.dose, 0), tk: esc(o.tk), s0: pc(ex.s), s1: pc(ex.s + o.ds), r0: pc(ex.r), r1: pc(ex.r + o.dr) })}</p>${o.resume || ''}<button class="btn sec" data-voir-sim="${esc(o.tk)}">${t('ac_voir')}</button></div>`).join('') || `<p style="margin-top:0">${t('ac_pas_idee')}</p>`;
+      <p style="margin:4px 0 8px">${t('sm_phrase', { m: arg(o.m), p: pc(o.dose, 0), tk: esc(o.tk), s0: pc(ex.s), s1: pc(ex.s + o.ds), r0: pc(ex.r), r1: pc(ex.r + o.dr) })}</p>${o.resume || `<div>${lien(o.tk, t('gr_lien') + ' →')}</div>`}<button class="btn sec" data-voir-sim="${esc(o.tk)}">${t('ac_voir')}</button></div>`).join('') || `<p style="margin-top:0">${t('ac_pas_idee')}</p>`;
   const h5 = `<p style="margin-top:0">${t('ac_sim_txt')}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-ac="optimiser">${t('ac_optimiser')}</button><button class="btn sec" data-ac="sim">${t('ac_libre')}</button></div>`;
   // fiabilité des prédictions
   const q = MEMO?.qualite || {}, h = Object.keys(q)[0];
@@ -59,7 +63,7 @@ function rendu() {
   const h0 = `<details class="aide" id="ac-regles"${REGLES ? ' open' : ''}><summary>${t('rg_titre', { c: t('cpt_' + S.compte) })}</summary><p>${t('rg_txt')}</p><b>${t('rg_bourses')}</b>${['ca', 'ny', 'eu'].map(coche).join('')}
     ${choixR('max', [0.05, 0.1, 0.15].map(x => [x, pc(x, 0)]), r.max)}${choixR('objectif', ['', 'prudent', 'equilibre', 'croissance'].map(x => [x, t('ob_' + (x || 'aucun'))]), r.objectif)}
     <label class="chk" style="display:flex;justify-content:space-between;margin:8px 0">${t('rg_rf')} <span><input type="number" data-regle="rf" step="0.1" min="0" max="15" value="${esc(r.rf)}" style="width:5em"> %</span></label></details>`;
-  z().innerHTML = panneau(1, t('ac_1'), h1) + h0 + panneau(2, t('ac_2'), h2) + panneau(3, t('ac_3'), h3, 'ac-alertes') + panneau(4, t('ac_4'), h4) + panneau(5, t('ac_5'), h5) + h6 + `<p class="alerte">${t('sm_note')}</p>`;
+  z().innerHTML = panneau(1, t('ac_1'), h1, 'ac-risque') + panneau(2, t('ac_2'), h2) + h0 + panneau(3, t('ac_3'), h3, 'ac-alertes') + panneau(4, t('ac_4'), h4) + panneau(5, t('ac_5'), h5) + h6 + `<p class="alerte">${t('sm_note')}</p>`;
 }
 document.addEventListener('click', e => { const q = s => e.target.closest(s); let b;
   if (b = q('[data-ac]')) { const a = b.dataset.ac;

@@ -715,8 +715,9 @@ const avisTxt = ([c, x], signe) => t('vd_' + signe + '_' + c, { x: x == null ? '
 // (la corrélation a sa propre ligne : secteurTxt)
 const avisL = v => ({ pour: (v.avis?.pour || []).filter(a => a[0] !== 'corr').map(a => avisTxt(a, 'p')), contre: [...(v.avis?.contre || []).filter(a => a[0] !== 'corr').map(a => avisTxt(a, 'c')), ...(INSTABLES.has(v.t) ? [t('vd_c_econo')] : [])] });
 const commentaire = v => { const a = avisL(v); return `<div style="font-size:14px;margin-top:4px">${a.pour.length ? `<b class="pos">+</b> ${a.pour.slice(0, 2).join(' ')}` : ''}${a.contre.length ? `<br><b class="neg">−</b> ${a.contre.slice(0, 2).join(' ')}` : ''}</div>`; };
+const lienModele = tk => `<a href="#modele/${encodeURIComponent(tk)}" style="display:inline-block;padding:6px 0;font-size:14px;font-weight:600">${t('gr_lien')} →</a>`;
 // Résumé d'une action : commentaire, analystes, secteur
-const resumeAction = v => !v || v.fcfe === undefined ? '' : commentaire(v) + quiAnalystes(v, true) + (v.corr_s != null ? `<div class="mut" style="font-size:13px">${secteurTxt(v)}</div>` : '');
+const resumeAction = v => !v || v.fcfe === undefined ? '' : commentaire(v) + quiAnalystes(v, true) + (v.corr_s != null ? `<div class="mut" style="font-size:13px">${secteurTxt(v)}</div>` : '') + `<div>${lienModele(v.t)}</div>`;
 // Contrôle : « oui » = moyenne des deux scénarios ≥ 10 % et aucun sous −10 % (même règle que verdict.py)
 function niveauCtrl(c) { const r = c.pot_recent ?? c.pot, m = (c.pot + r) / 2; return m >= 10 && Math.min(c.pot, r) >= -10 ? 'oui' : Math.max(c.pot, r) >= 10 ? 'mitige' : 'non'; }
 const CT_S = { oui: ['✓', 'pos'], mitige: ['≈', 'mut'], non: ['✗', 'neg'] };
@@ -1217,6 +1218,7 @@ function simPrep(X, wa, M, fs, rf, rfs, esp, ok, base) {
   const der = dev => { for (let i = P.dates.length - 1; i >= 0; i--) { const v = usdPar(dev, i); if (v != null) return v; } return null; };
   const cash = (window.liquidites ? window.liquidites(opt.compte || 'tous') : []).reduce((s, c) => { const a = der(c.d), b = der(base); return s + (a && b ? c.m * a / b : 0); }, 0);
   const serie = tk => { if (!P.cours[tk]) return null; const r = rend(enBase(P.cours[tk], deviseA(tk), base)), v = ok.map(i => r[i]); return v.every(x => x != null && isFinite(x)) ? v : null; };
+  const dates = ok.map(i => P.dates[i]);
   const O = [], met = (g, tk, x = {}) => { if (!tk || ecarte(tk) || choix.some((c, i) => c === tk && wa[i] > 0)) return; const o = O.find(y => y.tk === tk); if (o) { if (x.k) o.ks.push(x.k); if (x.et) o.et = true; return; } O.push({ g, tk, ks: x.k ? [x.k] : [], ...x }); };
   REC_COUV.forEach(({ x, opp }) => { const o = opp.find(y => !O.some(z => z.tk === y.tk)) || opp[0]; if (o) met('risque', o.tk, { k: x.k }); });
   LV.baisse.slice(0, 2).forEach(x => met('risque', x.tk, { k: 'total' }));
@@ -1239,7 +1241,7 @@ function simPrep(X, wa, M, fs, rf, rfs, esp, ok, base) {
   const S = ECO.covariance(U.map(u => u.r), false).S.map(r => r.map(v => v * 52));
   const cles = [...new Set(['marche', ...REC_COUV.map(c => c.x.k)])], B = cles.map(k => U.map(u => k === 'marche' ? u.bm : u.reg ? u.reg.b[noms.indexOf(k) + 1] : 0));
   const T0 = wa.total, w0 = U.map(u => u.a);
-  SIM = { U, S, mu: U.map(u => u.mu), B, cles, w0, T0, cash, T1: T0 + cash, rf, base, O: O.filter(o => U.some(u => u.tk === o.tk)), marche: { s: ECO.ecart(M) * an, r: esp(M, null) }, fac: cles.map(k => k === 'marche' ? M : fs.find(f => f.k === k).v) };
+  SIM = { U, S, mu: U.map(u => u.mu), B, cles, w0, T0, cash, T1: T0 + cash, rf, base, O: O.filter(o => U.some(u => u.tk === o.tk)), marche: { s: ECO.ecart(M) * an, r: esp(M, null) }, fac: cles.map(k => k === 'marche' ? M : fs.find(f => f.k === k).v), serie, dates, M, fs, rfs };
   // effet de chaque option seule, à la même dose que sur le graphique
   SIM.dose = Math.min(0.10, cash > 0 && !E.vendre ? cash / SIM.T1 : 0.10); const q0 = ECO.point(S, SIM.mu, w0);
   SIM.O.forEach(o => { const q = ECO.point(S, SIM.mu, simPoids({ [o.tk]: o.dose = Math.min(SIM.dose, simPlaf(U.find(u => u.tk === o.tk))) })); o.q = q; o.ds = q.s - q0.s; o.dr = q.r - q0.r; o.dsh = (q.r - rf) / q.s - (q0.r - rf) / q0.s; });
@@ -1341,13 +1343,13 @@ function simRendu() {
   const verdict = !actif ? '' : Math.abs(fin.s - q0.s) < 0.002 && Math.abs(fin.r - q0.r) < 0.001 ? t('sm_v_pareil') : fin.s <= q0.s + 1e-4 && fin.r >= q0.r - 1e-4 ? t('sm_v_mieux') : sh1 > sh0 + 0.003 ? t('sm_v_ratio') : fin.s < q0.s && fin.r < q0.r ? t('sm_v_prudent') : sh1 > sh0 - 0.003 ? t('sm_v_echange') : t('sm_v_pire');
   let ordres = '';
   if (E.res) { const d = U.map((u, i) => ({ u, v: w[i] * T1 - w0[i] * T0, a: w0[i] * T0 / T1, z: w[i] })).filter(x => Math.abs(x.v) > Math.max(1, T1 * 0.002)).sort((a, b) => b.v - a.v), non = E.ordre.filter(tk => { const i = U.findIndex(u => u.tk === tk); return w[i] < 1e-6; });
-    ordres = `<h3 style="margin:14px 0 4px;font-size:15px">${t('sm_faire')}</h3>${d.map(({ u, v, a, z }) => { const o = O.find(x => x.tk === u.tk); return `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${t(v > 0 ? 'sm_acheter' : 'sm_vendre')} ${esc(u.tk)}${o?.et ? ' ★' : o?.raison ? ' ≈' : ''}</b><span><b class="${v > 0 ? 'pos' : 'neg'}">${arg(v)}</b>${parts(u.tk, Math.abs(v))}</span></div><div style="font-size:14px"><b>${t('sm_part', { a: pc(a), z: pc(z) })}</b></div><div class="mut" style="font-size:13px">${esc(nom(u.tk))}${pastilleCdr(u.tk)}${u.tenu && v > 0 ? ' · ' + t('pl_deja') : ''}${o?.raison ? ' · ' + t('pq_' + o.raison) : ''}</div>${u.fnb ? '' : resumeAction(VU.get(u.tk)) + btnCalcul(VU.get(u.tk)).replace(/ · $/, '')}</div>`; }).join('') || `<p class="mut">${t('sm_rien')}</p>`}
+    ordres = `<h3 style="margin:14px 0 4px;font-size:15px">${t('sm_faire')}</h3>${d.map(({ u, v, a, z }) => { const o = O.find(x => x.tk === u.tk); return `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${t(v > 0 ? 'sm_acheter' : 'sm_vendre')} ${esc(u.tk)}${o?.et ? ' ★' : o?.raison ? ' ≈' : ''}</b><span><b class="${v > 0 ? 'pos' : 'neg'}">${arg(v)}</b>${parts(u.tk, Math.abs(v))}</span></div><div style="font-size:14px"><b>${t('sm_part', { a: pc(a), z: pc(z) })}</b></div><div class="mut" style="font-size:13px">${esc(nom(u.tk))}${pastilleCdr(u.tk)}${u.tenu && v > 0 ? ' · ' + t('pl_deja') : ''}${o?.raison ? ' · ' + t('pq_' + o.raison) : ''}</div>${u.fnb ? `<div>${lienModele(u.tk)}</div>` : resumeAction(VU.get(u.tk)) + btnCalcul(VU.get(u.tk)).replace(/ · $/, '')}</div>`; }).join('') || `<p class="mut">${t('sm_rien')}</p>`}
       ${(l => l.length ? `<p class="mut" style="border-top:1px solid var(--line);padding-top:8px;margin:0">${t('sm_inchange', { l: l.join(', ') })}</p>` : '')(U.map((u, i) => ({ u, z: w[i], v: w[i] * T1 - w0[i] * T0 })).filter(x => x.z > 0.001 && !d.some(y => y.u === x.u)).sort((x, y) => y.z - x.z).map(x => `${esc(x.u.tk)} ${pc(x.z)}`))}
       ${non.length ? `<p class="mut">${t('sm_non', { l: non.map(esc).join(', ') })}</p>` : ''}${opti.hors ? `<p class="alerte">${t('ob_hors', { v: pc(opti.vmax, 0), s: pc(fin.s) })}</p>` : ''}`; }
   else if (E.ordre.length) { const reste = cash - som * T1;
     ordres = `<h3 style="margin:14px 0 4px;font-size:15px">${t('sm_doses')}</h3>${E.ordre.map(tk => { const o = O.find(x => x.tk === tk), u = U.find(x => x.tk === tk), mx = Math.min(simPlaf(u), simPart()), v = E.m[tk] * T1;
       return `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(tk)}${o.et ? ' ★' : o.raison ? ' ≈' : ''}</b><span><b>${arg(v)}</b> <span class="mut">(${pc(E.m[tk])})</span>${parts(tk, v)}</span></div>
-        <input type="range" data-dose="${esc(tk)}" min="0" max="${mx}" step="${mx / 20}" value="${E.m[tk]}" aria-label="${esc(tk)}" style="width:100%;min-height:36px;accent-color:var(--or)">${o.raison ? `<div class="mut" style="font-size:13px">≈ ${t('pq_' + o.raison)}</div>` : ''}${u.fnb ? '' : resumeAction(VU.get(tk)) + btnCalcul(VU.get(tk)).replace(/ · $/, '')}${o.rates?.length ? `<div class="mut" style="font-size:13px">○ ${t('sm_rates', { n: o.rates.length })} ${o.rates.map(k => t('pq_' + k)).join(' ').replace(/(Ce qui bloque|Lo que bloquea) ?: /g, '')}</div>` : ''}</div>`; }).join('')}
+        <input type="range" data-dose="${esc(tk)}" min="0" max="${mx}" step="${mx / 20}" value="${E.m[tk]}" aria-label="${esc(tk)}" style="width:100%;min-height:36px;accent-color:var(--or)">${o.raison ? `<div class="mut" style="font-size:13px">≈ ${t('pq_' + o.raison)}</div>` : ''}${u.fnb ? `<div>${lienModele(tk)}</div>` : resumeAction(VU.get(tk)) + btnCalcul(VU.get(tk)).replace(/ · $/, '')}${o.rates?.length ? `<div class="mut" style="font-size:13px">○ ${t('sm_rates', { n: o.rates.length })} ${o.rates.map(k => t('pq_' + k)).join(' ').replace(/(Ce qui bloque|Lo que bloquea) ?: /g, '')}</div>` : ''}</div>`; }).join('')}
       <p class="mut" style="font-size:13px;margin:4px 0">${reste >= -1 ? (reste > 1 ? t('sm_reste', { m: arg(reste) }) : t('sm_tout')) : t('sm_vente', { m: arg(reste) })}</p>`; }
   z.innerHTML = `<p style="margin:0 0 8px"><b>${cash > 0 ? t('sm_cash', { m: arg(cash) }) : t('sm_sans_cash')}</b><br><span class="mut" style="font-size:13px">${t('sm_marche_sh', { a: nb((q0.r - rf) / q0.s, 2), m: nb((SIM.marche.r - rf) / SIM.marche.s, 2) })}<br>${t('sm_decomp', { r: pc(q0.r), f: pc(rf), p: pc(q0.r - rf) })}</span></p>
     <div id="e-sim-fixe" style="position:sticky;top:0;z-index:3;background:var(--bg);padding:4px 0 8px;border-bottom:1px solid var(--line)">${simGraphe(q0, etapes, fin, pts, t(E.res ? 'sm_opt' : 'sm_simu'))}
@@ -1375,22 +1377,27 @@ function simRendu() {
     <p class="alerte">${t('sm_note')}</p>`;
 }
 
-const visible = () => !$('#v-eco').hidden || !$('#v-accueil').hidden;
+const visible = () => !$('#v-eco').hidden || !$('#v-accueil').hidden || !$('#v-modele').hidden;
 // plusieurs fichiers de données arrivent l'un après l'autre : un seul calcul
 let MINUT = 0, APRES = null; const demander = () => { clearTimeout(MINUT); MINUT = setTimeout(() => { if (P && VU.size && visible()) { rendu(); if (APRES) { APRES(); APRES = null; } } }, 30); };
-document.addEventListener('vue', e => { if (e.detail === 'eco' || e.detail === 'accueil') demander(); });
+document.addEventListener('vue', e => { if (e.detail === 'eco' || e.detail === 'accueil' || (e.detail === 'modele' && !SIM)) demander(); });
 document.addEventListener('langue', () => { if (visible()) demander(); });
 let LARG = innerWidth; addEventListener('resize', () => { if (innerWidth !== LARG) { LARG = innerWidth; if (!$('#v-eco').hidden) demander(); } });   // la barre du téléphone change la hauteur, pas la largeur
 $('#e-res').addEventListener('click', e => { if (e.target.id === 'e-expert') { opt.expert = !opt.expert; sauver(); rendu(); } });
 // Ce que l'accueil lit : mêmes chiffres que le simulateur
 window.SIMU = {
   lire() { if (!SIM) return null; const { U, S, mu, w0, T0, T1, cash, rf, base, O, cles, fac } = SIM, q0 = ECO.point(S, mu, w0), Sw = S.map(r => r.reduce((a, v, j) => a + v * w0[j], 0));
-    const lignes = U.map((u, i) => ({ t: u.tk, w: u.a, risque: w0[i] * Sw[i] / (q0.s * q0.s), cours: P.cours[u.tk], action: !u.fnb, tenu: u.tenu })).filter(l => l.tenu);
+    const lignes = U.map((u, i) => ({ t: u.tk, w: u.a, risque: w0[i] * Sw[i] / (q0.s * q0.s), cours: P.cours[u.tk], action: !u.fnb, tenu: u.tenu, vol: Math.sqrt(S[i][i]), b: u.bm })).filter(l => l.tenu);
     const rp = U[0].r.map((_, k) => U.reduce((a, u, i) => a + w0[i] * u.r[k], 0)), an = Math.sqrt(52), comptes = ['celiapp', 'celi', 'reer', 'nonreg'].filter(c => window.lignesCompte(c).length);
     const pts = simOptimiser({ vendre: true, ordre: [], auto: true, actions: false, but: 'sharpe', sansObjectif: true })?.pts || [], a = pts.filter(q => q.s <= q0.s + 5e-4), b = pts.filter(q => q.r >= q0.r - 5e-5);
-    return { compte: opt.compte || 'tous', comptes, base, T0, cash, rf, q0, lignes, beta: simBeta(0, w0), facteurs: cles.map((k, j) => ({ k, b: simBeta(j, w0), r: fac[j].slice(-4).reduce((x, v) => x * (1 + v), 1) - 1 })),
+    return { compte: opt.compte || 'tous', comptes, base, T0, cash, rf, q0, lignes, beta: simBeta(0, w0), r2: ECO.mco(rp, SIM.M).r2, facteurs: cles.map((k, j) => ({ k, b: simBeta(j, w0), r: fac[j].slice(-4).reduce((x, v) => x * (1 + v), 1) - 1 })),
       vol: { court: ECO.ecart(rp.slice(-13)) * an, long: ECO.ecart(rp) * an }, front: { dr: Math.max(0, ...a.map(q => q.r - q0.r)), ds: Math.max(0, ...b.map(q => q0.s - q.s)) },
       options: O.map(o => ({ ...o, nom: idx.get(o.tk)?.n, action: !U.find(u => u.tk === o.tk).fnb, resume: U.find(u => u.tk === o.tk).fnb ? '' : resumeAction(VU.get(o.tk)), m: o.dose * T1 })), valo: VU, resultats: CAL_ECO, evenements: EVT }; },
+  // Données d'une régression pour la page « Modèle » (docs/modele.js) : rendements hebdomadaires au-dessus du taux sans risque
+  modele(tk) { if (!SIM) return null; const { U, w0, M, fs, rfs, serie, dates } = SIM, port = tk === 'portefeuille', r = port ? M.map((_, k) => U.reduce((a, u, i) => a + w0[i] * u.r[k], 0)) : U.find(u => u.tk === tk)?.r || serie(tk);
+    if (!r) return null; const f = fs.filter(x => x.a !== tk && x.b !== tk);
+    return { tk, nom: idx.get(tk)?.n, dates, y: r.map(v => v - rfs), cols: [M.map(v => v - rfs), ...f.map(x => x.v)], noms: ['marche', ...f.map(x => x.k)], exclus: fs.filter(x => !f.includes(x)).map(x => x.k), ref: nomRef(refChoisie()),
+      liste: [...new Set(['portefeuille', ...U.filter(u => u.tenu).map(u => u.tk), ...U.filter(u => !u.tenu).map(u => u.tk), ...(port ? [] : [tk])])] }; },
   regles: () => ({ ...regles(), objectif: (opt.objectifs || {})[opt.compte || 'tous'] || '', rf: opt.rf ?? 3 }),
   definir(k, v) { const c = opt.compte || 'tous';
     if (k === 'rf') opt.rf = v; else if (k === 'objectif') { opt.objectifs = { ...(opt.objectifs || {}), [c]: v }; if (!v) delete opt.objectifs[c]; }

@@ -12,18 +12,19 @@ const barres = (l, cle, nom) => { const v = l.map(s => s[cle]).concat(0), lo = M
 
 let FICHES = new Set();
 const lienTk = tk => FICHES.has(tk) ? `<a class="tk" href="#fiche/${encodeURIComponent(tk)}">${esc(tk)}</a>` : `<span class="tk">${esc(tk)}</span>`;
-let D = null, V = null, M = null, B = null, CALE = null, SY = null, tMkt = 'S&P 500', VUE = 'accueil', AVANT = 'accueil', region = 'us', plage = 9999, per = 'a1', nf = '';
+let D = null, V = null, M = null, B = null, CALE = null, SY = null, tMkt = 'S&P 500', VUE = 'accueil', AVANT = 'accueil', POS = 0, region = 'us', plage = 9999, per = 'a1', nf = '';
 
 // Libellés des tableaux en vue mobile (cartes)
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while (p = p.previousElementSibling) i++; c.dataset.l = c.closest('table').querySelector('thead tr').cells[i]?.textContent || ''; } })
   .observe(document.body, { childList: true, subtree: true });
 
 function vue(v, garderHash) {
-  if (v !== 'fiche') AVANT = v;
+  const detail = v === 'fiche' || v === 'modele';          // pages ouvertes par un lien : on revient d'où on vient, au même endroit
+  if (!detail) AVANT = v; else if (VUE !== 'fiche' && VUE !== 'modele') POS = scrollY;
   VUE = v;
-  if (!garderHash && location.hash.startsWith('#fiche/')) history.replaceState(null, '', location.pathname);
+  if (!garderHash && /^#(fiche|modele)\//.test(location.hash)) history.replaceState(null, '', location.pathname);
   document.querySelectorAll('nav button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v));
-  for (const k of ['accueil', 'marche', 'releve', 'histo', 'valo', 'test', 'port', 'eco', 'news', 'fiche']) $('#v-' + k).hidden = k !== v;
+  for (const k of ['accueil', 'marche', 'releve', 'histo', 'valo', 'test', 'port', 'eco', 'news', 'fiche', 'modele']) $('#v-' + k).hidden = k !== v;
   $('#filtres').hidden = !['releve', 'histo'].includes(v); $('#date').hidden = v !== 'releve';
   if (v === 'marche') graphe();
   if (v === 'test') test();
@@ -201,9 +202,10 @@ $('#marche').addEventListener('change', () => { releve(); histo(); }); $('#date'
 ['#cdr-only', '#tri', '#secteur', '#v-mkt', '#v-idx'].forEach(x => $(x).addEventListener('change', valo));
 
 function route() {
-  const m = location.hash.match(/^#fiche\/(.+)$/);
-  if (m) { vue('fiche', true); ouvrirFiche(decodeURIComponent(m[1])); }
-  else if (VUE === 'fiche') vue(AVANT);
+  const m = location.hash.match(/^#fiche\/(.+)$/), g = location.hash.match(/^#modele\/(.+)$/);
+  if (g) { vue('modele', true); window.ouvrirModele?.(decodeURIComponent(g[1])); }
+  else if (m) { vue('fiche', true); ouvrirFiche(decodeURIComponent(m[1])); }
+  else if (VUE === 'fiche' || VUE === 'modele') { const y = POS; vue(AVANT); setTimeout(() => scrollTo({ top: y }), 0); }
 }
 addEventListener('hashchange', route);
 // Bandeau si des données ont plus de 80 heures (une étape du workflow a échoué plusieurs jours)

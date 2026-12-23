@@ -57,6 +57,7 @@ header .top{display:flex;justify-content:space-between;gap:12px;align-items:star
 .msg{font-size:14px;color:var(--mut);min-height:1.4em}
 .kpi b{white-space:nowrap;font-size:clamp(15px,4.4vw,18px)}
 .ptab{font-size:14px}.ptab td,.ptab th{padding:7px 6px}.ptab td .mut{font-size:12px}
+a[href^="#modele"]{color:light-dark(#0b5cad,#8cc8f5)}
 details.aide{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:20px;font-size:15px}details.aide summary{font-weight:600;cursor:pointer;min-height:28px}details.aide p{margin:8px 0 0;color:var(--mut)}
 a.tk{color:inherit;text-decoration:underline;text-decoration-color:var(--sky);text-underline-offset:3px;text-decoration-thickness:2px}
 .fh{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:end;margin:16px 0 8px}.fh h2{font-size:clamp(26px,5vw,36px)}
@@ -186,6 +187,7 @@ a.tk{color:inherit;text-decoration:underline;text-decoration-color:var(--sky);te
     <div id="e-res"></div>
   </section>
 
+  <section id="v-modele" hidden><button class="btn sec" id="gr-retour" data-t="gr_retour" style="margin-bottom:12px"></button><div id="modele"></div></section>
   <section id="v-fiche" hidden>
     <button class="btn sec" id="f-retour" data-t="retour"></button>
     <div id="fiche"></div>
@@ -194,15 +196,16 @@ a.tk{color:inherit;text-decoration:underline;text-decoration-color:var(--sky);te
   <p class="mut" style="margin-top:36px" data-t="pied"></p>
 </div></main>
 <script src="lib/lightweight-charts.standalone.production.js"></script>
-<script src="i18n.js?v=20261223m"></script>
-<script src="app.js?v=20261223m"></script>
-<script src="portefeuille.js?v=20261223m"></script>
-<script src="fiche.js?v=20261223m"></script>
-<script src="cours.js?v=20261223m"></script>
-<script src="cdr.js?v=20261223m"></script>
-<script src="alertes.js?v=20261223m"></script>
-<script src="econometrie.js?v=20261223m"></script>
-<script src="accueil.js?v=20261223m"></script>
-<p class="mut" style="text-align:center;font-size:12px;margin:24px 0">Version 20261223m · <a href="https://github.com/olivierqc1/Finance/blob/main/CORRECTIONS.md" target="_blank" rel="noopener">Journal des corrections</a></p>
+<script src="i18n.js?v=20261223n"></script>
+<script src="app.js?v=20261223n"></script>
+<script src="portefeuille.js?v=20261223n"></script>
+<script src="fiche.js?v=20261223n"></script>
+<script src="cours.js?v=20261223n"></script>
+<script src="cdr.js?v=20261223n"></script>
+<script src="alertes.js?v=20261223n"></script>
+<script src="econometrie.js?v=20261223n"></script>
+<script src="accueil.js?v=20261223n"></script>
+<script src="modele.js?v=20261223n"></script>
+<p class="mut" style="text-align:center;font-size:12px;margin:24px 0">Version 20261223n · <a href="https://github.com/olivierqc1/Finance/blob/main/CORRECTIONS.md" target="_blank" rel="noopener">Journal des corrections</a></p>
 </body>
 </html>

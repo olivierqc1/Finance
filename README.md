@@ -37,6 +37,7 @@ Définitions :
 - **Sharpe** : (rendement − taux sans risque) ÷ risque.
 - **Frontière de Markowitz** : les répartitions qui donnent le plus de rendement attendu pour chaque niveau de risque.
 - **★** : tous les tests passés (`verdict.py`). **≈** : un seul raté. **○** : autres titres utiles, avec leurs tests ratés.
+- L'accueil commence par le risque du portefeuille, puis celui de chaque titre. Chaque titre mène à sa régression complète, façon Gretl, exportable (CSV et script).
 - Pour chaque action : DCF, comparables, dividendes et analystes côte à côte, corrélation avec son secteur, note des analystes, points pour et contre. Le tout est archivé chaque semaine.
 
 ## Où vivent les données
