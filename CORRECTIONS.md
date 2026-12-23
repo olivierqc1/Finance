@@ -7,6 +7,10 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-23
 
+**« Optimisé » sans dire combien acheter**
+- Pourquoi : la liste des achats était tout en bas de la page, sans la part du portefeuille, et pouvait contenir des lignes minuscules (0,5 part).
+- Correction : liste juste sous le graphique, avec montant, parts et % avant → après ; un nouveau titre pèse au moins 2 %.
+
 **Kinross proposé alors qu'il ajoute du risque sans rendement**
 - Pourquoi : le simulateur affichait tous les « presque ★ » sans regarder leur effet sur le portefeuille.
 - Correction : `simPrep()` retire tout titre qui augmente le risque sans améliorer le Sharpe.

@@ -21,7 +21,7 @@ Le script classe chaque action dans une catégorie :
 https://olivierqc1.github.io/Finance/ (français et espagnol). Mes positions et mon argent disponible restent dans mon navigateur, jamais ici.
 
 - **Portefeuille** : positions par compte, argent disponible, risque.
-- **Économétrie → Simulateur** : chaque titre est un point (● action, ◆ FNB) qui montre l'effet de l'ajouter. On coche des options, puis « Optimiser » répartit l'argent disponible selon un but : meilleur équilibre, moins de risque ou plus de rendement.
+- **Économétrie → Simulateur** : chaque titre est un point (● action, ◆ FNB) qui montre l'effet de l'ajouter. On coche des options, puis « Optimiser » répartit l'argent disponible selon un but : meilleur équilibre, moins de risque ou plus de rendement. Le résultat donne, pour chaque titre, le montant, le nombre de parts et sa part du portefeuille avant → après.
   - **Risque** = volatilité annuelle totale, mesurée sur le passé.
   - **Rendement attendu** = taux sans risque + β × 5 % + potentiel prudent ÷ 5 ans. C'est un rendement total et une hypothèse, pas une prévision.
   - **Sharpe** = (rendement − taux sans risque) ÷ risque.

@@ -1256,7 +1256,7 @@ function simOptimiser() {
   const pts = [...Array(40).keys()].map(i => 0.05 * 1.21 ** i).map(lam => ECO.optParts({ S, mu, lo, hi, dep, somme: 1, pas: vendre ? 0.02 : c / 10, lam, buts, groupes, cout: vendre ? 0.002 : 0 })).filter(Boolean).map(w => ECO.point(S, mu, w));
   if (!pts.length) return null;
   // mélanges entre points voisins de la courbe (les contraintes sont convexes) ; sans vente, pas de ligne sous 10 % de l'argent
-  const lgOk = w => vendre || w.every((v, i) => v - dep[i] < 1e-6 || v - dep[i] > c / 10 - 1e-6);
+  const lgOk = w => vendre ? w.every((v, i) => U[i].tenu || v < 1e-6 || v >= 0.02 - 1e-6) : w.every((v, i) => v - dep[i] < 1e-6 || v - dep[i] > c / 10 - 1e-6);
   for (let i = pts.length - 1; i > 0; i--) if (Math.abs(pts[i].s - pts[i - 1].s) > 1e-5) for (let a = 0.1; a < 0.95; a += 0.1) { const w = pts[i].w.map((v, j) => a * v + (1 - a) * pts[i - 1].w[j]); if (lgOk(w)) pts.push(ECO.point(S, mu, w)); }
   const q0 = ECO.point(S, mu, w0), sh = q => (q.r - rf) / q.s, max = (l, f) => l.reduce((a, b) => f(b) > f(a) ? b : a);
   const vmax = { prudent: 0.10, equilibre: 0.16 }[(opt.objectifs || {})[opt.compte || 'tous']]; let L = pts, hors = false;
@@ -1312,7 +1312,7 @@ function simRendu() {
   const actif = E.res || E.ordre.length > 0, w = fin.w, som = E.ordre.reduce((s, tk) => s + E.m[tk], 0), arg = v => nb(Math.abs(v), 0) + ' ' + base;
   const cours = tk => enBase(P.cours[tk], idx.get(tk).d, base).filter(x => x != null).at(-1), parts = (tk, v) => cours(tk) && !cdr(tk) ? ` <span class="mut">· ${t('pl_parts', { n: nb(v / cours(tk), 1) })}</span>` : '';
   const ptS = v => (v >= 0 ? '+' : '−') + nb(Math.abs(v) * 100, 1);
-  const puce = o => { const on = !!E.m[o.tk]; return `<button data-sim="${esc(o.tk)}" aria-pressed="${on}" style="text-align:left;border-radius:12px;padding:8px 12px;line-height:1.3"><span style="display:block">${on ? '✓ ' : '+ '}${o.ks.length ? o.ks.map(k => k === 'total' ? t('sm_total') : t('f_' + k)).join(' + ') + ' : ' : ''}${esc(o.tk)}${o.et ? ' ★' : o.raison ? ' ≈' : ''}</span><span class="mut" style="display:block;font-size:12px;font-weight:400">${esc(nom(o.tk).slice(0, 34))}</span><span style="display:block;font-size:12px;font-weight:600">${t('sm_effet', { s: ptS(o.ds), r: ptS(o.dr) })}</span></button>`; };
+  const puce = o => { const on = !!E.m[o.tk]; return `<button data-sim="${esc(o.tk)}" aria-pressed="${on}" style="text-align:left;border-radius:12px;padding:8px 12px;line-height:1.3"><span style="display:block">${on ? '✓ ' : '+ '}${o.ks.length ? o.ks.map(k => k === 'total' ? t('sm_total') : t('f_' + k)).join(' + ') + ' : ' : ''}${esc(o.tk)}${o.et ? ' ★' : o.raison ? ' ≈' : ''}</span><span class="mut" style="display:block;font-size:12px;font-weight:400">${esc(nom(o.tk).slice(0, 34))}</span><span style="display:block;font-size:12px;font-weight:600">${t('sm_dose', { p: pc(on ? E.m[o.tk] : SIM.dose, 0), m: arg((on ? E.m[o.tk] : SIM.dose) * T1) })}</span><span style="display:block;font-size:12px;font-weight:600">${t('sm_effet', { s: ptS(o.ds), r: ptS(o.dr) })}</span></button>`; };
   const groupe = (g, titre, vide, sous = '') => { const l = O.filter(o => o.g === g); return l.length || vide ? `<h3 style="margin:14px 0 6px;font-size:15px">${titre}</h3>${sous}<div class="seg">${l.map(puce).join('') || `<span class="mut">${vide}</span>`}</div>` : ''; };
   const ligne = (n, a, z2, bon, f) => `<tr><td>${n}</td><td class="n">${f(a)}</td><td class="n"><b class="${Math.abs(z2 - a) < 5e-4 ? '' : bon(z2 - a) ? 'pos' : 'neg'}">${f(z2)}</b></td></tr>`;
   const sh0 = (q0.r - rf) / q0.s, sh1 = (fin.r - rf) / fin.s, moins = d => d < 0, plus = d => d > 0;
@@ -1322,8 +1322,9 @@ function simRendu() {
     ${ligne(t('sm_l_krach'), -0.2 * fact[0][1], -0.2 * fact[0][2], plus, v => pc(v))}</tbody></table>`;
   const verdict = !actif ? '' : Math.abs(fin.s - q0.s) < 0.002 && Math.abs(fin.r - q0.r) < 0.001 ? t('sm_v_pareil') : fin.s <= q0.s + 1e-4 && fin.r >= q0.r - 1e-4 ? t('sm_v_mieux') : sh1 > sh0 + 0.003 ? t('sm_v_ratio') : fin.s < q0.s && fin.r < q0.r ? t('sm_v_prudent') : sh1 > sh0 - 0.003 ? t('sm_v_echange') : t('sm_v_pire');
   let ordres = '';
-  if (E.res) { const d = U.map((u, i) => ({ u, v: w[i] * T1 - w0[i] * T0 })).filter(x => Math.abs(x.v) > Math.max(1, T1 * 0.002)).sort((a, b) => b.v - a.v), non = E.ordre.filter(tk => { const i = U.findIndex(u => u.tk === tk); return w[i] < 1e-6; });
-    ordres = `<h3 style="margin:14px 0 4px;font-size:15px">${t('sm_faire')}</h3>${d.map(({ u, v }) => { const o = O.find(x => x.tk === u.tk); return `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${t(v > 0 ? 'sm_acheter' : 'sm_vendre')} ${esc(u.tk)}${o?.et ? ' ★' : o?.raison ? ' ≈' : ''}</b><span><b class="${v > 0 ? 'pos' : 'neg'}">${arg(v)}</b>${parts(u.tk, Math.abs(v))}</span></div><div class="mut" style="font-size:13px">${esc(nom(u.tk))}${pastilleCdr(u.tk)}${u.tenu && v > 0 ? ' · ' + t('pl_deja') : ''}${o?.raison ? ' · ' + t('pq_' + o.raison) : ''}</div></div>`; }).join('') || `<p class="mut">${t('sm_rien')}</p>`}
+  if (E.res) { const d = U.map((u, i) => ({ u, v: w[i] * T1 - w0[i] * T0, a: w0[i] * T0 / T1, z: w[i] })).filter(x => Math.abs(x.v) > Math.max(1, T1 * 0.002)).sort((a, b) => b.v - a.v), non = E.ordre.filter(tk => { const i = U.findIndex(u => u.tk === tk); return w[i] < 1e-6; });
+    ordres = `<h3 style="margin:14px 0 4px;font-size:15px">${t('sm_faire')}</h3>${d.map(({ u, v, a, z }) => { const o = O.find(x => x.tk === u.tk); return `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${t(v > 0 ? 'sm_acheter' : 'sm_vendre')} ${esc(u.tk)}${o?.et ? ' ★' : o?.raison ? ' ≈' : ''}</b><span><b class="${v > 0 ? 'pos' : 'neg'}">${arg(v)}</b>${parts(u.tk, Math.abs(v))}</span></div><div style="font-size:14px"><b>${t('sm_part', { a: pc(a), z: pc(z) })}</b></div><div class="mut" style="font-size:13px">${esc(nom(u.tk))}${pastilleCdr(u.tk)}${u.tenu && v > 0 ? ' · ' + t('pl_deja') : ''}${o?.raison ? ' · ' + t('pq_' + o.raison) : ''}</div></div>`; }).join('') || `<p class="mut">${t('sm_rien')}</p>`}
+      ${(l => l.length ? `<p class="mut" style="border-top:1px solid var(--line);padding-top:8px;margin:0">${t('sm_inchange', { l: l.join(', ') })}</p>` : '')(U.map((u, i) => ({ u, z: w[i], v: w[i] * T1 - w0[i] * T0 })).filter(x => x.z > 0.001 && !d.some(y => y.u === x.u)).sort((x, y) => y.z - x.z).map(x => `${esc(x.u.tk)} ${pc(x.z)}`))}
       ${non.length ? `<p class="mut">${t('sm_non', { l: non.map(esc).join(', ') })}</p>` : ''}${opti.hors ? `<p class="alerte">${t('ob_hors', { v: pc(opti.vmax, 0), s: pc(fin.s) })}</p>` : ''}`; }
   else if (E.ordre.length) { const reste = cash - som * T1;
     ordres = `<h3 style="margin:14px 0 4px;font-size:15px">${t('sm_doses')}</h3>${E.ordre.map(tk => { const o = O.find(x => x.tk === tk), u = U.find(x => x.tk === tk), mx = Math.min(simPlaf(u), simPart()), v = E.m[tk] * T1;
@@ -1334,6 +1335,7 @@ function simRendu() {
     <div id="e-sim-fixe" style="position:sticky;top:0;z-index:3;background:var(--bg);padding:4px 0 8px;border-bottom:1px solid var(--line)">${simGraphe(q0, etapes, fin, pts, t(E.res ? 'sm_opt' : 'sm_simu'))}
       <p style="margin:4px 0 0;text-align:center;font-size:13px;min-height:2.9em">${actif ? `<b>${t('sm_l_risque')} ${pc(q0.s)} → ${pc(fin.s)} · ${t('sm_rend_c')} ${pc(q0.r)} → ${pc(fin.r)}</b><br>${E.res ? t('sm_optdef_' + E.but) : verdict}` : `<b>${t('sm_debut')}</b>`}</p></div>
     <p class="mut" style="font-size:12px;text-align:center;margin:8px 0 0"><span style="color:var(--sky);font-weight:700">━</span> ${t('sm_courbe')} · ┄ ${t('sm_meme')}<br>● ${t('sm_pt_act')} · ◆ ${t('sm_pt_fnb')} · ${t('sm_pt', { d: pc(SIM.dose, 0) })}</p>
+    ${E.res ? `<div id="e-sim-res">${ordres}${tab}</div>` : ''}
     ${groupe('risque', '← ' + t('sm_g_risque'), t('sm_aucun_risque'))}
     ${groupe('action', '★ ' + t('sm_g_action'), t('sm_aucune_action'), O.some(o => o.et) ? '' : `<p class="mut" style="font-size:13px;margin:0 0 6px">${t('sm_presque')}</p>`)}
     ${groupe('utile', '○ ' + t('sm_g_utile'), t('sm_aucune_utile'), `<p class="mut" style="font-size:13px;margin:0 0 6px">${t('sm_utile_txt')}</p>`)}
@@ -1350,7 +1352,7 @@ function simRendu() {
       <label class="chk" style="display:block;margin:6px 0">${t('ob_label', { c: t('cpt_' + (opt.compte || 'tous')) })} <select id="e-objectif">${['', 'prudent', 'equilibre', 'croissance'].map(o => `<option value="${o}" ${((opt.objectifs || {})[opt.compte || 'tous'] || '') === o ? 'selected' : ''}>${t('ob_' + (o || 'aucun'))}</option>`).join('')}</select></label>
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn" id="e-sim-o" style="width:auto;flex:1 1 auto">${t('sm_optimiser')}</button>${actif ? `<button class="btn sec" id="e-sim-r" style="width:auto;flex:0 0 auto">${t('sm_effacer')}</button>` : ''}</div>
       <p class="mut" style="font-size:13px;margin:8px 0 0">${t('sm_garde')}</p></div>
-    <div id="e-sim-res">${E.res ? ordres : ''}${actif ? tab : ''}</div>
+    ${actif && !E.res ? tab : ''}
     <p class="alerte">${t('sm_note')}</p>`;
 }
 

@@ -29,10 +29,11 @@ Vérifie chaque réponse et chaque changement contre cette liste. Quand il donne
 **Comment le présenter**
 1. **β = β contre le marché**, toujours. Ne pas mélanger β, covariance et corrélation ; ne pas mélanger β simple (MEDAF) et coefficient de l'APT.
 2. Chaque effet en avant → après (« risque 12,9 % → 12,4 % ») ; « 10 % » = part du portefeuille.
-3. Dire quelles méthodes sont derrière un potentiel. Expliquer les termes (DDM, DCF, facteur) la première fois.
-4. Graphiques lisibles sur téléphone : peu d'étiquettes, rien qui se chevauche, le mieux en haut à gauche.
-5. Un rendement attendu est **total** (taux sans risque inclus) : toujours montrer la décomposition « 6,4 % = 3,0 % + 3,4 % ». Seul le Sharpe soustrait le taux sans risque.
-6. Un gain minime se dit franchement (« presque pareil que XEQT »).
+3. Toute recommandation dit **combien** : montant, nombre de parts et part du portefeuille avant → après, juste sous le graphique (pas en bas de page).
+4. Dire quelles méthodes sont derrière un potentiel. Expliquer les termes (DDM, DCF, facteur) la première fois.
+5. Graphiques lisibles sur téléphone : peu d'étiquettes, rien qui se chevauche, le mieux en haut à gauche.
+6. Un rendement attendu est **total** (taux sans risque inclus) : toujours montrer la décomposition « 6,4 % = 3,0 % + 3,4 % ». Seul le Sharpe soustrait le taux sans risque.
+7. Un gain minime se dit franchement (« presque pareil que XEQT »).
 
 **Avant de livrer**
 1. Tester avec un portefeuille simulé ET relire la sortie comme lui : chaque titre affiché respecte-t-il les règles ci-dessus ?
