@@ -620,8 +620,8 @@ const aCanada = tk => /\.(TO|V|NE|CN)$/.test(tk), aNewYork = tk => !/\.[A-Z]+$/.
 const regles = () => { const c = opt.compte || 'tous', enr = ['celiapp', 'celi', 'reer'].includes(c) || (c === 'tous' && !window.lignesCompte('nonreg').length && !window.liquidites('nonreg').length); return { ca: true, ny: !!opt.us, eu: !enr, max: 0.10, ...((opt.regles || {})[c] || {}) }; };
 const achetable = tk => { const r = regles(); return aCanada(tk) ? r.ca : aNewYork(tk) ? r.ny || (r.ca && !!cdr(tk)) : r.eu; };
 // Un CDR est couvert contre le change : pour un investisseur, il se comporte comme un titre en CAD qui fait le rendement
-// local de l'action. Sinon on lui prête à tort une exposition au dollar US. (Titre détenu : devise réelle gardée.)
-const deviseA = tk => cdr(tk) && !regles().ny && !mesLignes().some(x => x.t === tk) ? 'CAD' : idx.get(tk).d;
+// local de l'action. Sinon on lui prête à tort une exposition au dollar US. (Titre détenu : seulement s'il l'a marqué « CDR » dans le portefeuille.)
+const deviseA = tk => cdr(tk) && (l => l ? l.cdr : !regles().ny)(mesLignes().find(x => x.t === tk)) ? 'CAD' : idx.get(tk).d;
 const pastilleCdr = tk => cdr(tk) ? ` <span class="pill">${t('cdr_pill', { c: cdr(tk) })}</span>` : '';
 const sg0 = x => (x > 0 ? '+' : '') + nb(x, 0) + ' %';
 const btnEcarter = tk => `<button class="lien" data-ecarter="${esc(tk)}" style="font-size:13px;color:var(--mut)">${t('ec_btn')}</button>`;

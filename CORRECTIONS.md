@@ -7,6 +7,14 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-23
 
+**Graphique du portefeuille pris pour une projection, argent disponible invisible**
+- Pourquoi : titre « sur 10 ans » alors que la série s'arrête au titre le plus récent, mois sans année sur l'axe, et l'argent disponible n'était ni dans le tableau ni dans le total.
+- Correction : titre avec la vraie date de départ et une phrase d'explication, années sur l'axe, total du compte = titres + hors analyse + argent disponible, comparable à celui du courtier.
+
+**CDR détenu traité comme une action en USD**
+- Pourquoi : un titre détenu gardait sa devise d'origine ; un CDR est couvert contre le change, et 1 CDR n'est pas 1 action.
+- Correction : bouton « C'est un CDR ? » et saisie par la valeur affichée. Le champ `cdr` de la position enlève l'effet de change.
+
 **CVS proposée alors qu'elle venait d'annoncer sa scission**
 - Pourquoi : la détection cherchait « spin-off » et « scission », pas « to break up » ni « separating ». Repérée en relisant l'accueil avant de livrer.
 - Correction : expressions ajoutées dans `actus.py`, avec un test. Un simple « stock split » ou une rumeur ne compte pas.

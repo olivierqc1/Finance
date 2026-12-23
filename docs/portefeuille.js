@@ -25,7 +25,8 @@ function lignesCompte(compte, lignes) {
   const m = new Map();
   for (const l of lignes.filter(l => l.q > 0 && !exclu(l) && (compte === 'tous' || compteDe(l) === compte))) {   // l.x : hors analyse (ex. conviction)
     const x = m.get(l.t);
-    if (!x) { m.set(l.t, { t: l.t, q: l.q, ...(l.pr > 0 ? { pr: l.pr } : {}), cs: [compteDe(l)] }); continue; }
+    if (!x) { m.set(l.t, { t: l.t, q: l.q, ...(l.pr > 0 ? { pr: l.pr } : {}), ...(l.cdr ? { cdr: true } : {}), cs: [compteDe(l)] }); continue; }
+    if (!l.cdr) delete x.cdr;
     x.pr = x.pr > 0 && l.pr > 0 ? (x.pr * x.q + l.pr * l.q) / (x.q + l.q) : undefined; x.q += l.q; x.cs.push(compteDe(l));
   }
   return [...m.values()];
@@ -51,10 +52,13 @@ const rend = a => a.map((v, i) => i && v != null && a[i - 1] != null ? v / a[i -
 const moy = a => a.reduce((s, x) => s + x, 0) / a.length;
 const cov = (a, b) => { const ma = moy(a), mb = moy(b); let s = 0; for (let i = 0; i < a.length; i++) s += (a[i] - ma) * (b[i] - mb); return s / (a.length - 1); };
 
+// Cours d'une position : un CDR est couvert contre le change, donc converti au taux du jour partout (sa valeur est juste, ses variations sont celles de l'action)
+const CDR = tk => typeof CDR_CAD !== 'undefined' ? CDR_CAD[tk] : null;
+function serieLigne(l, base) { const c = enBase(P.cours[l.t], fiche(l.t).d, base); if (!l.cdr) return c; const [v, i] = dernier(c); return P.cours[l.t].map(x => x == null || v == null ? null : x * v / P.cours[l.t][i]); }
 // --------------------------------------------------- calculs
 function analyser() {
   const base = etat.base, pos = lignesCompte(vueCompte(), etat.lignes).filter(l => P.cours[l.t]);
-  const lignes = pos.map(l => { const f = fiche(l.t), c = enBase(P.cours[l.t], f.d, base), [px, ip] = dernier(c), [natif] = dernier(P.cours[l.t]);
+  const lignes = pos.map(l => { const f = fiche(l.t), c = serieLigne(l, base), [px, ip] = dernier(c), [natif] = dernier(P.cours[l.t]);
     return { ...l, f, c, valeur: px == null ? 0 : px * l.q, natif, gain: l.pr ? natif / l.pr - 1 : null }; });
   const total = lignes.reduce((s, l) => s + l.valeur, 0);
   lignes.forEach(l => l.w = total ? l.valeur / total : 0);
@@ -102,19 +106,23 @@ function groupe(lignes, cle) { const m = new Map(); for (const l of lignes) { co
 function rendu() {
   if (!P) { $('#p-risques').innerHTML = `<div class="empty">${t('port_bientot')}</div>`; return; }
   $('#p-base').value = etat.base;
+  $('#p-mv').placeholder = etat.base;
   const A = analyser(), b = etat.base;
   const fmtV = v => nb(v, 0) + ' ' + b;
-  const liq = Object.entries(etat.cash || {}).filter(([, v]) => v && v.m > 0);
-  $('#p-cash-l').innerHTML = liq.length ? t('liq_liste', { l: liq.map(([k, v]) => `${t('cpt_' + k)} : <b>${nb(v.m, 0)} ${v.d}</b>`).join(' · ') }) : t('liq_aucune');
+  const liq = Object.entries(etat.cash || {}).filter(([k, v]) => v && v.m > 0 && (vueCompte() === 'tous' || k === vueCompte()));
+  const it = P.dates.length - 1, cash = liq.reduce((s, [, v]) => s + v.m * usdPar(v.d, it) / usdPar(b, it), 0);
   $('#p-vue').innerHTML = ['tous', ...COMPTES].map(c => `<button data-c="${c}" aria-pressed="${c === vueCompte()}">${t('cpt_' + c)}</button>`).join('');
   const brutes = etat.lignes.filter(l => P.cours[l.t] && l.q > 0 && (vueCompte() === 'tous' || compteDe(l) === vueCompte()));
   $('#p-lignes').innerHTML = brutes.map(l => { const f = fiche(l.t), [px] = dernier(enBase(P.cours[l.t], f.d, b)), [natif] = dernier(P.cours[l.t]), v = px == null ? 0 : px * l.q, g = l.pr ? natif / l.pr - 1 : null;
     const cle = esc(l.t + '|' + compteDe(l));
-    return `<tr style="${exclu(l) ? 'opacity:.55' : ''}"><td>${lienTk(l.t)} <span class="pill">${t('cpt_' + compteDe(l))}</span>${exclu(l) ? ` <span class="pill res">${t(estCrypto(l) && l.x !== true ? 'hors_analyse_crypto' : 'hors_analyse')}</span>` : ''}<br><span class="mut">${esc(f.n)}</span><br><button class="lien" style="padding:0;min-height:24px;font-size:13px" data-x="${cle}">${exclu(l) ? t('inclure') : t('exclure')}</button></td><td class="n">${nb(l.q, l.q % 1 ? 2 : 0)}</td><td class="n">${nb(natif, 2)} ${esc(f.d)}</td><td class="n">${fmtV(v)}</td><td class="n">${exclu(l) ? '—' : pc(A.total ? v / A.total : 0)}</td><td class="n ${cls(g)}">${g == null ? '—' : pct(g * 100)}${resultatsProches(l.t)}</td><td><button class="btn x" data-del="${esc(l.t + '|' + compteDe(l))}" aria-label="${t('supprimer')}">✕</button></td></tr>`; }).join('');
+    return `<tr style="${exclu(l) ? 'opacity:.55' : ''}"><td>${lienTk(l.t)} <span class="pill">${t('cpt_' + compteDe(l))}</span>${exclu(l) ? ` <span class="pill res">${t(estCrypto(l) && l.x !== true ? 'hors_analyse_crypto' : 'hors_analyse')}</span>` : ''}<br><span class="mut">${esc(f.n)}</span><br><button class="lien" style="padding:0;min-height:24px;font-size:13px" data-x="${cle}">${exclu(l) ? t('inclure') : t('exclure')}</button>${CDR(l.t) ? ` · <button class="lien" style="padding:0;min-height:24px;font-size:13px" data-cdr="${cle}" aria-pressed="${!!l.cdr}">${t(l.cdr ? 'cdr_oui' : 'cdr_non')}</button>` : ''}</td><td class="n">${nb(l.q, l.q % 1 ? 2 : 0)}</td><td class="n">${nb(natif, 2)} ${esc(f.d)}</td><td class="n">${fmtV(v)}</td><td class="n">${exclu(l) ? '—' : pc(A.total ? v / A.total : 0)}</td><td class="n ${cls(g)}">${g == null ? '—' : pct(g * 100)}${resultatsProches(l.t)}</td><td><button class="btn x" data-del="${esc(l.t + '|' + compteDe(l))}" aria-label="${t('supprimer')}">✕</button></td></tr>`; }).join('');
+  // total du compte, à comparer avec celui du courtier : titres analysés + hors analyse + argent disponible
+  const hors = brutes.filter(exclu).reduce((s, l) => s + (dernier(enBase(P.cours[l.t], fiche(l.t).d, b))[0] || 0) * l.q, 0), lt = (n, v, g) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)${g ? ';font-weight:700;font-size:18px' : ''}"><span style="min-width:0">${n}</span><span style="white-space:nowrap;font-variant-numeric:tabular-nums">${nb(v, 2)} ${b}</span></div>`;
+  $('#p-total').innerHTML = `${lt(t('tot_compte', { c: t('cpt_' + vueCompte()) }), A.total + hors + cash, true)}${lt(t('tot_analyse', { n: A.lignes.length }), A.total)}${hors > 0 ? lt(t('tot_hors'), hors) : ''}${lt('💵 ' + t('tot_cash'), cash)}<p class="mut" style="font-size:13px;margin:4px 0 8px">${t('tot_note')}</p>`;
   if (A.lignes.length < 2 || !A.ok) { $('#p-risques').innerHTML = `<div class="empty">${A.trop_court ? t('court') + ' ' + esc((A.courts || []).join(', ')) : t('port_vide')}</div>`; return; }
 
   const K = (l, v, d = '', c = '') => `<div class="kpi1"><div class="l">${l}</div><div class="v ${c}">${v}</div>${d ? `<div class="d mut">${d}</div>` : ''}</div>`;
-  const kpis = K(t('k_valeur'), fmtV(A.total)) + K(t('k_vol'), pc(A.vol)) + K(t('k_rend'), pc(A.ann), '', cls(A.ann)) + K(t('k_sharpe'), nb(A.sharpe, 2))
+  const kpis = K(t('k_valeur'), fmtV(A.total), t('k_valeur_d')) + K(t('k_vol'), pc(A.vol)) + K(t('k_rend', { d: P.dates[A.ok[0]].slice(0, 4) }), pc(A.ann), '', cls(A.ann)) + K(t('k_sharpe'), nb(A.sharpe, 2))
     + K(t('k_mdd'), pc(A.mdd), '', 'neg') + K(t('k_var'), pc(-A.var95), fmtV(-A.var95 * A.total) + ' · ' + t('k_var_d'), 'neg')
     + K(t('k_beta_us'), nb(A.beta_us, 2)) + K(t('k_beta_eu'), nb(A.beta_eu, 2)) + K(t('k_neff'), nb(A.neff, 1), t('k_neff_d', { n: A.lignes.length })) + K(t('k_dr'), nb(A.dr, 2), t('k_dr_d'));
 
@@ -140,7 +148,7 @@ function rendu() {
   const sug = l => l.map(c => `<div class="tb" style="grid-template-columns:6em minmax(0,1fr) auto"><span class="tk">${esc(c.f.t)}</span><span class="mut">${esc(c.f.n)} · ${esc(tg(c.f.p))}</span><span class="n">${pc(c.vol)}<br><span class="mut">${t('corr_port')} ${nb(c.corr, 2)}</span></span></div>`).join('');
 
   $('#p-risques').innerHTML = `<div class="kpis">${kpis}</div>
-    <div class="grid2"><div class="panel"><div class="ph"><h2>${t('hist_port')}</h2></div><div id="p-chart"></div><p class="mut" id="p-leg"></p></div>
+    <div class="grid2"><div class="panel"><div class="ph"><h2>${t('hist_port', { d: fd(P.dates[A.ok[0] - 1]) })}</h2></div><p class="mut" style="margin-top:0">${t('hist_port_d')}</p><div id="p-chart"></div><p class="mut" id="p-leg"></p></div>
       <div class="panel"><div class="ph"><h2>${t('alertes')}</h2></div>${al.length ? al.map(a => `<div class="alerte">${esc(a)}</div>`).join('') : `<p class="mut">${t('rien_signaler')}</p>`}</div></div>
     <div class="panel" style="margin-bottom:20px"><div class="ph"><h2>${t('repartition')}</h2></div><div class="two">${repart}</div></div>
     <div class="grid2"><div class="panel"><div class="ph"><h2>${t('contrib')}</h2></div><p class="mut" style="margin-top:0">${t('contrib_d')}</p><div class="rows">${contrib}</div></div>
@@ -169,16 +177,20 @@ function trouver(saisie) {
 }
 $('#p-form').addEventListener('submit', e => {
   e.preventDefault(); if (!P) return;
-  const tk = trouver($('#p-t').value), q = parseFloat($('#p-q').value), pr = parseFloat($('#p-pr').value);
+  const tk = trouver($('#p-t').value), pr = parseFloat($('#p-pr').value);
   if (!tk) { const brut = $('#p-t').value.split(' — ')[0].trim().toUpperCase();
     $('#p-msg').innerHTML = esc(t('inconnu')) + ' ' + t('ajout_extra', { t: esc(brut), lien: lienAjout(brut) }); $('#p-msg').className = 'msg neg'; return; }
+  // quantité, ou valeur affichée par le courtier : plus simple, et la seule façon juste pour un CDR (1 CDR n'est pas 1 action)
+  const mv = parseFloat($('#p-mv').value), px = dernier(enBase(P.cours[tk], fiche(tk).d, CDR(tk) ? 'CAD' : etat.base))[0], q = mv > 0 && px ? +(mv / px).toFixed(4) : parseFloat($('#p-q').value), viaCdr = mv > 0 && !!CDR(tk);
   if (!(q > 0)) return msg(t('quantite') + ' ?', true);
   const c = $('#p-compte').value, ex = etat.lignes.find(l => l.t === tk && compteDe(l) === c);
-  if (ex) { ex.q = q; ex.c = c; if (pr > 0) ex.pr = pr; } else etat.lignes.push({ t: tk, q, c, ...(pr > 0 ? { pr } : {}) });
+  if (ex) { ex.q = q; ex.c = c; if (viaCdr) ex.cdr = true; if (pr > 0) ex.pr = pr; } else etat.lignes.push({ t: tk, q, c, ...(pr > 0 ? { pr } : {}), ...(viaCdr ? { cdr: true } : {}) });
   ecrire(); $('#p-form').reset(); msg(''); rendu();
 });
 $('#p-lignes').addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const l = etat.lignes.find(l => l.t + '|' + compteDe(l) === b.dataset.x); if (l) { const ex = !exclu(l); if (ex === estCrypto(l)) delete l.x; else l.x = ex; } ecrire(); rendu(); });
 $('#p-lignes').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; etat.lignes = etat.lignes.filter(l => l.t + '|' + compteDe(l) !== b.dataset.del); ecrire(); rendu(); });
+$('#p-lignes').addEventListener('click', e => { const b = e.target.closest('[data-cdr]'); if (!b) return; const l = etat.lignes.find(l => l.t + '|' + compteDe(l) === b.dataset.cdr); if (l) { if (l.cdr) delete l.cdr; else l.cdr = true; } ecrire(); rendu(); });
+$('#p-cash-det').addEventListener('toggle', () => { if ($('#p-cash-det').open) { if (vueCompte() !== 'tous' && vueCompte() !== 'crypto') $('#p-cash-c').value = vueCompte(); $('#p-cash-c').dispatchEvent(new Event('change')); } });
 $('#p-cash-c').addEventListener('change', () => { const v = (etat.cash || {})[$('#p-cash-c').value]; $('#p-cash-m').value = v ? v.m : ''; if (v) $('#p-cash-d').value = v.d; });
 $('#p-cash-form').addEventListener('submit', e => { e.preventDefault(); const c = $('#p-cash-c').value, m = +$('#p-cash-m').value;
   etat.cash = { ...(etat.cash || {}) }; if (m > 0) etat.cash[c] = { m, d: $('#p-cash-d').value }; else delete etat.cash[c]; ecrire(); rendu(); });
@@ -189,14 +201,14 @@ window.exportPortefeuille = () => JSON.stringify({ ...etat, ...(window.journal ?
 // Achat (montant > 0) ou vente (< 0) noté dans le journal : quantité et liquidités du compte mises à jour au dernier cours
 window.majPosition = (c, tk, montant, dev) => { etat = lire(); const px = dernier(enBase(P.cours[tk], fiche(tk).d, dev))[0]; if (!(px > 0)) return;
   const l = etat.lignes.find(x => x.t === tk && compteDe(x) === c), q = (l ? l.q : 0) + montant / px;
-  if (q * px < 1) etat.lignes = etat.lignes.filter(x => x !== l); else if (l) l.q = +q.toFixed(4); else etat.lignes.push({ t: tk, q: +q.toFixed(4), c, pr: +dernier(P.cours[tk])[0].toFixed(4) });
+  if (q * px < 1) etat.lignes = etat.lignes.filter(x => x !== l); else if (l) l.q = +q.toFixed(4); else etat.lignes.push({ t: tk, q: +q.toFixed(4), c, pr: +dernier(P.cours[tk])[0].toFixed(4), ...(CDR(tk) && dev === 'CAD' ? { cdr: true } : {}) });
   const k = (etat.cash || {})[c], i = P.dates.length - 1; if (k || montant < 0) { const d = k?.d || dev, m = (k?.m || 0) - montant * usdPar(dev, i) / usdPar(d, i); etat.cash = { ...(etat.cash || {}) }; if (m > 0.5) etat.cash[c] = { m: Math.round(m * 100) / 100, d }; else delete etat.cash[c]; }
   ecrire(); rendu(); };
 $('#p-exp').addEventListener('click', () => { const s = window.exportPortefeuille(); window.journal?.sauve(); $('#p-zone').hidden = false; $('#p-json').value = s;
   (navigator.clipboard ? navigator.clipboard.writeText(s) : Promise.reject()).then(() => msg(t('copie'))).catch(() => { $('#p-json').select(); }); });
 $('#p-imp').addEventListener('click', () => { $('#p-zone').hidden = false; $('#p-json').value = ''; $('#p-json').focus(); });
 $('#p-ok').addEventListener('click', () => { try { const e = JSON.parse($('#p-json').value); if (!Array.isArray(e.lignes)) throw 0;
-  etat = { base: ['EUR', 'CAD', 'USD'].includes(e.base) ? e.base : 'EUR', ...(e.cash && typeof e.cash === 'object' ? { cash: e.cash } : {}), lignes: e.lignes.filter(l => l && typeof l.t === 'string' && l.q > 0).map(l => ({ t: l.t, q: +l.q, c: COMPTES.includes(l.c) ? l.c : 'celiapp', ...(l.pr > 0 ? { pr: +l.pr } : {}), ...(l.x === true ? { x: true } : l.x === false ? { x: false } : {}) })) };
+  etat = { base: ['EUR', 'CAD', 'USD'].includes(e.base) ? e.base : 'EUR', ...(e.cash && typeof e.cash === 'object' ? { cash: e.cash } : {}), lignes: e.lignes.filter(l => l && typeof l.t === 'string' && l.q > 0).map(l => ({ t: l.t, q: +l.q, c: COMPTES.includes(l.c) ? l.c : 'celiapp', ...(l.pr > 0 ? { pr: +l.pr } : {}), ...(l.cdr ? { cdr: true } : {}), ...(l.x === true ? { x: true } : l.x === false ? { x: false } : {}) })) };
   if (e.journal && window.journal) window.journal.importer(e.journal);
   ecrire(); $('#p-zone').hidden = true; msg(t('import_ok')); rendu(); } catch (err) { msg(t('import_err'), true); } });
 $('#p-ex').addEventListener('click', () => { etat = { base: 'EUR', lignes: [{ t: 'VFV.TO', q: 40 }, { t: 'SAN.MC', q: 300 }, { t: 'ITX.MC', q: 40 }, { t: 'IBE.MC', q: 100 }, { t: 'ASML.AS', q: 3 }, { t: 'INTU', q: 4 }, { t: 'LULU', q: 10 }, { t: 'IWDA.AS', q: 30 }].filter(l => P && P.cours[l.t]) }; ecrire(); rendu(); });

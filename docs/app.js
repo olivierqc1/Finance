@@ -106,12 +106,13 @@ function courbes(cible, dates, series, n) {
   const i0 = Math.max(0, dates.length - n - 1), D2 = dates.slice(i0);
   const S = series.map(s => { const a = s.valeurs.slice(i0), b = a.find(v => v != null); return { ...s, v: b ? a.map(v => v == null ? null : v / b * 100) : [] }; }).filter(s => s.v.length);
   const all = S.flatMap(s => s.v).filter(v => v != null); if (!all.length) { $(cible).innerHTML = `<div class="empty">${t('pas_donnees')}</div>`; return []; }
-  const W = Math.max(300, $(cible).clientWidth || 640), H = Math.round(Math.min(280, Math.max(200, W * .45))), pl = 8, pr = 58, pt = 10, pb = 24;
+  const W = Math.max(300, $(cible).clientWidth || 640), H = Math.round(Math.min(280, Math.max(200, W * .45))), pl = 8, pr = 62, pt = 10, pb = 24;
   const lo = Math.min(...all), hi = Math.max(...all), y = v => pt + (hi - v) / ((hi - lo) || 1) * (H - pt - pb), x = i => pl + i / ((D2.length - 1) || 1) * (W - pl - pr);
   const path = a => a.map((v, i) => v == null ? '' : `${i && a[i - 1] != null ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
   const ticks = [lo, (lo + hi) / 2, hi].map(v => `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${W - pr + 6}" y="${y(v) + 4}">${(v - 100 > 0 ? '+' : '') + (v - 100).toFixed(0)} %</text>`).join('');
-  const lm = D2.map((d, i) => [d, i]).filter(([d, i]) => i > 0 && d.slice(5, 7) !== D2[i - 1].slice(5, 7)), pas = Math.ceil(lm.length / Math.max(3, Math.floor(W / 70)));
-  const mois = lm.filter((_, j) => j % pas === 0).map(([d, i]) => `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${new Date(d + 'T12:00').toLocaleDateString(locale(), { month: 'short' })}</text>`).join('');
+  const ans = (Date.parse(D2.at(-1)) - Date.parse(D2[0])) / 864e5 > 800;          // plus de 2 ans : des années en bas, pas des mois
+  const lm = D2.map((d, i) => [d, i]).filter(([d, i]) => i > 0 && (ans ? d.slice(0, 4) !== D2[i - 1].slice(0, 4) : d.slice(5, 7) !== D2[i - 1].slice(5, 7))), pas = Math.ceil(lm.length / Math.max(3, Math.floor(W / 70)));
+  const mois = lm.filter((_, j) => j % pas === 0).map(([d, i]) => `<text x="${Math.max(18, x(i))}" y="${H - 6}" text-anchor="middle">${ans ? d.slice(0, 4) : new Date(d + 'T12:00').toLocaleDateString(locale(), { month: 'short' })}</text>`).join('');
   $(cible).innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img">${ticks}${mois}${[...S].reverse().map(s => `<path d="${path(s.v)}" fill="none" stroke="${s.couleur}" stroke-width="${s.tirets ? 1.6 : 2.4}" ${s.tirets ? `stroke-dasharray="${s.tirets}"` : ''}/>`).join('')}</svg>`;
   return S.map(s => ({ nom: s.nom, couleur: s.couleur, perf: (s.v.filter(v => v != null).at(-1) ?? 100) - 100 }));
 }

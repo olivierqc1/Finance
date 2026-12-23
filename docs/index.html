@@ -42,7 +42,7 @@ label.chk{display:flex;gap:8px;align-items:center;min-height:44px}label.chk inpu
 .panel{border:1px solid var(--line);border-radius:14px;padding:16px}.ph{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}.ph h2{font-size:20px}
 .seg{display:flex;gap:4px;flex-wrap:wrap}.seg button,.lien{font:inherit;font-size:14px;font-weight:600;border:1px solid var(--line);background:none;color:inherit;border-radius:99px;padding:6px 12px;min-height:36px;cursor:pointer}.seg button[aria-pressed=true]{background:var(--sky);border-color:var(--sky);color:#10223a}.lien{border:0;color:var(--sky)}
 .wrapseg{margin-bottom:16px}
-#chart svg{display:block;width:100%;height:auto}#chart text{font:12px Inter,sans-serif;fill:var(--mut)}
+#chart svg,#p-chart svg{display:block;width:100%;height:auto}#chart text,#p-chart text{font:12px Inter,sans-serif;fill:var(--mut)}
 .nw{display:grid;gap:2px;padding:12px 0;border-bottom:1px solid var(--line)}.nw a{color:inherit;font-weight:600;text-decoration:none}.nw a:hover{text-decoration:underline}.nw .m{font-size:13px;color:var(--mut)}.nw p{margin:2px 0 0;font-size:14px;color:var(--mut)}
 .tb{display:grid;grid-template-columns:4.5em minmax(0,1fr) auto;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px;align-items:center}
 header .top{display:flex;justify-content:space-between;gap:12px;align-items:start}
@@ -144,18 +144,21 @@ a.tk{color:inherit;text-decoration:underline;text-decoration-color:var(--sky);te
         <label class="big"><span data-t="c_titre"></span><input type="text" id="p-t" list="p-liste" data-tp="titre_ph"></label>
         <label><span data-t="compte"></span><select id="p-compte"><option value="celiapp" data-t="cpt_celiapp"></option><option value="celi" data-t="cpt_celi"></option><option value="reer" data-t="cpt_reer"></option><option value="nonreg" data-t="cpt_nonreg"></option><option value="crypto" data-t="cpt_crypto"></option></select></label>
         <label><span data-t="quantite"></span><input type="number" id="p-q" step="any" min="0" inputmode="decimal"></label>
+        <label><span data-t="ou_valeur"></span><input type="number" id="p-mv" step="any" min="0" inputmode="decimal"></label>
         <label><span data-t="prix_revient"></span><input type="number" id="p-pr" step="any" min="0" inputmode="decimal"></label>
         <button class="btn" type="submit" data-t="ajouter"></button>
       </form>
       <datalist id="p-liste"></datalist>
+      <div class="seg" id="p-vue" style="margin:14px 0 10px"></div>
+      <div id="p-total"></div>
+      <details id="p-cash-det" style="margin:0 0 10px"><summary style="cursor:pointer;min-height:36px" data-th="liq_modifier"></summary>
       <form class="form" id="p-cash-form" autocomplete="off" style="margin-top:8px">
         <label><span data-t="liq_compte"></span><select id="p-cash-c"><option value="celiapp" data-t="cpt_celiapp"></option><option value="celi" data-t="cpt_celi"></option><option value="reer" data-t="cpt_reer"></option><option value="nonreg" data-t="cpt_nonreg"></option></select></label>
         <label><span data-t="liq_montant"></span><input type="number" id="p-cash-m" step="any" min="0" inputmode="decimal"></label>
         <label><span data-t="liq_devise"></span><select id="p-cash-d"><option>CAD</option><option>EUR</option><option>USD</option></select></label>
         <button class="btn sec" type="submit" data-t="liq_ok"></button>
       </form>
-      <p class="mut" id="p-cash-l"></p>
-      <div class="seg" id="p-vue" style="margin:10px 0"></div>
+      </details>
       <p class="msg" id="p-msg"></p>
       <div class="scroll"><table class="ptab"><thead><tr><th data-t="c_titre"></th><th class="n" data-t="c_qte"></th><th class="n" data-t="c_prix"></th><th class="n" data-t="c_valeur"></th><th class="n" data-t="c_poids"></th><th class="n" data-t="c_gain"></th><th></th></tr></thead><tbody id="p-lignes"></tbody></table></div>
       <div class="bar" style="margin:14px 0 0"><button class="btn sec" id="p-exp" data-t="exporter"></button><button class="btn sec" id="p-imp" data-t="importer"></button><button class="btn sec" id="p-ex" data-t="exemple"></button><button class="btn sec" id="p-vider" data-t="vider"></button></div>
@@ -197,18 +200,18 @@ a.tk{color:inherit;text-decoration:underline;text-decoration-color:var(--sky);te
   <p class="mut" style="margin-top:36px" data-t="pied"></p>
 </div></main>
 <script src="lib/lightweight-charts.standalone.production.js"></script>
-<script src="i18n.js?v=20261223s"></script>
-<script src="app.js?v=20261223s"></script>
-<script src="portefeuille.js?v=20261223s"></script>
-<script src="fiche.js?v=20261223s"></script>
-<script src="cours.js?v=20261223s"></script>
-<script src="cdr.js?v=20261223s"></script>
-<script src="alertes.js?v=20261223s"></script>
-<script src="econometrie.js?v=20261223s"></script>
-<script src="accueil.js?v=20261223s"></script>
-<script src="rappels.js?v=20261223s"></script>
-<script src="journal.js?v=20261223s"></script>
-<script src="modele.js?v=20261223s"></script>
-<p class="mut" style="text-align:center;font-size:12px;margin:24px 0">Version 20261223s · <a href="https://github.com/olivierqc1/Finance/blob/main/CORRECTIONS.md" target="_blank" rel="noopener">Journal des corrections</a></p>
+<script src="i18n.js?v=20261223t"></script>
+<script src="app.js?v=20261223t"></script>
+<script src="portefeuille.js?v=20261223t"></script>
+<script src="fiche.js?v=20261223t"></script>
+<script src="cours.js?v=20261223t"></script>
+<script src="cdr.js?v=20261223t"></script>
+<script src="alertes.js?v=20261223t"></script>
+<script src="econometrie.js?v=20261223t"></script>
+<script src="accueil.js?v=20261223t"></script>
+<script src="rappels.js?v=20261223t"></script>
+<script src="journal.js?v=20261223t"></script>
+<script src="modele.js?v=20261223t"></script>
+<p class="mut" style="text-align:center;font-size:12px;margin:24px 0">Version 20261223t · <a href="https://github.com/olivierqc1/Finance/blob/main/CORRECTIONS.md" target="_blank" rel="noopener">Journal des corrections</a></p>
 </body>
 </html>
