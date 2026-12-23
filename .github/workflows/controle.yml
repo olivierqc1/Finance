@@ -3,6 +3,11 @@ name: Contrôle des DCF
 # Relance seulement verification.py sur les données déjà publiées (≈ 5 min), sans refaire tout le relevé.
 on:
   workflow_dispatch:
+    inputs:
+      valorisation:
+        description: "Refaire aussi la valorisation (≈ 10 min)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -30,9 +35,10 @@ jobs:
       - run: pip install -r requirements.txt
       - run: |
           git clone -q --depth 1 -b donnees "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" /tmp/d
+          if [ "${{ inputs.valorisation }}" = "true" ]; then python valorisation.py --sortie /tmp/d/valo.json; fi
           python verification.py --dossier /tmp/d
           cd /tmp/d && git config user.name "radar-bot" && git config user.email "radar-bot@users.noreply.github.com"
-          git add valeur_univers.json && (git diff --cached --quiet || (git commit -qm "Contrôle des DCF" && git push -q origin donnees))
+          git add valeur_univers.json valo.json && (git diff --cached --quiet || (git commit -qm "Contrôle des DCF" && git push -q origin donnees))
 
   publier:
     needs: controler

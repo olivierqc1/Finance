@@ -200,3 +200,23 @@ def test_detail_analystes():
     d = detail_analystes({"prix": 100.0, "cible_bas": 90.0, "cible_haut": 150.0, "n_analystes": 12.0})
     assert d == {"an_n": 12, "an_bas": -10.0, "an_haut": 50.0}
     assert detail_analystes({"prix": 100.0, "cible_bas": None, "cible_haut": float("nan"), "n_analystes": None}) == {"an_n": None, "an_bas": None, "an_haut": None}
+
+
+def test_lire_tous_redemande_les_manquants(monkeypatch):
+    import valorisation as v
+    vus = {}
+    def faux(tk):
+        vus[tk] = vus.get(tk, 0) + 1
+        return {"marketCap": 1} if vus[tk] > 1 or tk == "A" else {}
+    monkeypatch.setattr(v, "lire_info", faux)
+    monkeypatch.setattr(v.time, "sleep", lambda s: None)
+    r = v.lire_tous(list("ABCDEFGH"))
+    assert all(r.values()) and vus["A"] == 1 and vus["B"] == 2
+
+
+def test_reprendre_anciens():
+    from valorisation import reprendre_anciens
+    r = [{"t": "A"}]
+    anciens = {"maj": "2026-12-22 21:00 UTC", "titres": [{"t": "A"}, {"t": "B"}, {"t": "C", "du": "2026-12-01"}, {"t": "Z"}]}
+    assert reprendre_anciens(r, anciens, {"A", "B", "C"}, "2026-12-23") == 1
+    assert r == [{"t": "A"}, {"t": "B", "du": "2026-12-22"}]

@@ -5,6 +5,16 @@ Claude : lis ce fichier avant de modifier la valorisation, l'économétrie ou le
 
 Format : date · ce qui était faux · pourquoi · correction · où dans le code.
 
+## 2026-12-23
+
+**CGI et 57 autres actions canadiennes disparues des idées pendant la nuit**
+- Pourquoi : Yahoo a limité les requêtes (429) pendant `valorisation.py` ; les titres sans réponse étaient supprimés en silence.
+- Correction : `lire_tous()` redemande plus lentement les titres manquants (3 passages), puis `reprendre_anciens()` garde la dernière évaluation, datée, pendant 7 jours au plus.
+
+**Plusieurs optimiseurs sur la même page**
+- Pourquoi : « Proposition », « Placer tes liquidités » et « Tes trois leviers » utilisaient des règles différentes et pouvaient se contredire.
+- Correction : un seul outil, le simulateur (`simOptimiser()`).
+
 ## 2026-12-22
 
 **Pfizer présenté comme la seule ★ alors que son cash-flow est surestimé**

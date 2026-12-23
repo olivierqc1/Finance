@@ -140,3 +140,13 @@ console.log('test_econometrie : OK');
 // Projection détaillée du DCF : même total que la formule condensée
 { const p = ECO.projection(100, 0.12, 0.099); proche(p.total, 100 * ECO.facteurDcf(0.12, 0.099), 1e-6, 'projection DCF'); assert.equal(p.l.length, 10); proche(p.l[9].g, 0.025, 1e-9, 'croissance finale'); }
 console.log('projection DCF : OK');
+
+// Simulateur : répartition par tranches. Bornes, plafonds, somme, et proche de l'optimum analytique
+{ const S = [[0.04, 0.01, 0], [0.01, 0.02, 0], [0, 0, 0.01]], mu = [0.08, 0.06, 0.04], w0 = [0.8, 0, 0], o = { S, mu, lo: w0, hi: [1, 0.1, 0.2], dep: w0, pas: 0.02 };
+  const w = ECO.optParts({ ...o, lam: 50 }); proche(w.reduce((a, b) => a + b), 1, 1e-9, 'somme'); assert(w.every((v, i) => v >= w0[i] - 1e-9 && v <= o.hi[i] + 1e-9)); proche(w[2], 0.2, 1e-9, 'prudent : obligations au plafond');
+  proche(ECO.optParts({ ...o, lam: 0.001 })[0], 1, 1e-9, 'audacieux : tout dans le plus rentable');
+  const l = ECO.optParts({ S, mu, lo: [0, 0, 0], hi: [1, 1, 1], dep: [1, 0, 0], pas: 0.005, lam: 1e4 }), a = ECO.optLong(S, mu, 0); proche(ECO.point(S, mu, l).s, ECO.point(S, mu, a).s, 1e-4, 'variance minimale');
+  assert.equal(ECO.optParts({ ...o, hi: [0.8, 0.1, 0.05], lam: 1 }), null);
+  assert(ECO.optParts({ ...o, hi: [1, 1, 1], lam: 0.1, buts: [{ b: [1, 1, 0], p: 1 }] })[2] > 0.19, 'but : réduire un facteur');
+  const g = ECO.optParts({ ...o, hi: [1, 1, 1], lam: 50, groupes: [{ b: [0, 0, 1], max: 0.1 }] }); assert(g[2] <= 0.1 + 1e-9);
+  console.log('simulateur : OK'); }

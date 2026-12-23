@@ -154,6 +154,33 @@ def lire_info(tk: str) -> dict:
     return {}
 
 
+def lire_tous(tickers: list[str], pauses=(60, 120, 180)) -> dict[str, dict]:
+    """Infos de tous les titres. Yahoo limite les requêtes en rafale (429) : on redemande plus lentement ce qui manque."""
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        infos = dict(zip(tickers, ex.map(lire_info, tickers)))
+    for p in pauses:
+        manque = [tk for tk, i in infos.items() if not i]
+        if len(manque) <= max(3, 0.02 * len(tickers)):      # quelques titres radiés : normal
+            break
+        print(f"{len(manque)} titres sans réponse de Yahoo : nouvel essai dans {p} s")
+        time.sleep(p)
+        with ThreadPoolExecutor(max_workers=2) as ex:
+            infos.update({tk: i for tk, i in zip(manque, ex.map(lire_info, manque)) if i})
+    return infos
+
+
+def reprendre_anciens(rapides: list[dict], anciens: dict, voulus: set[str], aujourdhui: str, jours: int = 7) -> int:
+    """Titres que Yahoo n'a pas renvoyés aujourd'hui : on garde leur dernière évaluation (7 jours au plus), datée (`du`),
+    au lieu de les faire disparaître des idées. Le contrôle sera refait par verification.py."""
+    presents, n = {x["t"] for x in rapides}, 0
+    for x in anciens.get("titres", []):
+        du = x.get("du") or (anciens.get("maj") or "")[:10]
+        if x["t"] in voulus and x["t"] not in presents and du and (dt.date.fromisoformat(aujourdhui) - dt.date.fromisoformat(du)).days <= jours:
+            rapides.append({**x, "du": du})
+            n += 1
+    return n
+
+
 def ligne(tk: str, i: dict) -> dict:
     cap = i.get("marketCap")
     fcf = i.get("freeCashflow")
@@ -477,8 +504,7 @@ def valeur_rapide(tous: pd.DataFrame, med: pd.DataFrame, rf: float, prime: float
 
 
 def valoriser(marche: str, cibles: pd.DataFrame, univ: pd.DataFrame, hyp, rapides: list | None = None) -> list[dict]:
-    with ThreadPoolExecutor(max_workers=6) as ex:
-        infos = dict(zip(univ["ticker"], ex.map(lire_info, univ["ticker"])))
+    infos = lire_tous(list(univ["ticker"]))
     tous = pd.DataFrame([ligne(tk, i) for tk, i in infos.items() if i])
     if tous.empty:
         return []
@@ -578,7 +604,7 @@ def main():
             a.taux_sans_risque, source_rf = 4.3, "valeur par défaut (^TNX indisponible)"
     print(f"Taux sans risque : {a.taux_sans_risque} % — {source_rf}")
     hyp = (a.taux_sans_risque / 100, a.prime_risque / 100, a.croissance_terminale / 100)
-    lignes, rapides = [], []
+    lignes, rapides, voulus = [], [], set()
     for marche, univ in (("S&P 500", univers_sp500), ("Europe", univers_europe), ("Canada", univers_canada)):
         cibles = releve[(releve["marche"] == marche) & (releve["baisse"] <= a.baisse_min)]
         try:
@@ -587,10 +613,17 @@ def main():
             print(f"{marche} : univers indisponible ({e})")
             continue
         print(f"{marche} : {len(cibles)} actions en baisse ; ratios de {len(u)} titres…")
+        voulus |= set(u["ticker"])
         lignes += valoriser(marche, cibles, u, hyp, rapides)
     if rapides:
         dossier = os.path.dirname(a.sortie) or "."
         os.makedirs(dossier, exist_ok=True)
+        try:
+            with open(os.path.join(dossier, "valeur_univers.json"), encoding="utf-8") as fh:
+                n = reprendre_anciens(rapides, json.load(fh), voulus, dt.date.today().isoformat())
+            print(f"{n} titres repris du relevé précédent")
+        except (OSError, ValueError):
+            pass
         with open(os.path.join(dossier, "valeur_univers.json"), "w", encoding="utf-8") as fh:
             json.dump({"maj": dt.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"), "taux_sans_risque": a.taux_sans_risque,
                        "titres": rapides}, fh, ensure_ascii=False, separators=(",", ":"))
