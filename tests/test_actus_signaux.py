@@ -17,6 +17,9 @@ def test_pire_seance():
 def test_evenement_doit_nommer_l_entreprise():
     assert actus.evenement([{"titre": "Acme agrees to be acquired by Bigco"}], "Acme")["type"] == "fusion"
     assert actus.evenement([{"titre": "Rival agrees to be acquired by Bigco"}], "Acme") is None
+    for x in ("Acme to break up $117 billion business, separating pharmacies from insurance; shares fall", "Acme to split into two companies", "Acme will spin off its unit"):
+        assert actus.evenement([{"titre": x}], "Acme")["type"] == "scission", x
+    assert actus.evenement([{"titre": "Acme announces 2-for-1 stock split"}], "Acme") is None
     assert actus.evenement([{"titre": "Why Acme may spin off its African assets"}], "Acme") is None
     assert actus.evenement([{"titre": "Acme completes spinoff of its chemicals unit"}], "Acme")["type"] == "scission"
     assert actus.evenement([{"titre": "Acme completes acquisition of a small supplier"}], "Acme") is None

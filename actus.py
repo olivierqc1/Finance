@@ -27,14 +27,15 @@ from yahoo import telecharger_robuste
 
 SEUIL = -0.06
 RACHAT = re.compile(r"to be acquired|agrees? to be (bought|acquired)|agrees? to (go private|sell itself)|takeover (bid|offer) for|buyout of", re.I)
-SCISSION = re.compile(r"spin[- ]?off|spinoff|demerger|split into (two|three)|scission", re.I)
+SCISSION = re.compile(r"spin[- ]?off|spinoff|spin(s|ning)? out|demerger|(to|will|plans? to) (break|split) up|break(s|ing)? up (its|the|\$)|break[- ]?up (of|plan)|"
+                      r"(to|will|plans? to) split (into|its business|off)|splits? (into|off)|separat(e|es|ing) (its|the|into|\w+ from)|into (two|three) (public |separate |independent )?companies|scission", re.I)
 
 RUMEUR = re.compile(r"\b(may|might|could|considers?|considering|weighs?|weighing|mulls?|explores?|exploring|should|rumou?rs?)\b", re.I)   # pas encore un fait
 
 # Un mot-clé ne suffit pas (« AI financing win » n'est pas une crainte de l'IA) : le titre doit aussi parler d'une baisse
 BAISSE = re.compile(r"\b(falls?|fell|falling|drops?|dropp\w+|plung\w+|sinks?|sank|slump\w*|tumbl\w+|crash\w*|plummet\w*|slid\w*|declin\w+|down|lower|worst|loses?|miss(es|ed)?|cuts?|weak\w*|"
                     r"hammered|sell[- ]?off|sells? off|disappoint\w*|warn\w*|downgrade\w*|probe|lawsuit|baisse|chute|recule|cae|caen|desploma)\b", re.I)
-VERSION = 2                             # à augmenter quand les règles changent : les fiches gardées sont alors refaites
+VERSION = 3                             # à augmenter quand les règles changent : les fiches gardées sont alors refaites
 
 
 def pire_seance(c: pd.Series, jours: int = 190) -> tuple[pd.Timestamp, float] | None:

@@ -7,6 +7,10 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-23
 
+**CVS proposée alors qu'elle venait d'annoncer sa scission**
+- Pourquoi : la détection cherchait « spin-off » et « scission », pas « to break up » ni « separating ». Repérée en relisant l'accueil avant de livrer.
+- Correction : expressions ajoutées dans `actus.py`, avec un test. Un simple « stock split » ou une rumeur ne compte pas.
+
 **Comparables jugés avec le mauvais ratio selon le métier**
 - Pourquoi : le P/E d'une foncière est faussé par l'amortissement des immeubles, une banque se compare à ROE égal, un logiciel à croissance et marge égales.
 - Correction : `industrie.py` choisit le multiple selon le métier.

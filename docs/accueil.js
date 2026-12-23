@@ -35,7 +35,7 @@ function rendu() {
   // 1. risque, en premier : chiffre du portefeuille, risque de chaque titre seul contre risque de l'ensemble, liens vers les régressions
   const lien = (tk, txt) => `<a href="#modele/${encodeURIComponent(tk)}" style="font-weight:600">${txt}</a>`;
   const seuls = S.lignes.reduce((a, l) => a + l.w * l.vol, 0) / S.lignes.reduce((a, l) => a + l.w, 0), tri = [...S.lignes].sort((a, b) => b.risque - a.risque), mx = Math.max(...tri.map(x => x.risque), 0.01);
-  const sens = S.facteurs.filter(f => Math.abs(f.b) >= 0.05), chiffre = (v, txt, c = '') => `<div style="flex:1 1 0;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px"><div class="n" style="text-align:left;font-size:20px;font-weight:700${c}">${v}</div><div class="mut" style="font-size:13px;line-height:1.3">${txt}</div></div>`;
+  const sens = S.facteurs.filter(f => Math.abs(f.b) >= 0.05), chiffre = (v, txt, c = '') => `<div style="flex:1 1 0;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px"><div class="n" style="text-align:left;font-size:20px;font-weight:700${c}">${v}</div><div class="mut" style="font-size:12px;line-height:1.3;overflow-wrap:anywhere">${txt}</div></div>`;
   const h1 = `${S.comptes.length > 1 ? `<label class="chk">${t('compte')} <select id="ac-compte">${['tous', ...S.comptes].map(c => `<option value="${c}" ${c === S.compte ? 'selected' : ''}>${t('cpt_' + c)}</option>`).join('')}</select></label>` : ''}
     <div style="font-size:44px;font-weight:700;line-height:1.1;margin:4px 0" id="ac-risque-n">± ${pc(ex.s)}</div>
     <p style="margin:0 0 12px">${t('ac_risque', { m: arg(ex.s * S.T0), v: arg(S.T0) })}</p>
