@@ -66,3 +66,17 @@ def test_beta_regression():
     x = np.random.default_rng(1).normal(0, 0.02, 300)
     assert beta_regression(list(np.cumprod(1 + 1.5 * x)), list(np.cumprod(1 + x))) == pytest.approx(1.5, abs=0.01)
     assert beta_regression([1.0] * 20, [1.0] * 20) is None
+
+
+def test_liens_secteur():
+    import numpy as np
+    from verification import liens_secteur
+    g = np.random.default_rng(0)
+    m = g.normal(0, 0.02, 200)
+    prix = lambda r: list(100 * np.cumprod(1 + r))
+    cours = {f"A{i}": prix(m + g.normal(0, 0.01, 200)) for i in range(6)} | {"Z": prix(g.normal(0, 0.03, 200))}
+    t = [{"t": k, "comparables": "Santé"} for k in cours] + [{"t": "SEUL", "comparables": "Autre"}]
+    liens_secteur(t, cours)
+    d = {v["t"]: v for v in t}
+    assert d["A0"]["corr_s"] > 0.75 and abs(d["Z"]["corr_s"]) < 0.3 and d["A0"]["n_pairs"] == 6
+    assert "corr_s" not in d["SEUL"]

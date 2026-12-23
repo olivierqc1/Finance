@@ -23,6 +23,7 @@ Pas un conseil financier.
 import argparse
 import datetime as dt
 import glob
+import io
 import json
 import os
 import re
@@ -31,6 +32,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pandas as pd
+import requests
 import yfinance as yf
 
 from radar import univers_europe, univers_sp500
@@ -100,6 +102,58 @@ def taux_change(de: str, vers: str) -> float | None:
         except Exception:
             _TAUX[(de, vers)] = None
     return _TAUX[(de, vers)]
+
+
+def lire_taux(rf_usd: float) -> dict[str, float]:
+    """Taux souverains à 10 ans par devise (%) : une action en dollars canadiens ne s'actualise pas au taux américain.
+    Sources officielles : Banque du Canada (Valet) et BCE (courbe AAA de la zone euro). Repli : taux américain."""
+    t = {"USD": rf_usd}
+    sources = {
+        "CAD": ("https://www.bankofcanada.ca/valet/observations/BD.CDN.10YR.DQ.YLD/json?recent=10",
+                lambda r: [float(o["BD.CDN.10YR.DQ.YLD"]["v"]) for o in r.json()["observations"] if o.get("BD.CDN.10YR.DQ.YLD", {}).get("v")]),
+        "EUR": ("https://data-api.ecb.europa.eu/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y?lastNObservations=1&format=csvdata",
+                lambda r: [float(pd.read_csv(io.StringIO(r.text))["OBS_VALUE"].iloc[-1])])}
+    for dev, (url, lire) in sources.items():
+        try:
+            r = requests.get(url, timeout=30)
+            r.raise_for_status()
+            x = lire(r)
+            x = x[0] if dev == "CAD" and r.json()["observations"][0]["d"] > r.json()["observations"][-1]["d"] else x[-1]
+            if not 0.5 <= x <= 10:
+                raise ValueError(f"taux invraisemblable : {x}")
+            t[dev] = round(x, 2)
+        except Exception as e:
+            print(f"Taux {dev} indisponible ({type(e).__name__} {e}) : taux américain utilisé")
+    return t
+
+
+BETA_MIN = 0.8                         # un β très bas gonfle la valeur terminale ; Damodaran situe le β de long terme entre 0,8 et 1,2
+TAUX: dict[str, float] = {}            # rempli par main()
+CYCLIQUES = ("Énergie", "Matériaux")   # le flux d'une année de prix élevés ne se prolonge pas en croissance
+
+
+def hypotheses(devise, rf: float, g_terminal: float) -> tuple[float, float]:
+    """(taux sans risque, croissance à long terme) dans la devise du cours. La croissance perpétuelle ne dépasse jamais
+    le taux sans risque (règle de Damodaran) : ici au moins 1 point en dessous."""
+    r = TAUX.get(str(devise or "").replace("GBp", "GBP"), rf * 100) / 100
+    return r, float(np.clip(min(g_terminal, r - 0.01), 0.01, g_terminal))
+
+
+def potentiel_comparables(d, m) -> float | None:
+    """Valeur par comparables : ce que vaudrait l'action aux multiples médians de son secteur.
+    P/E prévu (sinon P/E) et VE/EBITDA (dette nette déduite) ; moyenne des deux, bornée à +100 %."""
+    ok = lambda x: x is not None and not pd.isna(x) and x > 0
+    l = []
+    cle = "pe_prevu" if ok(d.get("pe_prevu")) and ok(m.get("pe_prevu")) else "pe"
+    if ok(d.get(cle)) and ok(m.get(cle)):
+        l.append(m[cle] / d[cle] - 1)
+    dev = str(d.get("devise") or "").replace("GBp", "GBP")
+    if ok(d.get("ve_ebitda")) and ok(m.get("ve_ebitda")) and ok(d.get("cap")) and (not d.get("devise_fin") or d.get("devise_fin") == dev):
+        nette = sum((s * d[k] for k, s in (("dette", 1), ("tresorerie", -1)) if not pd.isna(d.get(k)) and d.get(k) is not None), 0.0)
+        ve = d["cap"] + nette
+        if ve > 0:
+            l.append((m["ve_ebitda"] / d["ve_ebitda"] * ve - nette) / d["cap"] - 1)
+    return round(float(np.clip(np.mean(l), -1, 1)) * 100, 1) if l else None
 
 
 def groupe_comparables(groupe, industrie) -> str:
@@ -189,7 +243,7 @@ def ligne(tk: str, i: dict) -> dict:
          "croissance": _pct(i.get("revenueGrowth")), "marge_op": _pct(i.get("operatingMargins")),
          "rdt_fcf": fcf / cap * 100 if fcf and cap else None,
          "cible": i.get("targetMeanPrice"), "cible_bas": i.get("targetLowPrice"), "cible_haut": i.get("targetHighPrice"),
-         "n_analystes": i.get("numberOfAnalystOpinions"), "recommandation": i.get("recommendationKey"),
+         "n_analystes": i.get("numberOfAnalystOpinions"), "note_analystes": i.get("recommendationMean"), "recommandation": i.get("recommendationKey"),
          "devise": i.get("currency"), "secteur_yahoo": SECTEURS_YAHOO.get(i.get("sector"), i.get("sector")),
          "nom_yahoo": i.get("shortName") or i.get("longName"), "industrie": i.get("industry") or "",
          "dette": i.get("totalDebt"), "tresorerie": i.get("totalCash"), "devise_fin": i.get("financialCurrency"),
@@ -385,9 +439,9 @@ def modeles_valeur(d: dict, et: dict, rf: float, prime: float, g_terminal: float
     beta = d.get("beta") if ok(d.get("beta")) and d.get("beta") > 0 else 1.0
     # bêta ajusté de Blume (0,67 β + 0,33, comme Bloomberg) : un bêta historique très bas (pharma, télécoms,
     # assureurs) sous-estime le risque futur, donc le coût des fonds propres, et gonfle le DCF
-    beta = 0.67 * beta + 0.33
+    beta = max(0.67 * beta + 0.33, BETA_MIN)
     ke = float(np.clip(rf + beta * prime, 0.07, 0.14))
-    g0 = float(np.clip((d.get("croissance") if ok(d.get("croissance")) else 0) / 100, -0.05, 0.15))
+    g0 = float(np.clip((d.get("croissance") if ok(d.get("croissance")) else 0) / 100, -0.05, g_terminal if d.get("groupe") in CYCLIQUES else 0.15))
     out = {"ke": round(ke * 100, 1), "g0": round(g0 * 100, 1), "perimetre": bool(et.get("perimetre"))}
     # Les flux sont dans la devise des comptes : on ne compare à la capitalisation que si c'est la même
     dev = (d.get("devise") or "").replace("GBp", "GBP")
@@ -416,7 +470,8 @@ def modeles_valeur(d: dict, et: dict, rf: float, prime: float, g_terminal: float
     rdt = d.get("rdt_div")
     # DDM seulement si le dividende est la vraie façon de rendre le cash (rendement ≥ 2 %) : sinon (Salesforce, GM,
     # Elevance…) il donne −60 à −90 % et fausse la médiane. Voir CORRECTIONS.md.
-    if ok(rdt) and rdt >= DDM_RDT_MIN:
+    # et si elle distribue au moins la moitié de ses bénéfices : sinon les rachats d'actions manquent au calcul
+    if ok(rdt) and rdt >= DDM_RDT_MIN and not (ok(d.get("distribution")) and d["distribution"] < 0.5):
         # croissance soutenable du dividende = ROE × (1 − taux de distribution), plafonnée
         roe, dist = d.get("roe"), d.get("distribution")
         gd = (roe / 100) * (1 - dist) if ok(roe) and ok(dist) and 0 < dist < 1 else g0
@@ -449,14 +504,15 @@ def cabinets(tk: str, prix: float, jours: int = 180) -> list[list]:
         return []
 
 
-def valeur_rapide(tous: pd.DataFrame, med: pd.DataFrame, rf: float, prime: float, g_terminal: float) -> list[dict]:
+def valeur_rapide(tous: pd.DataFrame, med: pd.DataFrame, rf_usd: float, prime: float, g_max: float) -> list[dict]:
     """
     Valorisation légère de TOUT l'univers (sans états financiers détaillés, donc rapide) :
       - décote moyenne vs la médiane du secteur sur P/E, P/E prévu, VE/EBITDA, P/ventes, P/B ;
       - FCFE « rapide » : flux de trésorerie disponible Yahoo (après intérêts, avant rémunération en actions)
         actualisé au coût des fonds propres avec la même trajectoire de croissance que modeles_valeur() ;
-      - DDM si dividende ; cible moyenne des analystes.
-    Potentiel = médiane des modèles disponibles. Sert à l'onglet Économétrie (titres sous-évalués).
+      - comparables (potentiel_comparables()), DDM si l'entreprise distribue au moins la moitié de ses bénéfices ;
+      - cible moyenne des analystes.
+    Le verdict (★ ou conditions ratées) est posé ensuite par verdict.py. Potentiel = médiane des modèles disponibles. Sert à l'onglet Économétrie (titres sous-évalués).
     """
     out = []
     for _, d in tous.iterrows():
@@ -468,6 +524,7 @@ def valeur_rapide(tous: pd.DataFrame, med: pd.DataFrame, rf: float, prime: float
         meme = not d.get("devise_fin") or d.get("devise_fin") == dev
         ecarts = [(d[c] / m[c] - 1) * 100 for c in RATIOS if (meme or c in ("pe", "pe_prevu"))
                   and pd.notna(d[c]) and pd.notna(m.get(c)) and m.get(c)]
+        rf, g_terminal = hypotheses(d.get("devise"), rf_usd, g_max)
         mod = modeles_valeur(d.to_dict(), {}, rf, prime, g_terminal)          # DDM seulement (pas d'états)
         cap, fcf = d.get("cap"), d.get("fcf")
         tx = 1.0
@@ -491,15 +548,16 @@ def valeur_rapide(tous: pd.DataFrame, med: pd.DataFrame, rf: float, prime: float
                  "beta": round(float(d["beta"]), 2) if pd.notna(d.get("beta")) and d["beta"] > 0 else 1.0,
                  "rf": round(rf * 100, 2), "prime": round(prime * 100, 2), "gt": round(g_terminal * 100, 2)} if "fcfe" in mod else None)
         analystes = round((d["cible"] / d["prix"] - 1) * 100, 1) if pd.notna(d["cible"]) and pd.notna(d["prix"]) and d["prix"] else None
-        # potentiel = médiane DCF / DDM / cible des analystes (valeurs > 100 % écartées : presque toujours un exercice exceptionnel ou une donnée Yahoo fausse)
-        pots = [v for v in (mod.get("fcfe"), mod.get("ddm"), analystes) if v is not None and v <= 100]
+        # potentiel = médiane DCF / comparables / DDM / cible des analystes (valeurs > 150 % écartées : presque toujours un exercice exceptionnel ou une donnée Yahoo fausse)
+        comp = potentiel_comparables(d, m)
+        pots = [v for v in (mod.get("fcfe"), comp, mod.get("ddm"), analystes) if v is not None and v <= 150]
         out.append({"t": d["ticker"], "secteur": d["groupe"], "comparables": d.get("comparables") or d["groupe"], "fin": fin, "base": mod["base"],
                     "decote": round(float(np.mean(ecarts)), 1) if ecarts else None,
                     "pe": d["pe_prevu"] if pd.notna(d["pe_prevu"]) else d["pe"],
                     "pe_sect": m.get("pe_prevu") if pd.notna(d["pe_prevu"]) else m.get("pe"),
-                    "fcfe": mod.get("fcfe"), "ddm": mod.get("ddm"), "ke": mod.get("ke"), "g0": mod.get("g0"),
+                    "fcfe": mod.get("fcfe"), "comp": comp, "cyclique": d["groupe"] in CYCLIQUES, "brevets": bool(re.search(r"drug manufacturers", str(d.get("industrie") or ""), re.I)), "ddm": mod.get("ddm"), "ke": mod.get("ke"), "g0": mod.get("g0"),
                     "pot": round(float(np.median(pots)), 1) if pots else None,
-                    "analystes": analystes, "inverse": inverse, "calc": calc, **detail_analystes(d)})
+                    "analystes": analystes, "inverse": inverse, "calc": calc, "note": round(float(d["note_analystes"]), 1) if pd.notna(d.get("note_analystes")) else None, **detail_analystes(d)})
     return [{k: (None if isinstance(v, float) and np.isnan(v) else v) for k, v in o.items()} for o in out]
 
 
@@ -544,11 +602,13 @@ def valoriser(marche: str, cibles: pd.DataFrame, univ: pd.DataFrame, hyp, rapide
         et = {} if financiere else etats_financiers(r["ticker"])
         sbc = et.get("sbc")
         fcf_ajuste = d["fcf"] - sbc if pd.notna(d["fcf"]) and sbc else d["fcf"]
-        mod = modeles_valeur(d.to_dict(), et, *hyp)
+        rf, gt = hypotheses(d.get("devise"), hyp[0], hyp[2])
+        hyp_t = (rf, hyp[1], gt)
+        mod = modeles_valeur(d.to_dict(), et, *hyp_t)
         val = None
         if financiere:                       # banques, assureurs : P/B justifié + dividendes
             methode = "pb"
-            pbj, pot_pb = pb_justifie(d["p_b"], d["roe"], d["beta"], *hyp)
+            pbj, pot_pb = pb_justifie(d["p_b"], d["roe"], d["beta"], *hyp_t)
             mod.pop("fcff", None), mod.pop("fcfe", None)
             if pot_pb is not None:
                 mod["pb"] = round(pot_pb, 1)
@@ -584,8 +644,8 @@ def main():
     p.add_argument("--baisse-min", type=float, default=-25, help="baisse minimale sur 12 mois, en %%")
     p.add_argument("--taux-sans-risque", type=float, default=None,
                    help="en %%. Par défaut : taux américain à 10 ans du jour (^TNX), sinon 4,3 %%")
-    p.add_argument("--prime-risque", type=float, default=5.0, help="prime de risque du marché, en %%")
-    p.add_argument("--croissance-terminale", type=float, default=2.5, help="en %%")
+    p.add_argument("--prime-risque", type=float, default=4.4, help="prime de risque implicite du S&P 500 selon Damodaran (4,41 %% au 1er nov. 2026), en %%")
+    p.add_argument("--croissance-terminale", type=float, default=3.5, help="maximum, en %% ; toujours au moins 1 point sous le taux sans risque de la devise")
     p.add_argument("--sortie", default="docs/valo.json")
     a = p.parse_args()
     try:                                     # événements repérés au relevé précédent (fiches.py)
@@ -603,6 +663,8 @@ def main():
         except Exception:
             a.taux_sans_risque, source_rf = 4.3, "valeur par défaut (^TNX indisponible)"
     print(f"Taux sans risque : {a.taux_sans_risque} % — {source_rf}")
+    TAUX.update(lire_taux(a.taux_sans_risque))
+    print(f"Taux par devise : {TAUX}")
     hyp = (a.taux_sans_risque / 100, a.prime_risque / 100, a.croissance_terminale / 100)
     lignes, rapides, voulus = [], [], set()
     for marche, univ in (("S&P 500", univers_sp500), ("Europe", univers_europe), ("Canada", univers_canada)):
@@ -625,7 +687,7 @@ def main():
         except (OSError, ValueError):
             pass
         with open(os.path.join(dossier, "valeur_univers.json"), "w", encoding="utf-8") as fh:
-            json.dump({"maj": dt.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"), "taux_sans_risque": a.taux_sans_risque,
+            json.dump({"maj": dt.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"), "taux_sans_risque": a.taux_sans_risque, "taux": TAUX, "prime": a.prime_risque,
                        "titres": rapides}, fh, ensure_ascii=False, separators=(",", ":"))
         print(f"valeur_univers.json : {len(rapides)} titres")
     if not lignes:

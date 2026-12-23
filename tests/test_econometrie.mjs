@@ -129,11 +129,9 @@ console.log('test_econometrie : OK');
   console.log('test optimisation facteurs : OK');
 }
 
-{ // facteurDcf = facteur() de valorisation.py ; un DCF prudent baisse toujours le potentiel (Salesforce : +94 % → ≈ +25 %)
+{ // facteurDcf = facteur() de valorisation.py
   const proche = (a, b, e) => { if (Math.abs(a - b) > e) throw new Error(`${a} ≠ ${b}`); };
   proche(ECO.facteurDcf(0.134, 0.109), 18.75046610039798, 1e-6);
-  proche(ECO.dcfPrudent(94.4, 13.4, 10.9), 25, 1);
-  if (!(ECO.dcfPrudent(20, -3, 9) < 20)) throw new Error('prudent');
   console.log('test DCF prudent : OK');
 }
 

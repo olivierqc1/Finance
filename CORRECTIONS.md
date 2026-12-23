@@ -7,6 +7,15 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-23
 
+**Presque aucune action jugée sous-évaluée (signalé par Olivier : « c'est sûr qu'il y en a »)**
+- Constat : sur 797 actions, le potentiel médian du DCF était de −33 % et celui du DDM de −40 %, contre +15 % pour les analystes. Un modèle qui trouve presque tout surévalué est mal calibré.
+- Pourquoi : prime de risque de 5 %, plus haute que la prime implicite de Damodaran (4,4 %) ; croissance finale de 2,5 % face à un taux sans risque de 5 % ; taux américain appliqué aux actions canadiennes et européennes ; DDM appliqué à des entreprises qui rendent l'argent surtout par des rachats. Ensuite, les tests empilés comptaient deux ou trois fois le même pessimisme (DCF, DCF inversé à 20 %, contrôle, DCF prudent), et le test « α passé négatif » refusait les titres justement parce qu'ils avaient baissé.
+- Correction : hypothèses sourcées et par devise, DDM réservé aux entreprises qui distribuent au moins la moitié de leurs bénéfices, méthode des comparables ajoutée, règles ★ regroupées dans `verdict.py`. Garde-fous dans l'autre sens : β ajusté d'au moins 0,8, pas de croissance au-dessus du long terme pour l'énergie et les matériaux, DCF de plus de 150 % jamais utilisé.
+- À surveiller : ces règles donnent plus de ★, ce qui ne prouve pas qu'elles sont meilleures. `memoire.py` le mesurera (première mesure à 13 semaines).
+
+**« Risque » sans dire de quoi**
+- Correction : axe, boutons et définition disent « variation de ton portefeuille par an ».
+
 **L'optimiseur vendait l'international pour acheter du S&P 500**
 - Pourquoi : le « marché » du MEDAF était le S&P 500. Un FNB mondial ou émergent avait donc un β plus bas, et un rendement attendu sous-estimé.
 - Correction : référence = actions mondiales (XAW.TO). Le portefeuille simulé (surtout XEQT) passe de 6,7 à 7,4 % de rendement attendu et se retrouve presque sur la frontière.

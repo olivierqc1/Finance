@@ -36,7 +36,8 @@ Définitions :
 - **β** : sensibilité aux actions mondiales (XAW).
 - **Sharpe** : (rendement − taux sans risque) ÷ risque.
 - **Frontière de Markowitz** : les répartitions qui donnent le plus de rendement attendu pour chaque niveau de risque.
-- **★** : tous les tests passés. **≈** : un seul raté. **○** : au moins deux ratés.
+- **★** : tous les tests passés (`verdict.py`). **≈** : un seul raté. **○** : autres titres utiles, avec leurs tests ratés.
+- Pour chaque action : DCF, comparables, dividendes et analystes côte à côte, corrélation avec son secteur, note des analystes, points pour et contre. Le tout est archivé chaque semaine.
 
 ## Où vivent les données
 

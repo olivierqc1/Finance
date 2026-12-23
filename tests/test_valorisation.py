@@ -32,7 +32,7 @@ def test_facteur_gordon():
 def test_modeles_fcff_fcfe_ddm():
     from valorisation import modeles_valeur
     d = {"cap": 100e9, "beta": 1.0, "croissance": 5.0, "devise": "USD", "devise_fin": "USD",
-         "dette": 20e9, "tresorerie": 5e9, "rdt_div": 2.0, "roe": 20.0, "distribution": 0.4}
+         "dette": 20e9, "tresorerie": 5e9, "rdt_div": 2.0, "roe": 20.0, "distribution": 0.6}
     et = {"fcff": 7e9, "fcfe": 6e9, "interets": 1e9, "impot": 0.21}
     m = modeles_valeur(d, et, 0.043, 0.05, 0.025)
     assert {"fcff", "fcfe", "ddm", "wacc", "ke"} <= set(m)
@@ -41,6 +41,33 @@ def test_modeles_fcff_fcfe_ddm():
     assert "fcff" not in m2 and "ddm" in m2         # Londres : pas de comparaison pence / livres
     m3 = modeles_valeur({**d, "rdt_div": 0.6}, et, 0.043, 0.05, 0.025)
     assert "ddm" not in m3                          # petit dividende : le DDM ne dit rien de la valeur
+    m4 = modeles_valeur({**d, "distribution": 0.3}, et, 0.043, 0.05, 0.025)
+    assert "ddm" not in m4                          # 30 % distribués : les rachats d'actions manqueraient
+    m5 = modeles_valeur({**d, "groupe": "Énergie", "croissance": 15.0}, et, 0.043, 0.05, 0.025)
+    assert m5["g0"] == 2.5                          # cyclique : pas de croissance au-dessus du long terme
+
+
+def test_hypotheses_par_devise():
+    import valorisation as v
+    v.TAUX.clear()
+    v.TAUX.update({"USD": 5.0, "CAD": 3.4, "EUR": 2.8})
+    try:
+        assert v.hypotheses("USD", 0.05, 0.035) == (0.05, 0.035)
+        for dev, rf in (("CAD", 0.034), ("EUR", 0.028)):       # croissance perpétuelle : 1 point au moins sous le taux
+            r, g = v.hypotheses(dev, 0.05, 0.035)
+            assert abs(r - rf) < 1e-9 and abs(g - (rf - 0.01)) < 1e-9
+        assert v.hypotheses("GBp", 0.05, 0.035)[0] == 0.05     # devise sans source : taux américain
+    finally:
+        v.TAUX.clear()
+
+
+def test_potentiel_comparables():
+    from valorisation import potentiel_comparables
+    d = {"pe": 12.0, "pe_prevu": 10.0, "ve_ebitda": 5.0, "cap": 100.0, "dette": 50.0, "tresorerie": 0.0, "devise": "USD", "devise_fin": "USD"}
+    # P/E : +50 % ; VE/EBITDA : VE 150 → 300, moins 50 de dette = 250, soit +150 % → moyenne +100 %
+    assert potentiel_comparables(d, {"pe_prevu": 15.0, "ve_ebitda": 10.0}) == 100.0
+    assert potentiel_comparables({**d, "devise_fin": "EUR"}, {"pe_prevu": 15.0, "ve_ebitda": 10.0}) == 50.0   # devises mélangées : P/E seulement
+    assert potentiel_comparables(d, {}) is None
 
 
 def test_etats_financiers(monkeypatch):
@@ -87,7 +114,7 @@ def test_valeur_rapide():
     import valorisation as v
     tous = pd.DataFrame([
         {"ticker": "AAA", "groupe": "Santé", "cap": 100e9, "fcf": 8e9, "beta": 1.0, "croissance": 5.0, "devise": "USD", "devise_fin": "USD",
-         "pe": 10.0, "pe_prevu": 9.0, "ve_ebitda": 7.0, "p_ventes": 2.0, "p_b": 2.0, "rdt_div": 3.0, "roe": 20.0, "distribution": 0.4,
+         "pe": 10.0, "pe_prevu": 9.0, "ve_ebitda": 7.0, "p_ventes": 2.0, "p_b": 2.0, "rdt_div": 3.0, "roe": 20.0, "distribution": 0.6,
          "cible": 120.0, "prix": 100.0},
         {"ticker": "BBB", "groupe": "Santé", "cap": 100e9, "fcf": -1e9, "beta": 1.0, "croissance": 5.0, "devise": "USD", "devise_fin": "USD",
          "pe": 30.0, "pe_prevu": 27.0, "ve_ebitda": 21.0, "p_ventes": 6.0, "p_b": 6.0, "rdt_div": None, "roe": None, "distribution": None,
@@ -96,7 +123,7 @@ def test_valeur_rapide():
     r = {x["t"]: x for x in v.valeur_rapide(tous, med, 0.04, 0.05, 0.025)}
     assert r["AAA"]["decote"] < 0 < r["BBB"]["decote"]          # AAA moins cher que la médiane du secteur
     assert r["AAA"]["fcfe"] > 0 and r["AAA"]["ddm"] is not None and r["AAA"]["analystes"] == 20.0
-    assert r["BBB"]["fcfe"] is None and r["BBB"]["pot"] is None   # FCF négatif : pas de modèle
+    assert r["BBB"]["fcfe"] is None and r["BBB"]["pot"] == r["BBB"]["comp"] < 0   # FCF négatif : pas de DCF, comparables seulement
 
 
 def test_perimetre_scission(monkeypatch):

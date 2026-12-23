@@ -9,7 +9,8 @@ Il ne fait pas confiance à valorisation.py : il refait le DCF à partir d'une A
   - bêta : régression sur les cours hebdomadaires de prix.json (l'app prend celui de Yahoo) ;
   - croissance : la plus basse entre celle de l'app et la croissance annuelle médiane des revenus, 10 % au plus.
 Il complète docs/valeur_univers.json : `ctrl` (résultat et alertes) et déduit la rémunération en actions du DCF de l'app.
-Un titre dont le potentiel recalculé est sous +10 % perd sa ★ (manques() dans econometrie.js).
+Un titre dont le potentiel recalculé est sous +10 % perd sa ★ (règles dans verdict.py).
+Ajoute aussi pour chaque titre sa corrélation avec son secteur, puis le verdict et le commentaire (verdict.py).
 
 Utilisation : python verification.py            (tout)
               python verification.py --titres INTU,PFE
@@ -27,7 +28,8 @@ import pandas as pd
 import requests
 import yfinance as yf
 
-from valorisation import facteur, ligne_etat
+import verdict
+from valorisation import BETA_MIN, facteur, ligne_etat
 
 UA = {"User-Agent": "Finance-Radar olivierqc1@users.noreply.github.com"}
 ETIQUETTES = {
@@ -121,7 +123,7 @@ def controler(v: dict, c: dict, beta: float | None, aujourdhui=None) -> dict | N
         return None
     libre = [(a["cfo"] - a["capex"] - a["sbc"]) * k["tx"] for a in ans[:3]]
     flux = float(np.mean(libre))
-    b = 0.67 * (beta if beta is not None and beta > 0 else k["beta"]) + 0.33
+    b = max(0.67 * (beta if beta is not None and beta > 0 else k["beta"]) + 0.33, BETA_MIN)
     ke = float(np.clip(k["rf"] / 100 + b * k["prime"] / 100, 0.07, 0.14))
     # croissance médiane des revenus : une année hors norme (vaccins de Pfizer en 2022) ne fausse pas tout
     revs = [a["rev"] for a in ans if a["rev"]]
@@ -154,8 +156,34 @@ def deduire_sbc(v: dict, sbc: float) -> None:
     bas = min(x for x in (k.get("hist"), k.get("prosp"), k["fcf"]) if x and x > 0)
     if v.get("inverse") is not None:
         v["inverse"] = round(((1 + v["inverse"] / 100) * (bas - sbc) / bas - 1) * 100, 1) if bas > sbc else -100.0
-    pots = [x for x in (v["fcfe"], v.get("ddm"), v.get("analystes")) if x is not None and x <= 100]
-    v["pot"] = round(float(np.median(pots)), 1) if pots else None
+
+
+def marche_de(t: str) -> str:
+    return "US" if "." not in t else "CA" if t.endswith(".TO") else "EU"
+
+
+def liens_secteur(titres: list[dict], cours: dict, n: int = 156) -> None:
+    """Corrélation et β hebdomadaires (3 ans) de chaque titre avec la moyenne à poids égaux de ses comparables, lui-même exclu.
+    Une corrélation faible veut dire que comparer ses multiples à ceux du secteur prouve peu de choses."""
+    for v in titres:
+        v.pop("corr_s", None), v.pop("beta_s", None), v.pop("n_pairs", None)
+    groupes = {}
+    for v in titres:
+        if cours.get(v["t"]):
+            groupes.setdefault((marche_de(v["t"]), v.get("comparables")), []).append(v)
+    for g in groupes.values():
+        if len(g) < 5:
+            continue
+        r = pd.DataFrame({v["t"]: cours[v["t"]] for v in g}, dtype=float).tail(n + 1).pct_change(fill_method=None)
+        r = r.replace([np.inf, -np.inf], np.nan)
+        somme, nb = r.sum(axis=1, min_count=1), r.count(axis=1)
+        for v in g:
+            x = r[v["t"]]
+            d = pd.DataFrame({"x": x, "s": (somme - x.fillna(0)) / (nb - x.notna()).replace(0, np.nan)}).dropna()
+            if len(d) >= 100 and d["s"].var() > 0 and d["x"].var() > 0:
+                v["corr_s"] = round(float(d["x"].corr(d["s"])), 2)
+                v["beta_s"] = round(float(d["x"].cov(d["s"]) / d["s"].var()), 2)
+                v["n_pairs"] = len(g) - 1
 
 
 SEC_REFUS = []            # la SEC refuse les accès de certains hébergeurs (403) : on n'insiste pas
@@ -240,6 +268,15 @@ def main():
     for v in faits:
         if v["t"] in ("INTU", "PFE", "CRM", "GIB-A.TO", "BCE.TO", "ABX.TO") or v["t"] in voulus:
             print(v["t"], "app", v["fcfe"], "contrôle", {x: y for x, y in v["ctrl"].items() if x not in ("ans", "url")}, v["calc"])
+    liens_secteur(D["titres"], P["cours"])
+    try:
+        with open(os.path.join(a.dossier, "evenements.json"), encoding="utf-8") as fh:
+            evenements = json.load(fh)
+    except (OSError, ValueError):
+        evenements = {}
+    for v in D["titres"]:
+        verdict.ajouter(v, evenements)
+    print("★", sorted(v["t"] for v in D["titres"] if not v["rates"]))
     with open(chemin, "w", encoding="utf-8") as fh:
         json.dump(D, fh, ensure_ascii=False, separators=(",", ":"))
     if titres and not faits:

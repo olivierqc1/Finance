@@ -46,10 +46,10 @@ function rendu() {
   const h3 = (AL.length ? AL.slice(0, 8).map(a => `<div style="border-top:1px solid var(--line);padding:10px 0;display:flex;gap:10px"><span style="color:var(${cl[a.niv]})" aria-label="${t('ac_niv' + a.niv)}">${ic[a.niv]}</span><div>${a.tk ? `<b>${esc(a.tk)}</b> ` : ''}${alerteTxt(a)}</div></div>`).join('') : `<p style="margin-top:0">${t('ac_rien')}</p>`)
     + `<p class="mut" style="margin:8px 0 0;font-size:13px">${t('ac_repere', { d: fd(rep.d) })} <button class="lien" data-ac="repere" style="font-size:13px">${t('ac_repere_btn')}</button>${MEMO && MEMO.dates.length < 2 ? ' ' + t('ac_memo_debut') : ''}</p>`;
   // 4. idées : la meilleure action, puis la meilleure baisse de risque, puis la suivante ; une phrase chiffrée chacune
-  const O = S.options.filter(o => o.g !== 'autre'), act = O.filter(o => o.action).sort((a, b) => b.dsh - a.dsh), ris = O.filter(o => o.ds < -0.002).sort((a, b) => (b.dr - b.ds * 0.3) - (a.dr - a.ds * 0.3));
+  const O = S.options.filter(o => o.g !== 'autre'), act = O.filter(o => o.action).sort((a, b) => !!b.et - !!a.et || b.dsh - a.dsh), ris = O.filter(o => o.ds < -0.002).sort((a, b) => (b.dr - b.ds * 0.3) - (a.dr - a.ds * 0.3));
   const id = [...new Set([act[0], ris.find(o => o !== act[0]), act[1], ...O.filter(o => o.dsh > 0)].filter(Boolean))].slice(0, 3);
   const h4 = id.map(o => `<div style="border-top:1px solid var(--line);padding:12px 0"><div><b>${esc(o.nom || o.tk)}</b> <span class="mut">${esc(o.tk)} · ${t('ac_t_' + (o.et ? 'et' : o.raison ? 'presque' : o.action ? 'rond' : 'fnb'))}</span></div>
-      <p style="margin:4px 0 8px">${t('sm_phrase', { m: arg(o.m), p: pc(o.dose, 0), tk: esc(o.tk), s0: pc(ex.s), s1: pc(ex.s + o.ds), r0: pc(ex.r), r1: pc(ex.r + o.dr) })}</p><button class="btn sec" data-voir-sim="${esc(o.tk)}">${t('ac_voir')}</button></div>`).join('') || `<p style="margin-top:0">${t('ac_pas_idee')}</p>`;
+      <p style="margin:4px 0 8px">${t('sm_phrase', { m: arg(o.m), p: pc(o.dose, 0), tk: esc(o.tk), s0: pc(ex.s), s1: pc(ex.s + o.ds), r0: pc(ex.r), r1: pc(ex.r + o.dr) })}</p>${o.resume || ''}<button class="btn sec" data-voir-sim="${esc(o.tk)}">${t('ac_voir')}</button></div>`).join('') || `<p style="margin-top:0">${t('ac_pas_idee')}</p>`;
   const h5 = `<p style="margin-top:0">${t('ac_sim_txt')}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-ac="optimiser">${t('ac_optimiser')}</button><button class="btn sec" data-ac="sim">${t('ac_libre')}</button></div>`;
   // fiabilité des prédictions
   const q = MEMO?.qualite || {}, h = Object.keys(q)[0];
