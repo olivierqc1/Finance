@@ -688,13 +688,15 @@ const potCalcul = v => { const p = potRobuste(v); if (p == null || p <= 0) retur
 if (!opt.ecartes) opt.ecartes = ['CRM'];   // refusé par Olivier (22 déc. 2026) ; « remettre » le fait revenir
 const ecarte = tk => (opt.ecartes || []).includes(tk);
 // Où acheter : Olivier évite New York (frais de change). Par défaut : titres cotés au Canada, et actions américaines
-// seulement si un CDR en CAD existe ; case « Autoriser aussi New York » (opt.us) pour tout ouvrir.
+// seulement si un CDR en CAD existe. Réglable par compte dans « Mes règles » (accueil).
 // Comptes enregistrés (Wealthsimple) : jamais de bourses européennes.
 const aCanada = tk => /\.(TO|V|NE|CN)$/.test(tk), aNewYork = tk => !/\.[A-Z]+$/.test(tk), cdr = tk => aNewYork(tk) ? CDR_CAD[tk] : null;
-const achetable = tk => aCanada(tk) || (aNewYork(tk) ? !!(opt.us || cdr(tk)) : !['celiapp', 'celi', 'reer'].includes(opt.compte));
+// Mes règles, par compte (panneau de l'accueil) : bourses permises, part maximale d'une action
+const regles = () => { const c = opt.compte || 'tous', enr = ['celiapp', 'celi', 'reer'].includes(c); return { ca: true, ny: !!opt.us, eu: !enr, max: 0.10, ...((opt.regles || {})[c] || {}) }; };
+const achetable = tk => { const r = regles(); return aCanada(tk) ? r.ca : aNewYork(tk) ? r.ny || (r.ca && !!cdr(tk)) : r.eu; };
 // Un CDR est couvert contre le change : pour un investisseur, il se comporte comme un titre en CAD qui fait le rendement
 // local de l'action. Sinon on lui prête à tort une exposition au dollar US. (Titre détenu : devise réelle gardée.)
-const deviseA = tk => cdr(tk) && !opt.us && !mesLignes().some(x => x.t === tk) ? 'CAD' : idx.get(tk).d;
+const deviseA = tk => cdr(tk) && !regles().ny && !mesLignes().some(x => x.t === tk) ? 'CAD' : idx.get(tk).d;
 const pastilleCdr = tk => cdr(tk) ? ` <span class="pill">${t('cdr_pill', { c: cdr(tk) })}</span>` : '';
 const sg0 = x => (x > 0 ? '+' : '') + nb(x, 0) + ' %';
 const btnEcarter = tk => `<button class="lien" data-ecarter="${esc(tk)}" style="font-size:13px;color:var(--mut)">${t('ec_btn')}</button>`;
@@ -986,7 +988,7 @@ function rendu() {
     if (det.length && (plus.length || moins.length || det.length !== vus.length)) {
       choix = [...choix.filter(tk => !moins.includes(tk)), ...plus]; opt.t = choix; opt.detenus = { ...(opt.detenus || {}), [cpt]: det }; sauver(); } }
   puces(); $('#e-compte').value = opt.compte || 'tous'; $('#e-base').value = opt.base || baseDefaut(); $('#e-rf').value = opt.rf ?? 3; $('#e-ans').value = opt.ans || 5; $('#e-ref').value = refChoisie();
-  $('#e-court').checked = !!opt.court; $('#e-lw').checked = opt.lw !== false; $('#e-us').checked = !!opt.us;
+  $('#e-court').checked = !!opt.court; $('#e-lw').checked = opt.lw !== false; 
   if (choix.length < 2) { $('#e-res').innerHTML = `<div class="empty">${t('e_min2')}</div>`; SIM = null; document.dispatchEvent(new Event('simu')); return; }
   const base = opt.base || baseDefaut(), rf = (opt.rf === undefined || opt.rf === '' ? 3 : +opt.rf) / 100, nSem = Math.round((+opt.ans || 5) * 52), refTk = refChoisie();
   const R = choix.map(tk => rend(enBase(P.cours[tk], deviseA(tk), base)));
@@ -1238,7 +1240,7 @@ function simPrep(X, wa, M, fs, rf, rfs, esp, ok, base) {
   SIM = { U, S, mu: U.map(u => u.mu), B, cles, w0, T0, cash, T1: T0 + cash, rf, base, O: O.filter(o => U.some(u => u.tk === o.tk)), marche: { s: ECO.ecart(M) * an, r: esp(M, null) }, fac: cles.map(k => k === 'marche' ? M : fs.find(f => f.k === k).v) };
   // effet de chaque option seule, à la même dose que sur le graphique
   SIM.dose = Math.min(0.10, cash > 0 && !E.vendre ? cash / SIM.T1 : 0.10); const q0 = ECO.point(S, SIM.mu, w0);
-  SIM.O.forEach(o => { const q = ECO.point(S, SIM.mu, simPoids({ [o.tk]: SIM.dose })); o.q = q; o.ds = q.s - q0.s; o.dr = q.r - q0.r; o.dsh = (q.r - rf) / q.s - (q0.r - rf) / q0.s; });
+  SIM.O.forEach(o => { const q = ECO.point(S, SIM.mu, simPoids({ [o.tk]: o.dose = Math.min(SIM.dose, simPlaf(U.find(u => u.tk === o.tk))) })); o.q = q; o.ds = q.s - q0.s; o.dr = q.r - q0.r; o.dsh = (q.r - rf) / q.s - (q0.r - rf) / q0.s; });
   // plus de risque sans amélioration du Sharpe : jamais proposé (sauf titre ajouté par Olivier lui-même)
   SIM.O = SIM.O.filter(o => o.g === 'autre' || !(o.ds > 0 && o.dsh <= 0));
   Object.keys(E.m).forEach(tk => { if (!SIM.O.some(o => o.tk === tk)) delete E.m[tk]; }); E.ordre = E.ordre.filter(tk => E.m[tk] > 0);
@@ -1247,7 +1249,7 @@ function simPrep(X, wa, M, fs, rf, rfs, esp, ok, base) {
   if (!(cash > 0)) E.vendre = true;
 }
 const simBeta = (k, w) => ECO.point(SIM.S, SIM.B[k], w).r;
-const simPlaf = u => u.fnb ? 0.20 : 0.10;
+const simPlaf = u => u.fnb ? 0.20 : regles().max;
 function simPoids(m) { const s = Object.values(m).reduce((a, v) => a + v, 0); return SIM.U.map((u, i) => SIM.w0[i] * (1 - s) + (m[u.tk] || 0)); }
 function simPart() { return simEtat().vendre ? 0.40 : SIM.cash / SIM.T1; }                 // part maximale du total pour les options
 function simBascule(tk) { const E = simEtat(); E.res = null;
@@ -1259,7 +1261,7 @@ function simOptimiser(sur) {
   const coche = new Set(E.ordre), permis = u => u.tenu || coche.has(u.tk) || (E.auto !== false && u.auto && achetable(u.tk)) || (E.actions && O.some(o => o.tk === u.tk && (o.g === 'utile' || o.g === 'action')));
   const lo = w0.map(v => vendre ? 0 : v * T0 / T1), dep = w0.map(v => v * T0 / T1);
   // jamais renforcer une action déjà détenue qui n'est pas ★ ; FNB détenus sans plafond
-  const hi = U.map((u, i) => !permis(u) ? lo[i] : u.tenu ? (u.fnb ? 1 : sousEvalG(VU.get(u.tk)) ? Math.max(dep[i], 0.10) : dep[i]) : simPlaf(u));
+  const hi = U.map((u, i) => !permis(u) ? lo[i] : u.tenu ? (u.fnb ? 1 : sousEvalG(VU.get(u.tk)) ? Math.max(dep[i], regles().max) : dep[i]) : simPlaf(u));
   const act = U.map(u => u.fnb ? 0 : 1), neuf = U.map(u => u.tenu ? 0 : 1), act0 = dep.reduce((s, v, i) => s + v * act[i], 0);
   const groupes = [{ b: act, max: Math.max(0.30, act0) }, { b: neuf, max: 0.40 }];
   // les risques cochés deviennent un but : réduire |β| au facteur
@@ -1326,7 +1328,7 @@ function simRendu() {
   const actif = E.res || E.ordre.length > 0, w = fin.w, som = E.ordre.reduce((s, tk) => s + E.m[tk], 0), arg = v => nb(Math.abs(v), 0) + ' ' + base;
   const cours = tk => enBase(P.cours[tk], idx.get(tk).d, base).filter(x => x != null).at(-1), parts = (tk, v) => cours(tk) && !cdr(tk) ? ` <span class="mut">· ${t('pl_parts', { n: nb(v / cours(tk), 1) })}</span>` : '';
   const ptS = v => (v >= 0 ? '+' : '−') + nb(Math.abs(v) * 100, 1);
-  const puce = o => { const on = !!E.m[o.tk]; return `<button data-sim="${esc(o.tk)}" aria-pressed="${on}" style="text-align:left;border-radius:12px;padding:8px 12px;line-height:1.3"><span style="display:block">${on ? '✓ ' : '+ '}${o.ks.length ? o.ks.map(k => k === 'total' ? t('sm_total') : t('f_' + k)).join(' + ') + ' : ' : ''}${esc(o.tk)}${o.et ? ' ★' : o.raison ? ' ≈' : ''}</span><span class="mut" style="display:block;font-size:12px;font-weight:400">${esc(nom(o.tk).slice(0, 34))}</span><span style="display:block;font-size:12px;font-weight:600">${t('sm_dose', { p: pc(on ? E.m[o.tk] : SIM.dose, 0), m: arg((on ? E.m[o.tk] : SIM.dose) * T1) })}</span><span style="display:block;font-size:12px;font-weight:600">${t('sm_effet', { s: ptS(o.ds), r: ptS(o.dr) })}</span></button>`; };
+  const puce = o => { const on = !!E.m[o.tk]; return `<button data-sim="${esc(o.tk)}" aria-pressed="${on}" style="text-align:left;border-radius:12px;padding:8px 12px;line-height:1.3"><span style="display:block">${on ? '✓ ' : '+ '}${o.ks.length ? o.ks.map(k => k === 'total' ? t('sm_total') : t('f_' + k)).join(' + ') + ' : ' : ''}${esc(o.tk)}${o.et ? ' ★' : o.raison ? ' ≈' : ''}</span><span class="mut" style="display:block;font-size:12px;font-weight:400">${esc(nom(o.tk).slice(0, 34))}</span><span style="display:block;font-size:12px;font-weight:600">${t('sm_dose', { p: pc(on ? E.m[o.tk] : o.dose, 0), m: arg((on ? E.m[o.tk] : o.dose) * T1) })}</span><span style="display:block;font-size:12px;font-weight:600">${t('sm_effet', { s: ptS(o.ds), r: ptS(o.dr) })}</span></button>`; };
   const groupe = (g, titre, vide, sous = '') => { const l = O.filter(o => o.g === g); return l.length || vide ? `<h3 style="margin:14px 0 6px;font-size:15px">${titre}</h3>${sous}<div class="seg">${l.map(puce).join('') || `<span class="mut">${vide}</span>`}</div>` : ''; };
   const ligne = (n, a, z2, bon, f) => `<tr><td>${n}</td><td class="n">${f(a)}</td><td class="n"><b class="${Math.abs(z2 - a) < 5e-4 ? '' : bon(z2 - a) ? 'pos' : 'neg'}">${f(z2)}</b></td></tr>`;
   const sh0 = (q0.r - rf) / q0.s, sh1 = (fin.r - rf) / fin.s, moins = d => d < 0, plus = d => d > 0;
@@ -1365,7 +1367,7 @@ function simRendu() {
       <label class="chk" style="display:flex;margin:4px 0"><input type="checkbox" id="e-sim-b" ${E.actions ? 'checked' : ''}> ${t('sm_actions')}</label>
       <label class="chk" style="display:block;margin:6px 0">${t('ob_label', { c: t('cpt_' + (opt.compte || 'tous')) })} <select id="e-objectif">${['', 'prudent', 'equilibre', 'croissance'].map(o => `<option value="${o}" ${((opt.objectifs || {})[opt.compte || 'tous'] || '') === o ? 'selected' : ''}>${t('ob_' + (o || 'aucun'))}</option>`).join('')}</select></label>
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn" id="e-sim-o" style="width:auto;flex:1 1 auto">${t('sm_optimiser')}</button>${actif ? `<button class="btn sec" id="e-sim-r" style="width:auto;flex:0 0 auto">${t('sm_effacer')}</button>` : ''}</div>
-      <p class="mut" style="font-size:13px;margin:8px 0 0">${t('sm_garde')}</p></div>
+      <p class="mut" style="font-size:13px;margin:8px 0 0">${t('sm_garde', { m: pc(regles().max, 0) })}</p></div>
     ${actif && !E.res ? tab : ''}
     <p class="alerte">${t('sm_note')}</p>`;
 }
@@ -1385,7 +1387,12 @@ window.SIMU = {
     const pts = simOptimiser({ vendre: true, ordre: [], auto: true, actions: false, but: 'sharpe', sansObjectif: true })?.pts || [], a = pts.filter(q => q.s <= q0.s + 5e-4), b = pts.filter(q => q.r >= q0.r - 5e-5);
     return { compte: opt.compte || 'tous', comptes, base, T0, cash, rf, q0, lignes, beta: simBeta(0, w0), facteurs: cles.map((k, j) => ({ k, b: simBeta(j, w0), r: fac[j].slice(-4).reduce((x, v) => x * (1 + v), 1) - 1 })),
       vol: { court: ECO.ecart(rp.slice(-13)) * an, long: ECO.ecart(rp) * an }, front: { dr: Math.max(0, ...a.map(q => q.r - q0.r)), ds: Math.max(0, ...b.map(q => q0.s - q.s)) },
-      options: O.map(o => ({ ...o, nom: idx.get(o.tk)?.n, action: !U.find(u => u.tk === o.tk).fnb, dose: SIM.dose, m: SIM.dose * T1 })), valo: VU, resultats: CAL_ECO, evenements: EVT }; },
+      options: O.map(o => ({ ...o, nom: idx.get(o.tk)?.n, action: !U.find(u => u.tk === o.tk).fnb, m: o.dose * T1 })), valo: VU, resultats: CAL_ECO, evenements: EVT }; },
+  regles: () => ({ ...regles(), objectif: (opt.objectifs || {})[opt.compte || 'tous'] || '', rf: opt.rf ?? 3 }),
+  definir(k, v) { const c = opt.compte || 'tous';
+    if (k === 'rf') opt.rf = v; else if (k === 'objectif') { opt.objectifs = { ...(opt.objectifs || {}), [c]: v }; if (!v) delete opt.objectifs[c]; }
+    else opt.regles = { ...(opt.regles || {}), [c]: { ...((opt.regles || {})[c] || {}), [k]: v } };
+    sauver(); demander(); },
   ouvrir(tk, optimise) { const E = simEtat(); if (SIM) { if (tk) { E.m = {}; E.ordre = []; simBascule(tk); } E.res = !!optimise; sauver(); }
     APRES = () => document.getElementById('e-sim')?.scrollIntoView({ block: 'start' }); demander(); } };
 // Simulateur : seul son panneau est redessiné (réponse immédiate)
@@ -1457,7 +1464,7 @@ $('#e-puces').addEventListener('click', e => { const b = e.target.closest('[data
 $('#e-port').addEventListener('click', () => { opt.t = null; choix = null; const l = mesLignes(); if (l.length) opt.t = l.map(x => x.t); sauver(); rendu(); });
 $('#e-compte').addEventListener('change', () => { opt.compte = $('#e-compte').value; const l = mesLignes().map(x => x.t).filter(t => P?.cours[t]); if (l.length >= 2) { choix = l; opt.t = l; } sauver(); rendu(); });
 [['#e-base', 'base'], ['#e-ans', 'ans'], ['#e-ref', 'ref2'], ['#e-rf', 'rf']].forEach(([s, k]) => $(s).addEventListener('change', () => { opt[k] = $(s).value; sauver(); rendu(); }));
-[['#e-court', 'court'], ['#e-lw', 'lw'], ['#e-us', 'us']].forEach(([s, k]) => $(s).addEventListener('change', () => { opt[k] = $(s).checked; sauver(); rendu(); }));
+[['#e-court', 'court'], ['#e-lw', 'lw']].forEach(([s, k]) => $(s).addEventListener('change', () => { opt[k] = $(s).checked; sauver(); rendu(); }));
 
 chargerJSON('fiches/index.json').then(l => { FICHES = new Set(Array.isArray(l) ? l : []); }).catch(() => {});
 // scissions annoncées que la détection par titres d'articles peut rater (à retirer une fois l'opération faite et digérée)

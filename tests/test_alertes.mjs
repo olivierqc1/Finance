@@ -16,4 +16,5 @@ assert.deepEqual(ks({ lignes: [{ t: 'A', w: 0.05 }], memoire: mem('2026-12-16', 
 assert.deepEqual(ks({ lignes: [{ t: 'A', w: 0.05 }], memoire: mem('2026-12-21', '2026-12-23', h, m) }), [], 'même semaine : pas de comparaison');
 assert.deepEqual(ks({ facteurs: [{ k: 'marche', r: -0.05, b: 0.8 }, { k: 'cad', r: 0.005, b: 0.4 }] }), ['facteur'], 'seulement les effets sensibles');
 assert.deepEqual(ks({ lignes: [{ t: 'A', w: 0.3 }], risque: 0.13, repere: { d: '2026-11-01', s: 0.115, w: { A: 0.2 } } }).sort(), ['derive', 'risque']);
+assert.deepEqual(ks({ lignes: [{ t: 'A', w: 0.08, action: true, cours: plat }], max: 0.05 }), ['poids'], 'limite personnelle');
 console.log('alertes : OK');

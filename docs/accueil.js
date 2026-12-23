@@ -1,7 +1,7 @@
 // Accueil guidé : 1) ton portefeuille, 2) tes risques, 3) ce qui a changé, 4) des idées chiffrées, 5) le simulateur.
 // Tout vient du simulateur de l'onglet Économétrie (window.SIMU) : une seule source de calcul, donc jamais deux réponses différentes.
 (() => {
-let S = null, MEMO = null, CHARGE = false;
+let S = null, MEMO = null, CHARGE = false, REGLES = false;
 const pc = (v, d = 1) => v == null || isNaN(v) ? '—' : nb(v * 100, d) + ' %', sg = (v, d = 1) => (v >= 0 ? '+' : '−') + nb(Math.abs(v) * 100, d);
 const z = () => $('#accueil'), CR = 'radar-repere';
 const reperes = () => { try { return JSON.parse(localStorage.getItem(CR)) || {}; } catch (e) { return {}; } };
@@ -15,7 +15,7 @@ function vide() {
     <p class="mut" style="margin-bottom:0">${t('ac_prive')}</p></div>`;
 }
 function alerteTxt(a) {
-  const p = a.p, f = { cours: () => ({ r: sg(p.r), imp: sg(p.imp) }), resultats: () => ({ j: p.j, d: fd(p.d) }), evenement: () => ({ type: t('ac_evt_' + p.type), d: fd(p.d) }), poids: () => ({ w: pc(p.w, 0) }), cher: () => ({ p: nb(p.p, 0) }),
+  const p = a.p, f = { cours: () => ({ r: sg(p.r), imp: sg(p.imp) }), resultats: () => ({ j: p.j, d: fd(p.d) }), evenement: () => ({ type: t('ac_evt_' + p.type), d: fd(p.d) }), poids: () => ({ w: pc(p.w, 0), m: pc(p.m, 0) }), cher: () => ({ p: nb(p.p, 0) }),
     cible: () => ({ r: sg(p.r, 0) }), plus_cher: () => ({ d: nb(p.d, 0) }), moins_cher: () => ({ d: nb(Math.abs(p.d), 0) }), facteur: () => ({ f: t('f_' + p.f), r: sg(p.r), b: nb(p.b, 2), imp: sg(p.imp) }), agite: () => ({ a: pc(p.a), z: pc(p.z) }),
     risque: () => ({ a: pc(p.a), z: pc(p.z), d: fd(p.d) }), derive: () => ({ a: pc(p.a, 0), z: pc(p.z, 0), d: fd(p.d) }) }[a.k];
   return t('al_' + a.k, f ? f() : {});
@@ -41,7 +41,7 @@ function rendu() {
     ${sens.length ? `<h3 style="margin:14px 0 4px;font-size:15px">${t('ac_sens')}</h3><ul style="margin:0;padding-inline-start:1.2em">${sens.map(f => `<li>${t(f.b > 0 ? 'ac_sens_p' : 'ac_sens_n', { f: t('f_' + f.k), x: nb(Math.abs(f.b), 2) })}</li>`).join('')}</ul>` : ''}
     <p style="border-top:1px solid var(--line);padding-top:12px;margin:14px 0 0"><b>${t('ac_front_titre')}</b> ${fr}</p>`;
   // 3. changements
-  const AL = ALERTES.calculer({ lignes: S.lignes, valo: S.valo, memoire: MEMO, resultats: S.resultats, evenements: S.evenements, aujourdhui: new Date().toISOString().slice(0, 10), facteurs: S.facteurs, risque: ex.s, repere: rep, vol: S.vol });
+  const AL = ALERTES.calculer({ lignes: S.lignes, valo: S.valo, memoire: MEMO, resultats: S.resultats, evenements: S.evenements, aujourdhui: new Date().toISOString().slice(0, 10), facteurs: S.facteurs, risque: ex.s, repere: rep, vol: S.vol, max: window.SIMU.regles().max });
   const ic = ['●', '●', '○'], cl = ['--rouge', '--or', '--mut'];
   const h3 = (AL.length ? AL.slice(0, 8).map(a => `<div style="border-top:1px solid var(--line);padding:10px 0;display:flex;gap:10px"><span style="color:var(${cl[a.niv]})" aria-label="${t('ac_niv' + a.niv)}">${ic[a.niv]}</span><div>${a.tk ? `<b>${esc(a.tk)}</b> ` : ''}${alerteTxt(a)}</div></div>`).join('') : `<p style="margin-top:0">${t('ac_rien')}</p>`)
     + `<p class="mut" style="margin:8px 0 0;font-size:13px">${t('ac_repere', { d: fd(rep.d) })} <button class="lien" data-ac="repere" style="font-size:13px">${t('ac_repere_btn')}</button>${MEMO && MEMO.dates.length < 2 ? ' ' + t('ac_memo_debut') : ''}</p>`;
@@ -54,7 +54,12 @@ function rendu() {
   // fiabilité des prédictions
   const q = MEMO?.qualite || {}, h = Object.keys(q)[0];
   const h6 = !MEMO ? '' : `<details class="aide"><summary>${t('ac_fiab')}</summary><p>${h ? Object.entries(q[h]).map(([m, x]) => t('ac_fiab_l', { m: t('ac_m_' + m), ic: nb(x.ic, 2), h: +h, v: t(x.t == null || Math.abs(x.t) < 2 ? 'ac_fiab_ns' : x.ic > 0 ? 'ac_fiab_oui' : 'ac_fiab_non') })).join('<br>') : t('ac_fiab_attente', { n: Object.keys(MEMO.t).length, d: fd(MEMO.premiere_mesure) })}</p></details>`;
-  z().innerHTML = panneau(1, t('ac_1'), h1) + panneau(2, t('ac_2'), h2) + panneau(3, t('ac_3'), h3, 'ac-alertes') + panneau(4, t('ac_4'), h4) + panneau(5, t('ac_5'), h5) + h6 + `<p class="alerte">${t('sm_note')}</p>`;
+  // mes règles : appliquées à toutes les idées et à l'optimiseur, pour le compte choisi
+  const r = window.SIMU.regles(), coche = k => `<label class="chk" style="display:flex;min-height:36px"><input type="checkbox" data-regle="${k}" ${r[k] ? 'checked' : ''}> ${t('rg_' + k)}</label>`, choixR = (k, l, v) => `<label class="chk" style="display:flex;justify-content:space-between;margin:8px 0">${t('rg_' + k)} <select data-regle="${k}">${l.map(([x, n]) => `<option value="${x}" ${String(x) === String(v) ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
+  const h0 = `<details class="aide" id="ac-regles"${REGLES ? ' open' : ''}><summary>${t('rg_titre', { c: t('cpt_' + S.compte) })}</summary><p>${t('rg_txt')}</p><b>${t('rg_bourses')}</b>${['ca', 'ny', 'eu'].map(coche).join('')}
+    ${choixR('max', [0.05, 0.1, 0.15].map(x => [x, pc(x, 0)]), r.max)}${choixR('objectif', ['', 'prudent', 'equilibre', 'croissance'].map(x => [x, t('ob_' + (x || 'aucun'))]), r.objectif)}
+    <label class="chk" style="display:flex;justify-content:space-between;margin:8px 0">${t('rg_rf')} <span><input type="number" data-regle="rf" step="0.1" min="0" max="15" value="${esc(r.rf)}" style="width:5em"> %</span></label></details>`;
+  z().innerHTML = panneau(1, t('ac_1'), h1) + h0 + panneau(2, t('ac_2'), h2) + panneau(3, t('ac_3'), h3, 'ac-alertes') + panneau(4, t('ac_4'), h4) + panneau(5, t('ac_5'), h5) + h6 + `<p class="alerte">${t('sm_note')}</p>`;
 }
 document.addEventListener('click', e => { const q = s => e.target.closest(s); let b;
   if (b = q('[data-ac]')) { const a = b.dataset.ac;
@@ -62,7 +67,8 @@ document.addEventListener('click', e => { const q = s => e.target.closest(s); le
     else if (a === 'repere') { garder(); rendu(); }
     else if (a === 'sim' || a === 'optimiser') { vue('eco'); window.SIMU.ouvrir(null, a === 'optimiser'); } }
   else if (b = q('[data-voir-sim]')) { const tk = b.dataset.voirSim; vue('eco'); window.SIMU.ouvrir(tk, false); } });
-document.addEventListener('change', e => { if (e.target.id === 'ac-compte') { const c = $('#e-compte'); c.value = e.target.value; c.dispatchEvent(new Event('change')); } });
+document.addEventListener('change', e => { const k = e.target.dataset?.regle; if (k) { const x = e.target, v = x.type === 'checkbox' ? x.checked : k === 'max' ? +x.value : x.value; if (k === 'rf' && !(x.value !== '' && +x.value >= 0 && +x.value <= 15)) return; REGLES = true; window.SIMU.definir(k, v); return; }
+  if (e.target.id === 'ac-compte') { const c = $('#e-compte'); c.value = e.target.value; c.dispatchEvent(new Event('change')); } });
 document.addEventListener('simu', () => { S = window.SIMU.lire(); CHARGE = true; rendu(); });
 document.addEventListener('vue', e => { if (e.detail === 'accueil') rendu(); });
 document.addEventListener('langue', () => setTimeout(rendu, 0));

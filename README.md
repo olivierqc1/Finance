@@ -6,7 +6,7 @@ Site : https://olivierqc1.github.io/Finance/ (français et espagnol, gratuit, sa
 
 ## La vision
 
-Une personne qui n'a jamais fait d'économétrie doit pouvoir :
+Pour l'instant, c'est **mon outil personnel**. Il doit quand même rester assez simple pour qu'une personne qui n'a jamais fait d'économétrie puisse :
 
 1. **Entrer son portefeuille** : titre, quantité, compte, argent disponible.
 2. **Voir ses risques**, mesurés par l'économétrie mais dits simplement : combien elle peut perdre, quel titre apporte le plus de risque, à quoi son portefeuille est sensible.
@@ -50,14 +50,13 @@ Définitions :
 
 ## Feuille de route
 
-**Fait** : accueil guidé, frontière nommée, phrases chiffrées, alertes sur les titres détenus, mémoire par titre, référence mondiale.
+**Fait** : accueil guidé, frontière nommée, phrases chiffrées, alertes sur les titres détenus, mémoire par titre, référence mondiale, « Mes règles » par compte (bourses, maximum par action, objectif, taux sans risque).
 
 **Ensuite**
 1. **Pondérer les méthodes par leur fiabilité mesurée** (DCF, analystes, contrôle), quand il y aura assez de recul : pas avant fin mars 2027, et seulement si c'est statistiquement significatif.
-2. **Profil d'utilisateur** : pays, comptes, bourses à éviter, objectif. Aujourd'hui, certaines règles sont celles d'Olivier (éviter New York, comptes canadiens).
-3. **Alertes hors du site** : il faudrait un endroit privé pour garder les tickers.
+2. **Alertes hors du site** : il faudrait un endroit privé pour garder les tickers.
 
-**Pour passer à beaucoup d'utilisateurs** : le site lui-même tient la charge, car tous les calculs se font dans le navigateur. Ce qui bloque, c'est la source : Yahoo Finance limite les requêtes et n'est pas prévu pour une redistribution commerciale. Il faudrait une source de données sous licence, une base de données à la place des fichiers JSON, des comptes pour synchroniser les appareils, et un avis juridique avant de recommander des titres au public.
+**Plus tard, si je l'ouvre à d'autres** : le site lui-même tient la charge, car tous les calculs se font dans le navigateur. Ce qui bloque, c'est la source : Yahoo Finance limite les requêtes et n'est pas prévu pour une redistribution commerciale. Il faudrait une source de données sous licence, une base de données à la place des fichiers JSON, des comptes pour synchroniser les appareils, et un avis juridique avant de recommander des titres au public.
 
 ## Le relevé du soir (Radar des baisses)
 

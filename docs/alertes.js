@@ -4,7 +4,7 @@ const ALERTES = (() => {
   const ecart = a => { const m = a.reduce((s, x) => s + x, 0) / a.length; return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
   const cible = e => e && e.prix != null && e.analystes != null ? e.prix * (1 + e.analystes / 100) : null;
   const semaine = d => { const x = new Date(d + 'T12:00:00Z'); return Math.floor((x / 864e5 + 3) / 7); };   // lundi → dimanche
-  function calculer({ lignes, valo, memoire, resultats, evenements, aujourdhui, facteurs, risque, repere, vol }) {
+  function calculer({ lignes, valo, memoire, resultats, evenements, aujourdhui, facteurs, risque, repere, vol, max = 0.10 }) {
     const A = [], jours = d => Math.round((new Date(d) - new Date(aujourdhui)) / 864e5);
     const etat = (tk, i) => { const v = memoire?.t?.[tk]?.[i]; return v ? Object.fromEntries(memoire.champs.map((c, j) => [c, v[j]])) : null; };
     const D = memoire?.dates || [], der = D.length - 1, av = D.findLastIndex((d, i) => i < der && semaine(d) < semaine(D[der]));
@@ -14,7 +14,7 @@ const ALERTES = (() => {
         if (Math.abs(z) >= 2 || Math.abs(r1) >= 0.08) A.push({ niv: r1 < 0 ? 0 : 1, tk: l.t, k: 'cours', p: { r: r1, imp: l.w * r1 }, imp: Math.abs(l.w * r1) }); }
       if (resultats.has(l.t)) { const j = jours(resultats.get(l.t)); if (j >= 0 && j <= 14) A.push({ niv: 1, tk: l.t, k: 'resultats', p: { j, d: resultats.get(l.t) }, imp: l.w }); }
       const e = evenements[l.t]; if (e && jours(e.date) > -365) A.push({ niv: 0, tk: l.t, k: 'evenement', p: { type: e.type, d: e.date }, imp: l.w });
-      if (l.action && l.w > 0.10) A.push({ niv: 1, tk: l.t, k: 'poids', p: { w: l.w }, imp: l.w });
+      if (l.action && l.w > max) A.push({ niv: 1, tk: l.t, k: 'poids', p: { w: l.w, m: max }, imp: l.w });
       if (l.action && v && v.pot != null && v.pot <= -10 && !e) A.push({ niv: 1, tk: l.t, k: 'cher', p: { p: v.pot }, imp: l.w });
       if (av >= 0) { const a = etat(l.t, av), b = etat(l.t, der); if (a && b) {
         const ca = cible(a), cb = cible(b); if (ca && cb && Math.abs(cb / ca - 1) >= 0.05) A.push({ niv: cb < ca ? 0 : 2, tk: l.t, k: 'cible', p: { r: cb / ca - 1 }, imp: l.w });
