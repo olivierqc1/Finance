@@ -632,7 +632,7 @@ const sousEvalG = v => !!v && manques(v).length === 0;
 // ni en pleine scission ou fusion. Appliquée à TOUTES les listes (idées, couvertures, équivalents, β visé, gauche de la frontière).
 const estAct = f => f.s !== 'FNB' && f.c === 'Actions';
 const proposable = f => { if (!estAct(f) || !VU.size) return true; const v = VU.get(f.t);
-  return !!v && !EVT[f.t] && v.decote != null && v.decote <= 0 && voix(v) >= 2 && potRobuste(v) >= 0; };
+  return !!v && !EVT[f.t] && !v.rates?.includes('evt') && v.decote != null && v.decote <= 0 && voix(v) >= 2 && potRobuste(v) >= 0; };
 // Qui sont les analystes : note moyenne (1 = achat fort, 5 = vente), nombre, fourchette des cibles, cabinets
 const noteTxt = n => t('nt_' + (n <= 1.5 ? 1 : n <= 2.5 ? 2 : n <= 3.5 ? 3 : n <= 4.5 ? 4 : 5));
 const quiAnalystes = (v, court) => { if (!v || v.an_n == null) return ''; const f = x => x == null ? '—' : (x > 0 ? '+' : '') + nb(x, 0) + ' %';
