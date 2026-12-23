@@ -54,6 +54,18 @@ def evenement(arts: list[dict], nom: str) -> dict | None:
     return None
 
 
+def completer(neuve: dict, ancienne: dict | None, aujourdhui: str) -> dict:
+    """Google News refuse parfois les serveurs : sans article cette fois, on garde celui déjà trouvé pour la même séance.
+    Une scission ou un rachat connu reste connu pendant un an, même si l'article ne ressort plus."""
+    a = ancienne or {}
+    if "art" not in neuve and a.get("art") and a.get("jour") == neuve.get("jour"):
+        neuve.update({"art": a["art"], "cause": a["cause"]})
+    e = a.get("evt")
+    if e and "evt" not in neuve and e.get("date") and (dt.date.fromisoformat(aujourdhui) - dt.date.fromisoformat(e["date"])).days < 365 and not RUMEUR.search(e.get("titre") or ""):
+        neuve["evt"] = e
+    return neuve
+
+
 def fiche(tk: str, nom: str, c: pd.Series, connue: str | None, aujourdhui: str) -> dict:
     c = c.dropna()
     x = {"maj": aujourdhui, "v": VERSION, "sommet": round((float(c.iloc[-1]) / float(c.tail(252).max()) - 1) * 100, 1)}
@@ -90,8 +102,8 @@ def main():
     noms = {f["t"]: f.get("n") or "" for f in P["titres"]}
     cal = {x["ticker"]: x["date"] for x in lire("calendrier.json", {}).get("resultats", [])}
     auj = dt.date.today()
-    recent = lambda x: x.get("v") == VERSION and (auj - dt.date.fromisoformat(x["maj"])).days < 5 and (not x.get("res") or x["res"] >= auj.isoformat())
-    voulus = [v["t"] for v in D["titres"] if v.get("rates") is not None and len(v["rates"]) <= 1 or v["t"] in anc and recent(anc[v["t"]])]
+    recent = lambda x: x.get("v") == VERSION and ("chute" not in x or "art" in x) and (auj - dt.date.fromisoformat(x["maj"])).days < 5 and (not x.get("res") or x["res"] >= auj.isoformat())
+    voulus = [v["t"] for v in D["titres"] if v.get("rates") is not None and len(v["rates"]) <= 1 or v["t"] in anc and (recent(anc[v["t"]]) or anc[v["t"]].get("evt"))]
     faits = {t: anc[t] for t in voulus if t in anc and recent(anc[t])}
     reste = [t for t in voulus if t not in faits]
     if reste:
@@ -101,7 +113,7 @@ def main():
         def un(t):
             try:
                 if t in cours and cours[t].notna().sum() > 60:
-                    faits[t] = fiche(t, noms.get(t, ""), cours[t], cal.get(t), auj.isoformat())
+                    faits[t] = completer(fiche(t, noms.get(t, ""), cours[t], cal.get(t), auj.isoformat()), anc.get(t), auj.isoformat())
             except Exception as e:
                 print(f"{t} : actualité impossible ({type(e).__name__} {e})")
         with ThreadPoolExecutor(max_workers=3) as ex:

@@ -17,6 +17,7 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 **CVS proposée alors qu'elle venait d'annoncer sa scission**
 - Pourquoi : la détection cherchait « spin-off » et « scission », pas « to break up » ni « separating ». Repérée en relisant l'accueil avant de livrer.
+- Aussi : quand Google News refusait la recherche, l'événement déjà connu était oublié et l'étoile revenait. Il est maintenant gardé un an, et `EVT_CONNUS` (`verdict.py`) sert de filet.
 - Correction : expressions ajoutées dans `actus.py`, avec un test. Un simple « stock split » ou une rumeur ne compte pas.
 
 **Comparables jugés avec le mauvais ratio selon le métier**

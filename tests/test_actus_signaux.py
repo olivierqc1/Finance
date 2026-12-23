@@ -44,6 +44,15 @@ def test_mot_cle_sans_baisse(monkeypatch):
     assert f["cause"] == "inconnue" and f["art"]["lien"] == "x"
 
 
+def test_completer_garde_ce_qui_est_connu():
+    vieux = {"jour": "2026-11-04", "cause": "resultats", "art": {"titre": "x"}, "evt": {"type": "scission", "titre": "Acme to break up", "date": "2026-11-04"}}
+    f = actus.completer({"jour": "2026-11-04", "cause": "inconnue"}, vieux, "2026-12-23")
+    assert f["art"]["titre"] == "x" and f["cause"] == "resultats" and f["evt"]["type"] == "scission"
+    f = actus.completer({"jour": "2026-12-01", "cause": "inconnue"}, vieux, "2026-12-23")
+    assert "art" not in f and "evt" in f
+    assert "evt" not in actus.completer({}, vieux, "2028-01-01")
+
+
 def test_nw_sans_autocorrelation():
     x = np.random.default_rng(1).normal(0.5, 1, 400)
     m, t = nw(x, 0)

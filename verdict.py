@@ -14,6 +14,8 @@ L'instabilité du bêta et l'α passé négatif sont des avertissements, pas des
 import numpy as np
 
 SEUIL = 10
+# Scissions et fusions confirmées par la presse, au cas où la recherche automatique échoue (actus.py). À retirer une fois terminées.
+EVT_CONNUS = {"CVS": "2026-11-04 : séparation annoncée des pharmacies et de l'assurance (Reuters)", "WSP.TO": "2026 : offre d'achat sur Arcadis"}
 METHODES = ("fcfe", "comp", "ddm", "analystes")
 
 
@@ -118,7 +120,7 @@ def commenter(v: dict, evt: bool = False) -> dict[str, list]:
 
 
 def ajouter(v: dict, evenements: dict) -> None:
-    evt = v["t"] in evenements
+    evt = v["t"] in evenements or v["t"] in EVT_CONNUS
     m = methodes(v, evt)
     v["pot"] = round(float(np.median(list(m.values()))), 1) if m else None
     v["rates"] = rates(v, evt)
