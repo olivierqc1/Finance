@@ -1217,7 +1217,7 @@ function simPrep(X, wa, M, fs, rf, rfs, esp, ok, base) {
   const der = dev => { for (let i = P.dates.length - 1; i >= 0; i--) { const v = usdPar(dev, i); if (v != null) return v; } return null; };
   const cash = (window.liquidites ? window.liquidites(opt.compte || 'tous') : []).reduce((s, c) => { const a = der(c.d), b = der(base); return s + (a && b ? c.m * a / b : 0); }, 0);
   const serie = tk => { if (!P.cours[tk]) return null; const r = rend(enBase(P.cours[tk], deviseA(tk), base)), v = ok.map(i => r[i]); return v.every(x => x != null && isFinite(x)) ? v : null; };
-  const O = [], met = (g, tk, x = {}) => { if (!tk || ecarte(tk) || choix.some((c, i) => c === tk && wa[i] > 0)) return; const o = O.find(y => y.tk === tk); if (o) { if (x.k) o.ks.push(x.k); return; } O.push({ g, tk, ks: x.k ? [x.k] : [], ...x }); };
+  const O = [], met = (g, tk, x = {}) => { if (!tk || ecarte(tk) || choix.some((c, i) => c === tk && wa[i] > 0)) return; const o = O.find(y => y.tk === tk); if (o) { if (x.k) o.ks.push(x.k); if (x.et) o.et = true; return; } O.push({ g, tk, ks: x.k ? [x.k] : [], ...x }); };
   REC_COUV.forEach(({ x, opp }) => { const o = opp.find(y => !O.some(z => z.tk === y.tk)) || opp[0]; if (o) met('risque', o.tk, { k: x.k }); });
   LV.baisse.slice(0, 2).forEach(x => met('risque', x.tk, { k: 'total' }));
   IDEES_GRAPHE.filter(d => !d.div).forEach(d => met('action', d.tk, { et: true }));
