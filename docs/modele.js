@@ -81,6 +81,13 @@ function sortie(d, m, noms) {
   [[t('gr_my'), g(m.my)], [t('gr_sy'), g(m.sy)], [t('gr_sse'), g(m.sse)], [t('gr_ser'), g(m.ser)], ['R²', g(m.r2)], [t('gr_r2aj'), g(m.r2aj)], [`F(${m.k - 1}, ${m.n - m.k})`, g(m.F)], ['p (F)', pv(m.pF)], ['Log-L', g(m.ll)], ['Akaike', g(m.aic)], ['Schwarz', g(m.bic)], ['Hannan-Quinn', g(m.hqc)], ['rho', g(m.rho)], ['Durbin-Watson', g(m.dw)]].forEach(([a, b]) => l.push(G(a, 26) + D(b, 12)));
   return l.join('\n');
 }
+// Rappels (docs/rappels.js) remplis avec les chiffres du modèle affiché
+function rappels(d, m, noms) {
+  const a = MODELE.mco(d.y, [d.cols[0]], false), c = MODELE.mco(d.y, d.cols, false), f = noms.map((n, i) => ({ n, p: m.p[i + 1] })).filter(x => x.n !== 'marche'), nf = f.length, dit = l => l.map(x => t('f_' + x.n)).join(', ');
+  const x = { bm: nb(m.b[1], 2), icb: nb(m.b[1] - 1.96 * m.se[1], 2), ich: nb(m.b[1] + 1.96 * m.se[1], 2), tm: nb(m.t[1], 1), nf, faux: nb(nf * 0.05, 1), solides: dit(f.filter(x => x.p < 0.05 / nf)), fragiles: dit(f.filter(x => x.p < 0.05 && x.p >= 0.05 / nf)),
+    a: pc1(m.b[0] * 52), pa: pv(m.p[0]), asig: m.p[0] < 0.05, r2: nb(m.r2 * 100, 0), r2a: nb(m.r2aj * 100, 0), pF: pe(m.pF).slice(2), Fsig: m.pF < 0.05, ser: nb(m.ser * 100, 2) + ' %', sy: nb(m.sy * 100, 2) + ' %', bic1: nb(a.bic, 0), bicT: c ? nb(c.bic, 0) : '—', bicMieux: c && c.bic < a.bic, dw: nb(m.dw, 2), rho: nb(m.rho, 2), dwok: m.dw > 1.7 && m.dw < 2.3 };
+  return `<div class="panel" id="gr-rappels" style="margin-bottom:16px"><h2 style="margin:0 0 6px;font-size:18px">${t('gr_rappels')}</h2><p class="mut" style="margin:0 0 4px">${t('gr_rappels_d')}</p>${RAPPELS(x, LANGUE === 'es').map(s => `<h3 style="font-size:15px;margin:14px 0 2px">${s.g}</h3>${s.l.map(([q, def, toi]) => `<details style="border-top:1px solid var(--line)"><summary style="cursor:pointer;padding:10px 0;font-weight:600">${q}</summary><p style="margin:0 0 6px">${def}</p>${toi ? `<p style="margin:0 0 12px;padding-inline-start:10px;border-inline-start:3px solid var(--sky)">${toi}</p>` : ''}</details>`).join('')}`).join('')}</div>`;
+}
 const W = 360, H = 190, ga = 40, ba = 24;
 function cadre(xs, ys, corps, ex, ey) { const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), X = v => ga + (v - x0) / (x1 - x0 || 1) * (W - ga - 10), Y = v => H - ba - (v - y0) / (y1 - y0 || 1) * (H - ba - 10);
   const st = 'style="font-size:11px;fill:var(--mut)"';
@@ -105,8 +112,9 @@ function rendu() {
     <div class="panel" style="margin-bottom:16px"><h2 style="margin:0 0 6px;font-size:18px">${t('gr_sortie')}</h2>
       ${seg('apt', [[1, t('gr_apt')], [0, t('gr_medaf')]], APT)}${seg('hac', [[1, t('gr_b_hac')], [0, t('gr_b_cl')]], HAC)}
       <pre id="gr-pre" style="font:10.5px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-x:auto;margin:8px 0;padding:8px 6px;border:1px solid var(--line);border-radius:10px">${esc(sortie(d, m, noms))}</pre>
-      <p class="mut" style="font-size:13px;margin:0 0 8px">${t('gr_legende')}</p>
+      <p class="mut" style="font-size:13px;margin:0 0 8px">${t('gr_legende')}</p><p style="margin:0 0 10px"><button class="lien" data-gr="rappels">${t('gr_rappels_btn')}</button></p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" data-gr="copier">${t('gr_copier')}</button><button class="btn sec" data-gr="csv">${t('gr_csv')}</button><button class="btn sec" data-gr="inp">${t('gr_inp')}</button></div><p class="mut" style="font-size:13px;margin:8px 0 0">${t('gr_export')}</p></div>
+    ${rappels(d, m, noms)}
     <div class="panel" style="margin-bottom:16px"><h2 style="margin:0 0 6px;font-size:18px">${t('gr_tests')}</h2>
       ${T.map(x => `<div style="border-top:1px solid var(--line);padding:8px 0"><b>${t('gr_' + x.c)}</b> <span class="mut n">${x.s} = ${nb(x.v, 2)} · ${pe(x.p)}</span><br><span class="${x.p < 0.05 ? '' : 'pos'}">${x.p < 0.05 ? '⚠' : '✓'} ${t('gr_' + x.c + (x.p < 0.05 ? '_non' : '_oui'), { d: x.coupe ? d.dates[x.coupe] : '' })}</span></div>`).join('')}
       ${V.length ? `<div style="border-top:1px solid var(--line);padding:8px 0"><b>${t('gr_vif')}</b> <span class="mut n">max. ${nb(Math.max(...V), 1)}</span><br>${(l => l.length ? `⚠ ${t('gr_vif_non', { l: l.map(i => t('f_' + noms[i])).join(', ') })}` : `<span class="pos">✓ ${t('gr_vif_oui')}</span>`)(V.map((v, i) => v > 10 ? i : -1).filter(i => i >= 0))}</div>` : ''}</div>
@@ -115,10 +123,13 @@ function rendu() {
       <h3 style="font-size:15px;margin:14px 0 2px">${t('gr_g2')}</h3>${rv.length > 10 ? cadre(rv.map(x => x[0]), [...rv.map(x => x[1]), m1.b[1]], (X, Y, a, b) => poly(rv, X, Y, '--sky') + `<line x1="${X(a)}" x2="${X(b)}" y1="${Y(m1.b[1])}" y2="${Y(m1.b[1])}" stroke="var(--or)" stroke-dasharray="4 4"/>`, an, v => nb(v, 1)) : ''}<p class="mut" style="font-size:13px;margin:0">${t('gr_g2_d')}</p>
       <h3 style="font-size:15px;margin:14px 0 2px">${t('gr_g3')}</h3>${cadre(idx0, [...m.e, s2, -s2], (X, Y, a, b) => `<rect x="${X(a)}" y="${Y(s2)}" width="${X(b) - X(a)}" height="${Y(-s2) - Y(s2)}" fill="var(--mut)" opacity=".12"/>` + poly(m.e.map((v, i) => [i, v]), X, Y, '--sky'), an, v => nb(v * 100, 0) + ' %')}<p class="mut" style="font-size:13px;margin:0">${t('gr_g3_d')} ${(l => l.map(i => `${d.dates[i]} (${nb(m.e[i] * 100, 1)} %)`).join(', '))(idx0.slice().sort((a, b) => Math.abs(m.e[b]) - Math.abs(m.e[a])).slice(0, 3))}.</p></div>
     <p class="alerte">${t('gr_note')}</p>`;
+  // toute la largeur du tableau doit être visible, étoiles comprises, même sur un petit écran
+  const pre = $('#gr-pre'), av = pre.scrollWidth; if (av > pre.clientWidth) pre.style.fontSize = Math.max(8, 10.5 * (pre.clientWidth - 12) / (av - 6)).toFixed(2) + 'px';
 }
 const charger = (nom, txt) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain' })); a.download = nom; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
 window.ouvrirModele = tk => { TK = tk; rendu(); };
 $('#modele').addEventListener('click', e => { const b = e.target.closest('[data-gr]'); if (!b) return; const [k, v] = b.dataset.gr.split(':');
+  if (k === 'rappels') { $('#gr-rappels').scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   if (k === 'apt') APT = v === '1'; else if (k === 'hac') HAC = v === '1'; else { const d = window.SIMU.modele(TK), n = MODELE.nomVar(TK);
     if (k === 'csv') charger(n + '.csv', MODELE.csv(d)); else if (k === 'inp') charger(n + '.inp', MODELE.script(d, APT ? d.noms : [d.noms[0]], MODELE.mco(d.y, [d.cols[0]]).L));
     else navigator.clipboard?.writeText($('#gr-pre').textContent).then(() => { b.textContent = t('gr_copie'); }).catch(() => {}); return; }
