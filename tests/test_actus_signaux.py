@@ -32,6 +32,15 @@ def test_fiche(monkeypatch):
     assert f["res"] == "2027-02-01" and f["chute"] == -20.0 and f["cause"] == "previsions" and f["art"]["lien"] == "x" and f["sommet"] == -20.0
 
 
+def test_mot_cle_sans_baisse(monkeypatch):
+    c = pd.Series(100.0, index=pd.bdate_range("2026-01-01", periods=120))
+    c.iloc[60:] = 80.0
+    monkeypatch.setattr(actus, "dates_resultats", lambda t: [])
+    monkeypatch.setattr(actus, "google_news", lambda q, d: [{"titre": "Acme stock undervalued after AI financing win", "lien": "x", "date": ""}])
+    f = actus.fiche("ACM", "Acme Inc", c, "2027-01-01", "2026-12-23")
+    assert f["cause"] == "inconnue" and f["art"]["lien"] == "x"
+
+
 def test_nw_sans_autocorrelation():
     x = np.random.default_rng(1).normal(0.5, 1, 400)
     m, t = nw(x, 0)

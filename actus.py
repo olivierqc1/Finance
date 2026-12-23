@@ -31,6 +31,11 @@ SCISSION = re.compile(r"spin[- ]?off|spinoff|demerger|split into (two|three)|sci
 
 RUMEUR = re.compile(r"\b(may|might|could|considers?|considering|weighs?|weighing|mulls?|explores?|exploring|should|rumou?rs?)\b", re.I)   # pas encore un fait
 
+# Un mot-clé ne suffit pas (« AI financing win » n'est pas une crainte de l'IA) : le titre doit aussi parler d'une baisse
+BAISSE = re.compile(r"\b(falls?|fell|falling|drops?|dropp\w+|plung\w+|sinks?|sank|slump\w*|tumbl\w+|crash\w*|plummet\w*|slid\w*|declin\w+|down|lower|worst|loses?|miss(es|ed)?|cuts?|weak\w*|"
+                    r"hammered|sell[- ]?off|sells? off|disappoint\w*|warn\w*|downgrade\w*|probe|lawsuit|baisse|chute|recule|cae|caen|desploma)\b", re.I)
+VERSION = 2                             # à augmenter quand les règles changent : les fiches gardées sont alors refaites
+
 
 def pire_seance(c: pd.Series, jours: int = 190) -> tuple[pd.Timestamp, float] | None:
     """Pire séance récente, si elle dépasse le seuil."""
@@ -50,11 +55,11 @@ def evenement(arts: list[dict], nom: str) -> dict | None:
 
 def fiche(tk: str, nom: str, c: pd.Series, connue: str | None, aujourdhui: str) -> dict:
     c = c.dropna()
-    x = {"maj": aujourdhui, "sommet": round((float(c.iloc[-1]) / float(c.tail(252).max()) - 1) * 100, 1)}
+    x = {"maj": aujourdhui, "v": VERSION, "sommet": round((float(c.iloc[-1]) / float(c.tail(252).max()) - 1) * 100, 1)}
     futures, passees = [], []
+    for d in dates_resultats(tk):
+        (futures if d.date().isoformat() >= aujourdhui else passees).append(d)
     if not connue or connue < aujourdhui:
-        for d in dates_resultats(tk):
-            (futures if d.date().isoformat() >= aujourdhui else passees).append(d)
         connue = min(futures).date().isoformat() if futures else None
     if connue:
         x["res"] = connue
@@ -63,7 +68,9 @@ def fiche(tk: str, nom: str, c: pd.Series, connue: str | None, aujourdhui: str) 
         court = nom_court(nom, tk)
         arts = google_news(f'"{court}" (stock OR shares)', p[0])
         nommes = [a for a in arts if re.search(rf"\b{re.escape(court.split()[0])}", a["titre"], re.I)]
-        code, ex = cause({"articles": nommes, "resultats": any(abs((d.normalize() - p[0]).days) <= 1 for d in passees)})
+        negatifs = [a for a in nommes if BAISSE.search(a["titre"])]
+        code, ex = cause({"articles": negatifs, "resultats": any(abs((d.normalize() - p[0]).days) <= 1 for d in passees)})
+        ex = ex or (nommes[0] if nommes else None)
         x.update({"jour": p[0].date().isoformat(), "chute": round(p[1] * 100, 1), "cause": code})
         if ex:
             x["art"] = {k: ex[k] for k in ("titre", "lien", "source") if ex.get(k)}
@@ -82,7 +89,7 @@ def main():
     noms = {f["t"]: f.get("n") or "" for f in P["titres"]}
     cal = {x["ticker"]: x["date"] for x in lire("calendrier.json", {}).get("resultats", [])}
     auj = dt.date.today()
-    recent = lambda x: (auj - dt.date.fromisoformat(x["maj"])).days < 5 and (not x.get("res") or x["res"] >= auj.isoformat())
+    recent = lambda x: x.get("v") == VERSION and (auj - dt.date.fromisoformat(x["maj"])).days < 5 and (not x.get("res") or x["res"] >= auj.isoformat())
     voulus = [v["t"] for v in D["titres"] if v.get("rates") is not None and len(v["rates"]) <= 1 or v["t"] in anc and recent(anc[v["t"]])]
     faits = {t: anc[t] for t in voulus if t in anc and recent(anc[t])}
     reste = [t for t in voulus if t not in faits]
