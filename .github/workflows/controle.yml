@@ -37,8 +37,13 @@ jobs:
           git clone -q --depth 1 -b donnees "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" /tmp/d
           if [ "${{ inputs.valorisation }}" = "true" ]; then python valorisation.py --sortie /tmp/d/valo.json; fi
           python verification.py --dossier /tmp/d
+          python memoire.py --dossier /tmp/d
           cd /tmp/d && git config user.name "radar-bot" && git config user.email "radar-bot@users.noreply.github.com"
-          git add valeur_univers.json valo.json && (git diff --cached --quiet || (git commit -qm "Contrôle des DCF" && git push -q origin donnees))
+          git add valeur_univers.json valo.json memoire.json && (git diff --cached --quiet || (git commit -qm "Contrôle des DCF" && git push -q origin donnees))
+      - name: Archiver les évaluations de la semaine sur main
+        run: |
+          git config user.name "radar-bot" && git config user.email "radar-bot@users.noreply.github.com"
+          git add historique/predictions && (git diff --cached --quiet || (git commit -qm "Mémoire des évaluations" && git pull -q --rebase origin main && git push -q origin HEAD:main))
 
   publier:
     needs: controler

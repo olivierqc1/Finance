@@ -12,7 +12,7 @@ const barres = (l, cle, nom) => { const v = l.map(s => s[cle]).concat(0), lo = M
 
 let FICHES = new Set();
 const lienTk = tk => FICHES.has(tk) ? `<a class="tk" href="#fiche/${encodeURIComponent(tk)}">${esc(tk)}</a>` : `<span class="tk">${esc(tk)}</span>`;
-let D = null, V = null, M = null, B = null, CALE = null, SY = null, tMkt = 'S&P 500', VUE = 'marche', AVANT = 'marche', region = 'us', plage = 9999, per = 'a1', nf = '';
+let D = null, V = null, M = null, B = null, CALE = null, SY = null, tMkt = 'S&P 500', VUE = 'accueil', AVANT = 'accueil', region = 'us', plage = 9999, per = 'a1', nf = '';
 
 // Libellés des tableaux en vue mobile (cartes)
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while (p = p.previousElementSibling) i++; c.dataset.l = c.closest('table').querySelector('thead tr').cells[i]?.textContent || ''; } })
@@ -23,7 +23,7 @@ function vue(v, garderHash) {
   VUE = v;
   if (!garderHash && location.hash.startsWith('#fiche/')) history.replaceState(null, '', location.pathname);
   document.querySelectorAll('nav button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v));
-  for (const k of ['marche', 'releve', 'histo', 'valo', 'test', 'port', 'eco', 'news', 'fiche']) $('#v-' + k).hidden = k !== v;
+  for (const k of ['accueil', 'marche', 'releve', 'histo', 'valo', 'test', 'port', 'eco', 'news', 'fiche']) $('#v-' + k).hidden = k !== v;
   $('#filtres').hidden = !['releve', 'histo'].includes(v); $('#date').hidden = v !== 'releve';
   if (v === 'marche') graphe();
   if (v === 'test') test();

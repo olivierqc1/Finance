@@ -70,6 +70,11 @@ jobs:
         continue-on-error: true
         run: python verification.py
 
+      - name: Mémoire par titre (archive et vérification des prédictions)
+        id: memoire
+        continue-on-error: true
+        run: python memoire.py
+
       - name: Fiches des titres et calendrier des résultats
         id: fiches
         continue-on-error: true
@@ -98,7 +103,7 @@ jobs:
         if: always()
         env:
           ETAPES: >-
-            Relevé=${{ steps.releve.outcome }};Valorisation=${{ steps.valo.outcome }};Marché=${{ steps.marche.outcome }};Portefeuille=${{ steps.portefeuille.outcome }};Contrôle=${{ steps.controle.outcome }};Fiches=${{ steps.fiches.outcome }};Test historique=${{ steps.backtest.outcome }};Synthèse=${{ steps.synthese.outcome }};Liste de suivi=${{ steps.suivi.outcome }}
+            Relevé=${{ steps.releve.outcome }};Valorisation=${{ steps.valo.outcome }};Marché=${{ steps.marche.outcome }};Portefeuille=${{ steps.portefeuille.outcome }};Contrôle=${{ steps.controle.outcome }};Mémoire=${{ steps.memoire.outcome }};Fiches=${{ steps.fiches.outcome }};Test historique=${{ steps.backtest.outcome }};Synthèse=${{ steps.synthese.outcome }};Liste de suivi=${{ steps.suivi.outcome }}
           LIEN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python bilan.py
 
@@ -112,6 +117,7 @@ jobs:
           for essai in 1 2 3; do
             git fetch -q origin main && git reset -q --hard origin/main
             cp /tmp/historique_jour/*.csv historique/
+            mkdir -p historique/predictions && cp /tmp/historique_jour/predictions/*.csv historique/predictions/ 2>/dev/null || true
             git add historique/
             if git diff --cached --quiet; then echo "Historique déjà à jour"; break; fi
             git commit -qm "Relevé $(date -u +%F)"

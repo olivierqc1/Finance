@@ -64,13 +64,15 @@ a.tk{color:inherit;text-decoration:underline;text-decoration-color:var(--sky);te
 .sea{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}.sea h3{margin:0 0 6px;font:600 17px Outfit,Inter,sans-serif;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .pill.res{background:var(--or);color:#10223a}.toggles{display:flex;gap:4px;flex-wrap:wrap}
 .src{font-size:13px}.src a{color:var(--sky);font-weight:600}
+.x-expert{display:none}.expert .x-expert{display:inline-flex}.num{display:inline-grid;place-items:center;width:1.5em;height:1.5em;border-radius:50%;background:var(--sky);color:#10223a;font-size:.8em;vertical-align:.08em}
+@media(max-width:700px){nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}nav button{flex:0 0 auto;padding:12px}}
 </style>
 </head>
 <body>
 <header class="band"><div class="wrap">
   <div class="top"><h1 data-t="titre">Radar des baisses</h1><div id="langue"><button data-l="fr">FR</button><button data-l="es">ES</button></div></div>
   <p data-t="sous_titre"></p>
-  <nav><button data-v="marche" aria-pressed="true" data-t="nav_marche"></button><button data-v="releve" data-t="nav_releve"></button><button data-v="histo" data-t="nav_histo"></button><button data-v="valo" data-t="nav_valo"></button><button data-v="test" data-t="nav_test"></button><button data-v="port" data-t="nav_port"></button><button data-v="eco" data-t="nav_eco"></button><button data-v="news" data-t="nav_news"></button></nav>
+  <nav><button data-v="accueil" aria-pressed="true" data-t="nav_accueil"></button><button data-v="port" data-t="nav_port"></button><button data-v="eco" data-t="nav_eco"></button><button data-v="marche" data-t="nav_marche"></button><button data-v="releve" data-t="nav_releve"></button><button data-v="histo" data-t="nav_histo"></button><button data-v="valo" data-t="nav_valo"></button><button data-v="test" data-t="nav_test"></button><button data-v="news" data-t="nav_news"></button></nav>
 </div></header>
 <main class="band"><div class="wrap">
   <div class="alerte" id="alerte-donnees" hidden></div>
@@ -80,7 +82,9 @@ a.tk{color:inherit;text-decoration:underline;text-decoration-color:var(--sky);te
     <span class="mut" id="maj"></span>
   </div>
 
-  <section id="v-marche">
+  <section id="v-accueil"><div id="accueil"></div></section>
+
+  <section id="v-marche" hidden>
     <div class="seg wrapseg" id="region"><button data-r="us" aria-pressed="true" data-t="usa"></button><button data-r="eu" data-t="europe"></button></div>
     <div class="panel" style="margin-bottom:20px"><div class="ph"><h2 data-t="creuser_titre"></h2></div><p class="mut" style="margin-top:0" data-t="creuser_d"></p><div class="cards" id="creuser"></div></div>
     <div class="kpis" id="kpis"></div>
@@ -172,12 +176,12 @@ a.tk{color:inherit;text-decoration:underline;text-decoration-color:var(--sky);te
       <div class="bar" style="margin:14px 0 0;flex-wrap:wrap">
         <label class="chk"><span data-t="compte"></span> <select id="e-compte"><option value="tous" data-t="cpt_tous"></option><option value="celiapp" data-t="cpt_celiapp"></option><option value="celi" data-t="cpt_celi"></option><option value="reer" data-t="cpt_reer"></option><option value="nonreg" data-t="cpt_nonreg"></option><option value="crypto" data-t="cpt_crypto"></option></select></label>
         <label class="chk"><span data-t="devise_base"></span> <select id="e-base"><option>EUR</option><option>CAD</option><option>USD</option></select></label>
-        <label class="chk"><span data-t="e_periode"></span> <select id="e-ans"><option value="1">12 m</option><option value="2">24 m</option><option value="3">36 m</option><option value="5">60 m</option><option value="10">120 m</option></select></label>
-        <label class="chk"><span data-t="e_marche_ref"></span> <select id="e-ref"><option value="SPY">S&amp;P 500</option><option value="^STOXX">Stoxx 600</option></select></label>
-        <label class="chk"><span data-t="e_rf"></span> <input type="number" id="e-rf" step="0.1" style="width:5em;min-height:36px"> %</label>
+        <label class="chk x-expert"><span data-t="e_periode"></span> <select id="e-ans"><option value="1">12 m</option><option value="2">24 m</option><option value="3">36 m</option><option value="5">60 m</option><option value="10">120 m</option></select></label>
+        <label class="chk x-expert"><span data-t="e_marche_ref"></span> <select id="e-ref"><option value="MONDE" data-t="ref_monde"></option><option value="SPY">S&amp;P 500</option><option value="^STOXX">Stoxx 600</option></select></label>
+        <label class="chk x-expert"><span data-t="e_rf"></span> <input type="number" id="e-rf" step="0.1" style="width:5em;min-height:36px"> %</label>
         <label class="chk"><input type="checkbox" id="e-us"> <span data-t="e_us"></span></label>
-        <label class="chk"><input type="checkbox" id="e-lw"> <span data-t="e_lw"></span></label>
-        <label class="chk"><input type="checkbox" id="e-court"> <span data-t="e_court_lbl"></span></label>
+        <label class="chk x-expert"><input type="checkbox" id="e-lw"> <span data-t="e_lw"></span></label>
+        <label class="chk x-expert"><input type="checkbox" id="e-court"> <span data-t="e_court_lbl"></span></label>
       </div>
     </div>
     <div id="e-res"></div>
@@ -191,13 +195,15 @@ a.tk{color:inherit;text-decoration:underline;text-decoration-color:var(--sky);te
   <p class="mut" style="margin-top:36px" data-t="pied"></p>
 </div></main>
 <script src="lib/lightweight-charts.standalone.production.js"></script>
-<script src="i18n.js?v=20261223i"></script>
-<script src="app.js?v=20261223i"></script>
-<script src="portefeuille.js?v=20261223i"></script>
-<script src="fiche.js?v=20261223i"></script>
-<script src="cours.js?v=20261223i"></script>
-<script src="cdr.js?v=20261223i"></script>
-<script src="econometrie.js?v=20261223i"></script>
-<p class="mut" style="text-align:center;font-size:12px;margin:24px 0">Version 20261223i · <a href="https://github.com/olivierqc1/Finance/blob/main/CORRECTIONS.md" target="_blank" rel="noopener">Journal des corrections</a></p>
+<script src="i18n.js?v=20261223j"></script>
+<script src="app.js?v=20261223j"></script>
+<script src="portefeuille.js?v=20261223j"></script>
+<script src="fiche.js?v=20261223j"></script>
+<script src="cours.js?v=20261223j"></script>
+<script src="cdr.js?v=20261223j"></script>
+<script src="alertes.js?v=20261223j"></script>
+<script src="econometrie.js?v=20261223j"></script>
+<script src="accueil.js?v=20261223j"></script>
+<p class="mut" style="text-align:center;font-size:12px;margin:24px 0">Version 20261223j · <a href="https://github.com/olivierqc1/Finance/blob/main/CORRECTIONS.md" target="_blank" rel="noopener">Journal des corrections</a></p>
 </body>
 </html>

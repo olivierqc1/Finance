@@ -7,6 +7,14 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-23
 
+**L'optimiseur vendait l'international pour acheter du S&P 500**
+- Pourquoi : le « marché » du MEDAF était le S&P 500. Un FNB mondial ou émergent avait donc un β plus bas, et un rendement attendu sous-estimé.
+- Correction : référence = actions mondiales (XAW.TO). Le portefeuille simulé (surtout XEQT) passe de 6,7 à 7,4 % de rendement attendu et se retrouve presque sur la frontière.
+
+**Page recalculée à chaque défilement sur téléphone**
+- Pourquoi : la barre du navigateur change la hauteur de l'écran, ce qui relançait tous les calculs.
+- Correction : recalcul seulement si la largeur change, et un seul calcul quand plusieurs fichiers arrivent.
+
 **« Optimisé » sans dire combien acheter**
 - Pourquoi : la liste des achats était tout en bas de la page, sans la part du portefeuille, et pouvait contenir des lignes minuscules (0,5 part).
 - Correction : liste juste sous le graphique, avec montant, parts et % avant → après ; un nouveau titre pèse au moins 2 %.

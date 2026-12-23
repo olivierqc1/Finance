@@ -1,8 +1,65 @@
 # Finance
 
-Mes outils d'investissement. Les consignes de travail pour Claude sont dans [`CLAUDE.md`](CLAUDE.md) (mes règles permanentes sont en haut), et les erreurs corrigées dans [`CORRECTIONS.md`](CORRECTIONS.md).
+**Entre ton portefeuille, comprends tes risques, et vois ce que chaque achat changerait avant de le faire.**
 
-## Radar des baisses
+Site : https://olivierqc1.github.io/Finance/ (français et espagnol, gratuit, sans compte).
+
+## La vision
+
+Une personne qui n'a jamais fait d'économétrie doit pouvoir :
+
+1. **Entrer son portefeuille** : titre, quantité, compte, argent disponible.
+2. **Voir ses risques**, mesurés par l'économétrie mais dits simplement : combien elle peut perdre, quel titre apporte le plus de risque, à quoi son portefeuille est sensible.
+3. **Savoir ce qui a changé** pour ses titres et ses indicateurs, et quand un recalibrage devient utile.
+4. **Recevoir des actions sous-évaluées** qui augmentent son rendement attendu ou réduisent son risque, avec la preuve : calcul vérifiable, sources, contrôle indépendant.
+5. **Voir la frontière de Markowitz et sa place dessus** : « avec 760 $ de CGI, ton risque passe de 12,9 à 12,4 % », puis laisser l'app chercher la meilleure répartition.
+
+Trois principes :
+
+- **Honnête** : une recommandation dit ce qu'elle ne sait pas. S'il n'y a rien de bon, l'app le dit.
+- **Privé** : les positions restent dans le navigateur. Rien n'est envoyé, rien n'est écrit dans ce dépôt public.
+- **Mesuré** : l'app garde ses prédictions et les compare à la réalité.
+
+## Ce que fait le site aujourd'hui
+
+| Onglet | Ce qu'on y fait |
+|---|---|
+| **Accueil** | Les 5 étapes ci-dessus, en langage simple |
+| **Portefeuille** | Saisir ses titres et son argent disponible, par compte |
+| **Économétrie** | Le simulateur, les risques détaillés, le calcul DCF. « Toutes les analyses (expert) » ouvre le reste |
+| **Marché, Radar, Valorisation, Nouvelles…** | Le contexte, mis à jour chaque soir de semaine |
+
+Définitions :
+
+- **Risque** : volatilité annuelle totale, mesurée sur le passé.
+- **Rendement attendu** : taux sans risque + β × 5 % + potentiel prudent ÷ 5 ans. C'est un rendement total et une hypothèse, pas une prévision.
+- **β** : sensibilité aux actions mondiales (XAW).
+- **Sharpe** : (rendement − taux sans risque) ÷ risque.
+- **Frontière de Markowitz** : les répartitions qui donnent le plus de rendement attendu pour chaque niveau de risque.
+- **★** : tous les tests passés. **≈** : un seul raté. **○** : au moins deux ratés.
+
+## Où vivent les données
+
+| Quoi | Où | Pourquoi |
+|---|---|---|
+| Évaluation du jour de ~800 actions | `valeur_univers.json` (branche `donnees`) | Lue par le site |
+| **Mémoire par titre** : une évaluation par semaine | `historique/predictions/AAAA-Sxx.csv` (branche `main`) | Jamais écrasée : sert à vérifier les prédictions |
+| Ce qui a changé et fiabilité des méthodes | `memoire.json` (branche `donnees`) | Alertes de l'accueil |
+| Cours hebdomadaires sur 10 ans | `prix.json` (branche `donnees`) | Risques, β, frontière |
+| Portefeuille de l'utilisateur | Son navigateur | Privé |
+
+## Feuille de route
+
+**Fait** : accueil guidé, frontière nommée, phrases chiffrées, alertes sur les titres détenus, mémoire par titre, référence mondiale.
+
+**Ensuite**
+1. **Pondérer les méthodes par leur fiabilité mesurée** (DCF, analystes, contrôle), quand il y aura assez de recul : pas avant fin mars 2027, et seulement si c'est statistiquement significatif.
+2. **Profil d'utilisateur** : pays, comptes, bourses à éviter, objectif. Aujourd'hui, certaines règles sont celles d'Olivier (éviter New York, comptes canadiens).
+3. **Alertes hors du site** : il faudrait un endroit privé pour garder les tickers.
+
+**Pour passer à beaucoup d'utilisateurs** : le site lui-même tient la charge, car tous les calculs se font dans le navigateur. Ce qui bloque, c'est la source : Yahoo Finance limite les requêtes et n'est pas prévu pour une redistribution commerciale. Il faudrait une source de données sous licence, une base de données à la place des fichiers JSON, des comptes pour synchroniser les appareils, et un avis juridique avant de recommander des titres au public.
+
+## Le relevé du soir (Radar des baisses)
 
 Chaque soir de semaine, GitHub lance `radar.py` gratuitement. Le script :
 
@@ -15,19 +72,6 @@ Le script classe chaque action dans une catégorie :
 
 - **Chute isolée** : le groupe monte, mais l'action a plongé, avec au moins une séance à −10 % ou pire. C'est souvent le signe d'une annonce.
 - **Groupe délaissé** : le secteur ou le pays fait au moins 5 points de moins que son indice de référence (SPY pour le S&P 500, AAXJ pour l'Asie).
-
-## Le site
-
-https://olivierqc1.github.io/Finance/ (français et espagnol). Mes positions et mon argent disponible restent dans mon navigateur, jamais ici.
-
-- **Portefeuille** : positions par compte, argent disponible, risque.
-- **Économétrie → Simulateur** : chaque titre est un point (● action, ◆ FNB) qui montre l'effet de l'ajouter. On coche des options, puis « Optimiser » répartit l'argent disponible selon un but : meilleur équilibre, moins de risque ou plus de rendement. Le résultat donne, pour chaque titre, le montant, le nombre de parts et sa part du portefeuille avant → après.
-  - **Risque** = volatilité annuelle totale, mesurée sur le passé.
-  - **Rendement attendu** = taux sans risque + β × 5 % + potentiel prudent ÷ 5 ans. C'est un rendement total et une hypothèse, pas une prévision.
-  - **Sharpe** = (rendement − taux sans risque) ÷ risque.
-  - **★** : tous les tests passés. **≈** : un seul raté. **○** : au moins deux ratés.
-- **Économétrie → Calcul DCF** : chaque chiffre avec sa source, puis un contrôle refait par `verification.py` avec les comptes détaillés.
-- **Actions → Contrôle des DCF** : refait la valorisation et le contrôle sans attendre le relevé du soir.
 
 ## Installation (une seule fois, environ 10 minutes)
 
