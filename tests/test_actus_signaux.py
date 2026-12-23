@@ -17,6 +17,8 @@ def test_pire_seance():
 def test_evenement_doit_nommer_l_entreprise():
     assert actus.evenement([{"titre": "Acme agrees to be acquired by Bigco"}], "Acme")["type"] == "fusion"
     assert actus.evenement([{"titre": "Rival agrees to be acquired by Bigco"}], "Acme") is None
+    assert actus.evenement([{"titre": "Why Acme may spin off its African assets"}], "Acme") is None
+    assert actus.evenement([{"titre": "Acme completes spinoff of its chemicals unit"}], "Acme")["type"] == "scission"
     assert actus.evenement([{"titre": "Acme completes acquisition of a small supplier"}], "Acme") is None
 
 
@@ -43,3 +45,16 @@ def test_etudier_retrouve_un_elan_plante():
     p = pd.DataFrame(100 * np.cumprod(1 + derive + g.normal(0, 0.01, (n, k)), axis=0), columns=[f"A{i}" for i in range(k)])
     r = etudier(p, pd.Series("US", index=p.columns), pd.Series("S", index=p.columns))
     assert r["elan"]["26"]["t"] > 3 and r["secteur"]["26"]["t"] < -3
+
+
+def test_les_etoiles_sont_traitees(tmp_path, monkeypatch):
+    """Régression : rates = [] (★) était lu comme « absent » et aucune ★ n'avait d'actualité."""
+    import json
+    import sys
+    j = pd.bdate_range("2026-01-01", periods=120)
+    (tmp_path / "valeur_univers.json").write_text(json.dumps({"titres": [{"t": "ETOILE", "rates": []}, {"t": "PRESQUE", "rates": ["pot"]}, {"t": "NON", "rates": ["pot", "cher"]}, {"t": "VIEUX"}]}))
+    monkeypatch.setattr(actus, "telecharger_robuste", lambda l, **k: {"Close": pd.DataFrame({t: np.linspace(100, 90, 120) for t in l}, index=j)})
+    monkeypatch.setattr(actus, "dates_resultats", lambda t: [])
+    monkeypatch.setattr(sys, "argv", ["actus.py", "--dossier", str(tmp_path)])
+    actus.main()
+    assert set(json.loads((tmp_path / "actus.json").read_text())["t"]) == {"ETOILE", "PRESQUE"}

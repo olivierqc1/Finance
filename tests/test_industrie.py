@@ -10,6 +10,9 @@ def test_familles():
     assert famille("Software - Application", "Techno") == "logiciel"
     assert famille("Oil & Gas Integrated", "Énergie") == "energie"
     assert famille("Drug Manufacturers - General", "Santé") == "pharma"
+    assert famille("Information Technology Services", "Techno") == "services_ti"
+    assert famille("Grocery Stores", "Conso. de base") == "commerce"
+    assert famille("Healthcare Plans", "Santé") == "soins"
     assert famille("Gold", "Matériaux") == "mines"
     assert famille(None, "Industrie") == "industrie"
 

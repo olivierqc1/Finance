@@ -26,12 +26,15 @@ FAMILLES = {
     "mines": ["vcfo", "marge_ebitda", "dette_ebitda", "roa"], "logiciel": ["regle40", "marge_brute", "croissance", "rdt_fcf"],
     "puces": ["marge_brute", "croissance", "marge_op", "ve_ebitda"], "pharma": ["marge_ebitda", "croissance", "rdt_fcf", "dette_ebitda"],
     "sante": ["marge_op", "roa", "croissance", "dette_ebitda"], "reseau": ["dette_ebitda", "cfo_dette", "div_cfo", "ve_ebitda"],
+    "soins": ["roa", "croissance", "dette_ebitda", "rdt_fcf"], "services_ti": ["marge_op", "roa", "croissance", "rdt_fcf"],
+    "commerce": ["roa", "croissance", "marge_op", "dette_ebitda"], "transport": ["marge_op", "roa", "dette_ebitda", "conversion"],
     "conso": ["marge_op", "roa", "croissance", "dette_ebitda"], "industrie": ["marge_op", "roa", "conversion", "dette_ebitda"],
 }
 REGLES = [("banque", r"^banks|banco"), ("assurance", r"^insurance"), ("fonciere", r"^reit|real estate"), ("mines", r"gold|silver|copper|steel|alumin|metals|mining|coking"),
-          ("energie", r"oil|gas (e&p|integrated)|coal|uranium"), ("logiciel", r"software|internet content|information technology services"),
+          ("energie", r"oil|gas (e&p|integrated)|coal|uranium"), ("logiciel", r"software|internet content"), ("services_ti", r"information technology services"),
           ("puces", r"semiconductor|hardware|electronic|communication equipment|solar"), ("pharma", r"drug manufacturers|biotech"),
-          ("reseau", r"^utilities|telecom"), ("marches", r"capital markets|asset management|financial data|credit services|financial conglomerates|mortgage")]
+          ("soins", r"healthcare plans|medical care|medical distribution|pharmaceutical retail"), ("transport", r"trucking|railroads|airlines|freight|airports|marine shipping"),
+          ("commerce", r"stores|retail|food distribution|industrial distribution|dealerships"), ("reseau", r"^utilities|telecom"), ("marches", r"capital markets|asset management|financial data|credit services|financial conglomerates|mortgage")]
 PAR_SECTEUR = {"Santé": "sante", "Conso. discr.": "conso", "Conso. de base": "conso", "Énergie": "energie", "Serv. publics": "reseau", "Immobilier": "fonciere",
                "Techno": "logiciel", "Matériaux": "industrie", "Industrie": "industrie", "Financières": "marches", "Communication": "conso"}
 
@@ -60,6 +63,7 @@ def indicateurs(brut: pd.DataFrame) -> pd.DataFrame:
     i["div_cfo"] = 100 * div(c("rdt_div") / 100 * cap, c("cfo"))
     i["pb"] = c("p_b").where(meme & (b["devise"] != "GBp"))        # Londres : cours en pence, comptes en livres
     i["f"] = [famille(x, s) for x, s in zip(b["industrie"], b["groupe"])]
+    i["ind"] = b["industrie"].fillna("")
     i["marche"] = ["US" if "." not in t else "CA" if t.endswith(".TO") else "EU" for t in b.index]
     return i
 
@@ -93,7 +97,9 @@ def appliquer(titres: list[dict], brut: pd.DataFrame) -> None:
         if v["t"] not in i.index:
             continue
         x = i.loc[v["t"]]
-        pairs, l = i[i["f"] == x["f"]], []
+        # pairs = même industrie précise si elle compte assez d'entreprises (épiciers entre eux), sinon même famille
+        exacts = i[(i["ind"] == x["ind"]) & (i["ind"] != "")]
+        pairs, l = (exacts if len(exacts) >= 10 else i[i["f"] == x["f"]]), []
         for k in FAMILLES[x["f"]]:
             s = pairs[k].dropna()
             if len(s) >= MIN_PAIRS and np.isfinite(x[k]):

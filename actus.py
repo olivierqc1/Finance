@@ -29,6 +29,8 @@ SEUIL = -0.06
 RACHAT = re.compile(r"to be acquired|agrees? to be (bought|acquired)|agrees? to (go private|sell itself)|takeover (bid|offer) for|buyout of", re.I)
 SCISSION = re.compile(r"spin[- ]?off|spinoff|demerger|split into (two|three)|scission", re.I)
 
+RUMEUR = re.compile(r"\b(may|might|could|considers?|considering|weighs?|weighing|mulls?|explores?|exploring|should|rumou?rs?)\b", re.I)   # pas encore un fait
+
 
 def pire_seance(c: pd.Series, jours: int = 190) -> tuple[pd.Timestamp, float] | None:
     """Pire séance récente, si elle dépasse le seuil."""
@@ -41,7 +43,7 @@ def evenement(arts: list[dict], nom: str) -> dict | None:
     mot = re.escape(nom.split()[0]) if nom else "$^"
     for a in arts:
         t = a.get("titre") or ""
-        if re.search(rf"\b{mot}", t, re.I) and (SCISSION.search(t) or RACHAT.search(t)):
+        if re.search(rf"\b{mot}", t, re.I) and (SCISSION.search(t) or RACHAT.search(t)) and not RUMEUR.search(t):
             return {"type": "scission" if SCISSION.search(t) else "fusion", "titre": t, "lien": a.get("lien"), "date": (a.get("date") or "")[:10]}
     return None
 
@@ -81,7 +83,7 @@ def main():
     cal = {x["ticker"]: x["date"] for x in lire("calendrier.json", {}).get("resultats", [])}
     auj = dt.date.today()
     recent = lambda x: (auj - dt.date.fromisoformat(x["maj"])).days < 5 and (not x.get("res") or x["res"] >= auj.isoformat())
-    voulus = [v["t"] for v in D["titres"] if len(v.get("rates") or ["", ""]) <= 1 or v["t"] in anc and recent(anc[v["t"]])]
+    voulus = [v["t"] for v in D["titres"] if v.get("rates") is not None and len(v["rates"]) <= 1 or v["t"] in anc and recent(anc[v["t"]])]
     faits = {t: anc[t] for t in voulus if t in anc and recent(anc[t])}
     reste = [t for t in voulus if t not in faits]
     if reste:
