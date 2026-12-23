@@ -7,6 +7,10 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-23
 
+**Simulateur : presque que des FNB**
+- Pourquoi : seules les ★ et 4 « presque » étaient montrées, et leur effet n'apparaissait qu'après les avoir cochées.
+- Correction : groupe ○ (au moins deux tests ratés, affichés) et un point par titre sur le graphique, avec la droite « même Sharpe ».
+
 **CGI et 57 autres actions canadiennes disparues des idées pendant la nuit**
 - Pourquoi : Yahoo a limité les requêtes (429) pendant `valorisation.py` ; les titres sans réponse étaient supprimés en silence.
 - Correction : `lire_tous()` redemande plus lentement les titres manquants (3 passages), puis `reprendre_anciens()` garde la dernière évaluation, datée, pendant 7 jours au plus.
