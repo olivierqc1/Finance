@@ -1,0 +1,112 @@
+"""
+Pourquoi une action ★ ou ≈ est-elle peu chère ? Et quand publie-t-elle ses prochains résultats ?
+
+  python actus.py --dossier docs        # après verification.py ; écrit actus.json
+
+Pour chaque ★ et chaque « presque ★ » (un seul test raté) :
+  - baisse depuis le sommet d'un an et pire séance des 9 derniers mois (si elle dépasse -6 %) ;
+  - articles Google News autour de cette séance, cause probable d'après leurs titres (mêmes règles que synthese.py) ;
+  - prochaine date de résultats.
+Une scission, ou un rachat de l'entreprise annoncé dans un titre qui la nomme, retire l'étoile (règle 3 d'Olivier).
+Les entrées de moins de 5 jours sont reprises telles quelles : Yahoo et Google limitent les requêtes.
+"""
+
+import argparse
+import datetime as dt
+import json
+import os
+import re
+from concurrent.futures import ThreadPoolExecutor
+
+import pandas as pd
+
+import verdict
+from fiches import dates_resultats, google_news, nom_court
+from synthese import cause
+from yahoo import telecharger_robuste
+
+SEUIL = -0.06
+RACHAT = re.compile(r"to be acquired|agrees? to be (bought|acquired)|agrees? to (go private|sell itself)|takeover (bid|offer) for|buyout of", re.I)
+SCISSION = re.compile(r"spin[- ]?off|spinoff|demerger|split into (two|three)|scission", re.I)
+
+
+def pire_seance(c: pd.Series, jours: int = 190) -> tuple[pd.Timestamp, float] | None:
+    """Pire séance récente, si elle dépasse le seuil."""
+    r = c.dropna().pct_change(fill_method=None).tail(jours).dropna()
+    return (r.idxmin(), float(r.min())) if len(r) and r.min() <= SEUIL else None
+
+
+def evenement(arts: list[dict], nom: str) -> dict | None:
+    """Scission ou rachat, seulement si le titre nomme l'entreprise."""
+    mot = re.escape(nom.split()[0]) if nom else "$^"
+    for a in arts:
+        t = a.get("titre") or ""
+        if re.search(rf"\b{mot}", t, re.I) and (SCISSION.search(t) or RACHAT.search(t)):
+            return {"type": "scission" if SCISSION.search(t) else "fusion", "titre": t, "lien": a.get("lien"), "date": (a.get("date") or "")[:10]}
+    return None
+
+
+def fiche(tk: str, nom: str, c: pd.Series, connue: str | None, aujourdhui: str) -> dict:
+    c = c.dropna()
+    x = {"maj": aujourdhui, "sommet": round((float(c.iloc[-1]) / float(c.tail(252).max()) - 1) * 100, 1)}
+    futures, passees = [], []
+    if not connue or connue < aujourdhui:
+        for d in dates_resultats(tk):
+            (futures if d.date().isoformat() >= aujourdhui else passees).append(d)
+        connue = min(futures).date().isoformat() if futures else None
+    if connue:
+        x["res"] = connue
+    p = pire_seance(c)
+    if p:
+        court = nom_court(nom, tk)
+        arts = google_news(f'"{court}" (stock OR shares)', p[0])
+        nommes = [a for a in arts if re.search(rf"\b{re.escape(court.split()[0])}", a["titre"], re.I)]
+        code, ex = cause({"articles": nommes, "resultats": any(abs((d.normalize() - p[0]).days) <= 1 for d in passees)})
+        x.update({"jour": p[0].date().isoformat(), "chute": round(p[1] * 100, 1), "cause": code})
+        if ex:
+            x["art"] = {k: ex[k] for k in ("titre", "lien", "source") if ex.get(k)}
+        e = evenement(nommes, court)
+        if e:
+            x["evt"] = e
+    return x
+
+
+def main():
+    a = argparse.ArgumentParser()
+    a.add_argument("--dossier", default="docs")
+    a = a.parse_args()
+    lire = lambda f, d: json.load(open(os.path.join(a.dossier, f), encoding="utf-8")) if os.path.exists(os.path.join(a.dossier, f)) else d
+    D, P, anc = lire("valeur_univers.json", {"titres": []}), lire("prix.json", {"titres": []}), lire("actus.json", {}).get("t", {})
+    noms = {f["t"]: f.get("n") or "" for f in P["titres"]}
+    cal = {x["ticker"]: x["date"] for x in lire("calendrier.json", {}).get("resultats", [])}
+    auj = dt.date.today()
+    recent = lambda x: (auj - dt.date.fromisoformat(x["maj"])).days < 5 and (not x.get("res") or x["res"] >= auj.isoformat())
+    voulus = [v["t"] for v in D["titres"] if len(v.get("rates") or ["", ""]) <= 1 or v["t"] in anc and recent(anc[v["t"]])]
+    faits = {t: anc[t] for t in voulus if t in anc and recent(anc[t])}
+    reste = [t for t in voulus if t not in faits]
+    if reste:
+        cours = telecharger_robuste(reste, period="1y")["Close"]
+        cours = cours.to_frame(reste[0]) if isinstance(cours, pd.Series) else cours
+
+        def un(t):
+            try:
+                if t in cours and cours[t].notna().sum() > 60:
+                    faits[t] = fiche(t, noms.get(t, ""), cours[t], cal.get(t), auj.isoformat())
+            except Exception as e:
+                print(f"{t} : actualité impossible ({type(e).__name__} {e})")
+        with ThreadPoolExecutor(max_workers=3) as ex:
+            list(ex.map(un, reste))
+    evts = {**{t: {} for t in lire("evenements.json", {})}, **{t: x["evt"] for t, x in faits.items() if x.get("evt")}}
+    for v in D["titres"]:
+        if faits.get(v["t"], {}).get("evt"):
+            verdict.ajouter(v, evts)
+            print("Étoile retirée :", v["t"], faits[v["t"]]["evt"])
+    with open(os.path.join(a.dossier, "valeur_univers.json"), "w", encoding="utf-8") as fh:
+        json.dump(D, fh, ensure_ascii=False, separators=(",", ":"))
+    with open(os.path.join(a.dossier, "actus.json"), "w", encoding="utf-8") as fh:
+        json.dump({"maj": auj.isoformat(), "t": faits}, fh, ensure_ascii=False, separators=(",", ":"))
+    print(f"actus.json : {len(faits)} titres ({len(reste)} nouveaux), {sum('art' in x for x in faits.values())} avec article")
+
+
+if __name__ == "__main__":
+    main()

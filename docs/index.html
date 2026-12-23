@@ -73,7 +73,7 @@ a.tk{color:inherit;text-decoration:underline;text-decoration-color:var(--sky);te
 <header class="band"><div class="wrap">
   <div class="top"><h1 data-t="titre">Radar des baisses</h1><div id="langue"><button data-l="fr">FR</button><button data-l="es">ES</button></div></div>
   <p data-t="sous_titre"></p>
-  <nav><button data-v="accueil" aria-pressed="true" data-t="nav_accueil"></button><button data-v="port" data-t="nav_port"></button><button data-v="eco" data-t="nav_eco"></button><button data-v="marche" data-t="nav_marche"></button><button data-v="releve" data-t="nav_releve"></button><button data-v="histo" data-t="nav_histo"></button><button data-v="valo" data-t="nav_valo"></button><button data-v="test" data-t="nav_test"></button><button data-v="news" data-t="nav_news"></button></nav>
+  <nav><button data-v="accueil" aria-pressed="true" data-t="nav_accueil"></button><button data-v="port" data-t="nav_port"></button><button data-v="eco" data-t="nav_eco"></button><button data-v="marche" data-g="marche" data-t="nav_marche"></button><button data-v="releve" data-g="baisses" data-t="nav_baisses"></button></nav>
 </div></header>
 <main class="band"><div class="wrap">
   <div class="alerte" id="alerte-donnees" hidden></div>
@@ -83,7 +83,8 @@ a.tk{color:inherit;text-decoration:underline;text-decoration-color:var(--sky);te
     <span class="mut" id="maj"></span>
   </div>
 
-  <section id="v-accueil"><div id="accueil"></div></section>
+  <div class="seg" id="sous-nav" hidden style="margin-bottom:12px"></div>
+  <section id="v-accueil"><div id="accueil"></div><div id="journal"></div></section>
 
   <section id="v-marche" hidden>
     <div class="seg wrapseg" id="region"><button data-r="us" aria-pressed="true" data-t="usa"></button><button data-r="eu" data-t="europe"></button></div>
@@ -196,17 +197,18 @@ a.tk{color:inherit;text-decoration:underline;text-decoration-color:var(--sky);te
   <p class="mut" style="margin-top:36px" data-t="pied"></p>
 </div></main>
 <script src="lib/lightweight-charts.standalone.production.js"></script>
-<script src="i18n.js?v=20261223o"></script>
-<script src="app.js?v=20261223o"></script>
-<script src="portefeuille.js?v=20261223o"></script>
-<script src="fiche.js?v=20261223o"></script>
-<script src="cours.js?v=20261223o"></script>
-<script src="cdr.js?v=20261223o"></script>
-<script src="alertes.js?v=20261223o"></script>
-<script src="econometrie.js?v=20261223o"></script>
-<script src="accueil.js?v=20261223o"></script>
-<script src="rappels.js?v=20261223o"></script>
-<script src="modele.js?v=20261223o"></script>
-<p class="mut" style="text-align:center;font-size:12px;margin:24px 0">Version 20261223o · <a href="https://github.com/olivierqc1/Finance/blob/main/CORRECTIONS.md" target="_blank" rel="noopener">Journal des corrections</a></p>
+<script src="i18n.js?v=20261223p"></script>
+<script src="app.js?v=20261223p"></script>
+<script src="portefeuille.js?v=20261223p"></script>
+<script src="fiche.js?v=20261223p"></script>
+<script src="cours.js?v=20261223p"></script>
+<script src="cdr.js?v=20261223p"></script>
+<script src="alertes.js?v=20261223p"></script>
+<script src="econometrie.js?v=20261223p"></script>
+<script src="accueil.js?v=20261223p"></script>
+<script src="rappels.js?v=20261223p"></script>
+<script src="journal.js?v=20261223p"></script>
+<script src="modele.js?v=20261223p"></script>
+<p class="mut" style="text-align:center;font-size:12px;margin:24px 0">Version 20261223p · <a href="https://github.com/olivierqc1/Finance/blob/main/CORRECTIONS.md" target="_blank" rel="noopener">Journal des corrections</a></p>
 </body>
 </html>

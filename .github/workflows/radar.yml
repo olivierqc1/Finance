@@ -70,6 +70,13 @@ jobs:
         continue-on-error: true
         run: python verification.py
 
+      - name: Actualités des ★ et test des signaux de cours
+        id: actus
+        continue-on-error: true
+        run: |
+          python actus.py
+          python signaux.py
+
       - name: Mémoire par titre (archive et vérification des prédictions)
         id: memoire
         continue-on-error: true

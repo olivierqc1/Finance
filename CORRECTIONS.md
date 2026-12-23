@@ -7,6 +7,16 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-23
 
+**Comparables jugés avec le mauvais ratio selon le métier**
+- Pourquoi : le P/E d'une foncière est faussé par l'amortissement des immeubles, une banque se compare à ROE égal, un logiciel à croissance et marge égales.
+- Correction : `industrie.py` choisit le multiple selon le métier.
+
+**« Une baisse est une occasion » n'était pas vérifié**
+- `signaux.py` : sur 10 ans, à risque de marché égal, acheter ce qui a beaucoup baissé n'a pas rapporté de façon significative. L'app le dit maintenant dans « Peut-on faire confiance aux prédictions ? ».
+
+**Vue « Tous les comptes » : actions européennes proposées même sans compte qui y donne accès**
+- Correction : l'Europe n'est permise dans cette vue que s'il existe un compte non enregistré (`regles()`).
+
 **Presque aucune action jugée sous-évaluée (signalé par Olivier : « c'est sûr qu'il y en a »)**
 - Constat : sur 797 actions, le potentiel médian du DCF était de −33 % et celui du DDM de −40 %, contre +15 % pour les analystes. Un modèle qui trouve presque tout surévalué est mal calibré.
 - Pourquoi : prime de risque de 5 %, plus haute que la prime implicite de Damodaran (4,4 %) ; croissance finale de 2,5 % face à un taux sans risque de 5 % ; taux américain appliqué aux actions canadiennes et européennes ; DDM appliqué à des entreprises qui rendent l'argent surtout par des rachats. Ensuite, les tests empilés comptaient deux ou trois fois le même pessimisme (DCF, DCF inversé à 20 %, contrôle, DCF prudent), et le test « α passé négatif » refusait les titres justement parce qu'ils avaient baissé.

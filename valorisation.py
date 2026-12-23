@@ -37,6 +37,8 @@ import yfinance as yf
 
 from radar import univers_europe, univers_sp500
 from univers_canada import univers_canada
+import industrie
+import verdict
 from yahoo import rendement_dividende, telecharger_robuste
 
 # Secteurs Yahoo (Europe) -> mêmes libellés que les secteurs GICS du S&P 500
@@ -128,6 +130,7 @@ def lire_taux(rf_usd: float) -> dict[str, float]:
 
 
 BETA_MIN = 0.8                         # un β très bas gonfle la valeur terminale ; Damodaran situe le β de long terme entre 0,8 et 1,2
+BRUTS: list[pd.DataFrame] = []         # ratios Yahoo de tous les marchés, pour industrie.py
 TAUX: dict[str, float] = {}            # rempli par main()
 CYCLIQUES = ("Énergie", "Matériaux")   # le flux d'une année de prix élevés ne se prolonge pas en croissance
 
@@ -249,6 +252,8 @@ def ligne(tk: str, i: dict) -> dict:
          "dette": i.get("totalDebt"), "tresorerie": i.get("totalCash"), "devise_fin": i.get("financialCurrency"),
          "distribution": i.get("payoutRatio"),
          "roe": _pct(i.get("returnOnEquity")), "rdt_div": rdt_div_prudent(i),
+         "rev": i.get("totalRevenue"), "ebitda": i.get("ebitda"), "cfo": i.get("operatingCashflow"), "roa": _pct(i.get("returnOnAssets")),
+         "marge_brute": _pct(i.get("grossMargins")), "marge_ebitda": _pct(i.get("ebitdaMargins")),
          "bpa_prevu": i.get("forwardEps"), "actions": i.get("sharesOutstanding"), "ni": i.get("netIncomeToCommon")}
     for cle, (champ, _) in RATIOS.items():
         v = i.get(champ)
@@ -576,6 +581,7 @@ def valoriser(marche: str, cibles: pd.DataFrame, univ: pd.DataFrame, hyp, rapide
 
     comp = ["pe", "pe_prevu", "ve_ebitda", "p_ventes", "p_b", "roe", "rdt_fcf", "rdt_div", "croissance", "marge_op"]
     tous["comparables"] = [groupe_comparables(g, ind) for g, ind in zip(tous["groupe"], tous["industrie"])]
+    BRUTS.append(tous)
     med = tous.groupby("comparables")[comp].median()
     if marche == "Canada":                     # médiane sur moins de 4 sociétés : pas une vraie comparaison
         n = tous.groupby("comparables").size()
@@ -677,6 +683,14 @@ def main():
         print(f"{marche} : {len(cibles)} actions en baisse ; ratios de {len(u)} titres…")
         voulus |= set(u["ticker"])
         lignes += valoriser(marche, cibles, u, hyp, rapides)
+    if BRUTS:
+        try:
+            industrie.appliquer(rapides, pd.concat(BRUTS, ignore_index=True))
+        except Exception as e:                 # les indicateurs par industrie sont un plus : la valorisation continue sans eux
+            print(f"Indicateurs par industrie impossibles ({type(e).__name__} {e})")
+        for v in rapides:
+            pots = list(verdict.methodes(v).values())
+            v["pot"] = round(float(np.median(pots)), 1) if pots else None
     if rapides:
         dossier = os.path.dirname(a.sortie) or "."
         os.makedirs(dossier, exist_ok=True)

@@ -20,6 +20,11 @@ function alerteTxt(a) {
     risque: () => ({ a: pc(p.a), z: pc(p.z), d: fd(p.d) }), derive: () => ({ a: pc(p.a, 0), z: pc(p.z, 0), d: fd(p.d) }) }[a.k];
   return t('al_' + a.k, f ? f() : {});
 }
+// Test sur le passé (signaux.py) : seulement les signaux de cours ; seuil strict |t| ≥ 3 car 18 essais
+let SIG = null;
+const signauxTxt = () => { if (!SIG) return ''; const h = '26';
+  return `<h3 style="font-size:15px;margin:12px 0 4px">${t('si_titre')}</h3><p>${t('si_txt', { n: SIG.titres, d: SIG.debut.slice(0, 4) })}</p>${Object.entries(SIG.signaux).filter(([, x]) => x[h]).sort((a, b) => b[1][h].t - a[1][h].t).map(([k, x]) => { const y = x[h], a = Math.abs(y.t);
+    return `<div style="border-top:1px solid var(--line);padding:6px 0"><b>${t('si_' + k)}</b><br><span class="mut" style="font-size:14px">${(y.m > 0 ? '+' : '−') + nb(Math.abs(y.m), 1)} pt · t = ${nb(y.t, 1)} · ${t(a >= 3 ? 'si_solide' : a >= 2 ? 'si_faible' : 'si_rien')}</span></div>`; }).join('')}${['secteur', 'sommet'].every(k => !(SIG.signaux[k]?.[h]?.t >= 2)) ? `<p style="margin-top:8px">${t('si_lecon')}</p>` : ''}<p class="mut" style="font-size:13px">${t('si_limites')}</p>`; };
 function rendu() {
   if (!z() || $('#v-accueil').hidden) return;
   if (!window.lignesCompte('tous').length) { z().innerHTML = vide(); return; }
@@ -57,7 +62,7 @@ function rendu() {
   const h5 = `<p style="margin-top:0">${t('ac_sim_txt')}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-ac="optimiser">${t('ac_optimiser')}</button><button class="btn sec" data-ac="sim">${t('ac_libre')}</button></div>`;
   // fiabilité des prédictions
   const q = MEMO?.qualite || {}, h = Object.keys(q)[0];
-  const h6 = !MEMO ? '' : `<details class="aide"><summary>${t('ac_fiab')}</summary><p>${h ? Object.entries(q[h]).map(([m, x]) => t('ac_fiab_l', { m: t('ac_m_' + m), ic: nb(x.ic, 2), h: +h, v: t(x.t == null || Math.abs(x.t) < 2 ? 'ac_fiab_ns' : x.ic > 0 ? 'ac_fiab_oui' : 'ac_fiab_non') })).join('<br>') : t('ac_fiab_attente', { n: Object.keys(MEMO.t).length, d: fd(MEMO.premiere_mesure) })}</p></details>`;
+  const h6 = !MEMO ? '' : `<details class="aide"><summary>${t('ac_fiab')}</summary><p>${h ? Object.entries(q[h]).map(([m, x]) => t('ac_fiab_l', { m: t('ac_m_' + m), ic: nb(x.ic, 2), h: +h, v: t(x.t == null || Math.abs(x.t) < 2 ? 'ac_fiab_ns' : x.ic > 0 ? 'ac_fiab_oui' : 'ac_fiab_non') })).join('<br>') : t('ac_fiab_attente', { n: Object.keys(MEMO.t).length, d: fd(MEMO.premiere_mesure) })}</p>${signauxTxt()}</details>`;
   // mes règles : appliquées à toutes les idées et à l'optimiseur, pour le compte choisi
   const r = window.SIMU.regles(), coche = k => `<label class="chk" style="display:flex;min-height:36px"><input type="checkbox" data-regle="${k}" ${r[k] ? 'checked' : ''}> ${t('rg_' + k)}</label>`, choixR = (k, l, v) => `<label class="chk" style="display:flex;justify-content:space-between;margin:8px 0">${t('rg_' + k)} <select data-regle="${k}">${l.map(([x, n]) => `<option value="${x}" ${String(x) === String(v) ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
   const h0 = `<details class="aide" id="ac-regles"${REGLES ? ' open' : ''}><summary>${t('rg_titre', { c: t('cpt_' + S.compte) })}</summary><p>${t('rg_txt')}</p><b>${t('rg_bourses')}</b>${['ca', 'ny', 'eu'].map(coche).join('')}
@@ -76,6 +81,7 @@ document.addEventListener('change', e => { const k = e.target.dataset?.regle; if
 document.addEventListener('simu', () => { S = window.SIMU.lire(); CHARGE = true; rendu(); });
 document.addEventListener('vue', e => { if (e.detail === 'accueil') rendu(); });
 document.addEventListener('langue', () => setTimeout(rendu, 0));
+chargerJSON('signaux.json').then(x => { SIG = x?.signaux ? x : null; rendu(); }).catch(() => {});
 chargerJSON('memoire.json').then(m => { MEMO = m; rendu(); }).catch(() => {});
 rendu();
 })();

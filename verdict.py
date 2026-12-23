@@ -98,6 +98,17 @@ def commenter(v: dict, evt: bool = False) -> dict[str, list]:
             a(contre, "peu_avis", v["an_n"])
     if v.get("base") == "revision":
         a(contre, "revision")
+    if v.get("mat"):
+        a(contre, "petrole" if v["mat"][0] == "USO" else "or", v["mat"][1] * 10)
+    if v.get("elan") is not None and v["elan"] >= 80:
+        a(pour, "elan", 100 - v["elan"])
+    elif v.get("elan") is not None and v["elan"] <= 20:
+        a(contre, "elan", v["elan"])
+    s = (v.get("indus") or {}).get("score")
+    if s is not None and s >= 60:
+        a(pour, "indus", s)
+    elif s is not None and s <= 35:
+        a(contre, "indus", s)
     if v.get("corr_s") is not None:
         if v["corr_s"] >= 0.6:
             a(pour, "corr", v["corr_s"])

@@ -23,7 +23,7 @@ import pandas as pd
 
 METHODES = ["pot", "fcfe", "comp", "analystes", "ddm", "ctrl"]
 COLONNES = ["date", "t", "prix", "pot", "fcfe", "ddm", "analystes", "an_n", "decote", "inverse", "ctrl", "ctrl_recent", "base",
-            "comp", "note", "corr_s", "etoile", "rates", "avis"]
+            "comp", "note", "corr_s", "etoile", "rates", "avis", "indus"]
 HORIZONS = [13, 26, 52]
 
 
@@ -40,7 +40,7 @@ def photo(titres: list[dict], cours: dict, jour: str) -> pd.DataFrame:
         c = v.get("ctrl") or {}
         l.append({"date": jour, "t": v["t"], "prix": dernier(cours.get(v["t"])), **{k: v.get(k) for k in ("pot", "fcfe", "ddm", "analystes", "an_n", "decote", "inverse", "base")},
                   "ctrl": c.get("pot"), "ctrl_recent": c.get("pot_recent"),
-                  "comp": v.get("comp"), "note": v.get("note"), "corr_s": v.get("corr_s"),
+                  "comp": v.get("comp"), "note": v.get("note"), "corr_s": v.get("corr_s"), "indus": (v.get("indus") or {}).get("score"),
                   "etoile": None if v.get("rates") is None else int(not v["rates"]), "rates": " ".join(v.get("rates") or []),
                   "avis": " ".join(s + ":".join(map(str, x)) for s, k in (("+", "pour"), ("-", "contre")) for x in (v.get("avis") or {}).get(k, []))})
     return pd.DataFrame(l, columns=COLONNES)

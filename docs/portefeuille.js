@@ -184,11 +184,20 @@ $('#p-cash-form').addEventListener('submit', e => { e.preventDefault(); const c 
   etat.cash = { ...(etat.cash || {}) }; if (m > 0) etat.cash[c] = { m, d: $('#p-cash-d').value }; else delete etat.cash[c]; ecrire(); rendu(); });
 $('#p-vue').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; etat.vue = b.dataset.c; if (b.dataset.c !== 'tous') $('#p-compte').value = b.dataset.c; ecrire(); rendu(); });
 $('#p-base').addEventListener('change', () => { etat.base = $('#p-base').value; ecrire(); rendu(); });
-$('#p-exp').addEventListener('click', () => { const s = JSON.stringify(etat); $('#p-zone').hidden = false; $('#p-json').value = s;
+// Export : positions, liquidités et journal des décisions
+window.exportPortefeuille = () => JSON.stringify({ ...etat, ...(window.journal ? { journal: window.journal.lire() } : {}) });
+// Achat (montant > 0) ou vente (< 0) noté dans le journal : quantité et liquidités du compte mises à jour au dernier cours
+window.majPosition = (c, tk, montant, dev) => { etat = lire(); const px = dernier(enBase(P.cours[tk], fiche(tk).d, dev))[0]; if (!(px > 0)) return;
+  const l = etat.lignes.find(x => x.t === tk && compteDe(x) === c), q = (l ? l.q : 0) + montant / px;
+  if (q * px < 1) etat.lignes = etat.lignes.filter(x => x !== l); else if (l) l.q = +q.toFixed(4); else etat.lignes.push({ t: tk, q: +q.toFixed(4), c, pr: +dernier(P.cours[tk])[0].toFixed(4) });
+  const k = (etat.cash || {})[c], i = P.dates.length - 1; if (k || montant < 0) { const d = k?.d || dev, m = (k?.m || 0) - montant * usdPar(dev, i) / usdPar(d, i); etat.cash = { ...(etat.cash || {}) }; if (m > 0.5) etat.cash[c] = { m: Math.round(m * 100) / 100, d }; else delete etat.cash[c]; }
+  ecrire(); rendu(); };
+$('#p-exp').addEventListener('click', () => { const s = window.exportPortefeuille(); window.journal?.sauve(); $('#p-zone').hidden = false; $('#p-json').value = s;
   (navigator.clipboard ? navigator.clipboard.writeText(s) : Promise.reject()).then(() => msg(t('copie'))).catch(() => { $('#p-json').select(); }); });
 $('#p-imp').addEventListener('click', () => { $('#p-zone').hidden = false; $('#p-json').value = ''; $('#p-json').focus(); });
 $('#p-ok').addEventListener('click', () => { try { const e = JSON.parse($('#p-json').value); if (!Array.isArray(e.lignes)) throw 0;
   etat = { base: ['EUR', 'CAD', 'USD'].includes(e.base) ? e.base : 'EUR', ...(e.cash && typeof e.cash === 'object' ? { cash: e.cash } : {}), lignes: e.lignes.filter(l => l && typeof l.t === 'string' && l.q > 0).map(l => ({ t: l.t, q: +l.q, c: COMPTES.includes(l.c) ? l.c : 'celiapp', ...(l.pr > 0 ? { pr: +l.pr } : {}), ...(l.x === true ? { x: true } : l.x === false ? { x: false } : {}) })) };
+  if (e.journal && window.journal) window.journal.importer(e.journal);
   ecrire(); $('#p-zone').hidden = true; msg(t('import_ok')); rendu(); } catch (err) { msg(t('import_err'), true); } });
 $('#p-ex').addEventListener('click', () => { etat = { base: 'EUR', lignes: [{ t: 'VFV.TO', q: 40 }, { t: 'SAN.MC', q: 300 }, { t: 'ITX.MC', q: 40 }, { t: 'IBE.MC', q: 100 }, { t: 'ASML.AS', q: 3 }, { t: 'INTU', q: 4 }, { t: 'LULU', q: 10 }, { t: 'IWDA.AS', q: 30 }].filter(l => P && P.cours[l.t]) }; ecrire(); rendu(); });
 $('#p-vider').addEventListener('click', () => { if (confirm(t('confirmer_vider'))) { etat = { base: etat.base, ...(etat.cash ? { cash: etat.cash } : {}), lignes: etat.lignes.filter(l => vueCompte() !== 'tous' && compteDe(l) !== vueCompte()) }; ecrire(); rendu(); } });

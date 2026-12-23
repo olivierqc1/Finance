@@ -95,7 +95,8 @@ function cadre(xs, ys, corps, ex, ey) { const x0 = Math.min(...xs), x1 = Math.ma
 function rendu() {
   if (!z() || $('#v-modele').hidden || !TK) return;
   const d = window.SIMU && window.SIMU.modele(TK);
-  if (!d) { z().innerHTML = `<div class="panel"><p>${t(window.lignesCompte('tous').length ? 'gr_attente' : 'sm_vide')}</p></div>`; return; }
+  const eva = TK === 'portefeuille' ? '' : window.SIMU?.evaluation(TK) || '';
+  if (!d) { z().innerHTML = `${eva ? `<h2 style="margin:0 0 12px">${esc(TK)}</h2>` : ''}${eva}<div class="panel"><p>${t(window.lignesCompte('tous').length ? 'gr_attente' : 'sm_vide')}</p></div>`; return; }
   const cols = APT ? d.cols : [d.cols[0]], noms = APT ? d.noms : [d.noms[0]], m = MODELE.mco(d.y, cols, HAC), nom = TK === 'portefeuille' ? t('gr_port_t') : `${esc(TK)} <span class="mut">${esc(d.nom || '')}</span>`;
   if (!m) { z().innerHTML = `<div class="panel"><p>${t('gr_impossible')}</p></div>`; return; }
   const T = MODELE.tests(d.y, cols), V = MODELE.vif(cols), m1 = MODELE.mco(d.y, [d.cols[0]], HAC), vol = m.sy * Math.sqrt(52);
@@ -103,8 +104,10 @@ function rendu() {
   const an = v => d.dates[Math.round(v)]?.slice(0, 7) || '', idx0 = d.y.map((_, i) => i), rb = MODELE.glissant(d.y, d.cols[0]), rv = rb.map((v, i) => [i, v]).filter(x => x[1] != null), s2 = 2 * m.ser;
   const poly = (l, X, Y, c) => `<polyline points="${l.map(([a, b]) => `${X(a).toFixed(1)},${Y(b).toFixed(1)}`).join(' ')}" fill="none" stroke="var(${c})" stroke-width="1.5"/>`;
   const seg = (id, l, v) => `<div class="seg" style="margin:6px 0">${l.map(([k, n]) => `<button data-gr="${id}:${k}" aria-pressed="${v === !!k}">${n}</button>`).join('')}</div>`;
-  z().innerHTML = `<div class="panel" style="margin-bottom:16px"><h2 style="margin:0 0 8px">${t('gr_titre')} : ${nom}</h2>
-      <label class="chk">${t('at_choisir')} <select id="gr-sel">${d.liste.map(x => `<option value="${esc(x)}" ${x === TK ? 'selected' : ''}>${x === 'portefeuille' ? t('gr_port_t') : esc(x)}</option>`).join('')}</select></label>
+  z().innerHTML = `<h2 style="margin:0 0 8px">${nom}</h2><label class="chk" style="margin-bottom:8px">${t('at_choisir')} <select id="gr-sel">${d.liste.map(x => `<option value="${esc(x)}" ${x === TK ? 'selected' : ''}>${x === 'portefeuille' ? t('gr_port_t') : esc(x)}</option>`).join('')}</select></label>
+    <form id="gr-form" style="display:flex;gap:8px;margin-bottom:8px"><input type="text" id="gr-t" list="p-liste" placeholder="${t('gr_autre')}" aria-label="${t('gr_autre')}" autocomplete="off" style="flex:1 1 auto;min-width:0;font:inherit;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit"><button class="btn sec" type="submit">→</button></form>
+    <div class="seg" style="margin:4px 0 12px">${[...(eva ? [['e-calc', 'gr_n_eval']] : []), ['gr-reg', 'gr_n_reg'], ['gr-tests', 'gr_n_tests'], ...(eva ? [['e-moment', 'gr_n_moment'], ['e-attrib', 'gr_n_attrib']] : [])].map(([id, k]) => `<button data-gr="aller:${id}">${t(k)}</button>`).join('')}</div>
+    ${eva}<div class="panel" id="gr-reg" style="margin-bottom:16px"><h2 style="margin:0 0 8px;font-size:18px">${t('gr_titre')}</h2>
       <p>${t('gr_l1', { s: pc1(vol), b: nb(m1.b[1], 2), m: nb(m1.r2 * 100, 0), r: nb(100 - m1.r2 * 100, 0), ref: esc(d.ref) })}</p>
       <p>${t(m1.p[0] < 0.05 ? (m1.b[0] > 0 ? 'gr_a_pos' : 'gr_a_neg') : 'gr_a_ns', { a: pc1(m1.b[0] * 52), p: pe(m1.p[0]) })}</p>
       ${APT ? (sig.length ? `<b>${t('gr_fact')}</b><ul style="margin:4px 0;padding-inline-start:1.2em">${sig.map(x => `<li><b>${t('f_' + x.n)}</b> (β = ${nb(x.b, 2)}, ${pe(x.p)}) : ${t('fx_' + x.n + (x.b > 0 ? '_pos' : '_neg'))}</li>`).join('')}</ul>` : `<p>${t('gr_fact_non')}</p>`) : ''}
@@ -115,25 +118,28 @@ function rendu() {
       <p class="mut" style="font-size:13px;margin:0 0 8px">${t('gr_legende')}</p><p style="margin:0 0 10px"><button class="lien" data-gr="rappels">${t('gr_rappels_btn')}</button></p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" data-gr="copier">${t('gr_copier')}</button><button class="btn sec" data-gr="csv">${t('gr_csv')}</button><button class="btn sec" data-gr="inp">${t('gr_inp')}</button></div><p class="mut" style="font-size:13px;margin:8px 0 0">${t('gr_export')}</p></div>
     ${rappels(d, m, noms)}
-    <div class="panel" style="margin-bottom:16px"><h2 style="margin:0 0 6px;font-size:18px">${t('gr_tests')}</h2>
+    <div class="panel" id="gr-tests" style="margin-bottom:16px"><h2 style="margin:0 0 6px;font-size:18px">${t('gr_tests')}</h2>
       ${T.map(x => `<div style="border-top:1px solid var(--line);padding:8px 0"><b>${t('gr_' + x.c)}</b> <span class="mut n">${x.s} = ${nb(x.v, 2)} · ${pe(x.p)}</span><br><span class="${x.p < 0.05 ? '' : 'pos'}">${x.p < 0.05 ? '⚠' : '✓'} ${t('gr_' + x.c + (x.p < 0.05 ? '_non' : '_oui'), { d: x.coupe ? d.dates[x.coupe] : '' })}</span></div>`).join('')}
       ${V.length ? `<div style="border-top:1px solid var(--line);padding:8px 0"><b>${t('gr_vif')}</b> <span class="mut n">max. ${nb(Math.max(...V), 1)}</span><br>${(l => l.length ? `⚠ ${t('gr_vif_non', { l: l.map(i => t('f_' + noms[i])).join(', ') })}` : `<span class="pos">✓ ${t('gr_vif_oui')}</span>`)(V.map((v, i) => v > 10 ? i : -1).filter(i => i >= 0))}</div>` : ''}</div>
     <div class="panel" style="margin-bottom:16px"><h2 style="margin:0 0 6px;font-size:18px">${t('gr_graphes')}</h2>
       <h3 style="font-size:15px;margin:10px 0 2px">${t('gr_g1')}</h3>${cadre(d.cols[0], d.y, (X, Y, a, b) => d.y.map((v, i) => `<circle cx="${X(d.cols[0][i]).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="2" fill="var(--sky)" opacity=".6"/>`).join('') + poly([a, b].map(v => [v, m1.b[0] + m1.b[1] * v]), X, Y, '--or'), v => nb(v * 100, 0) + ' %', v => nb(v * 100, 0) + ' %')}<p class="mut" style="font-size:13px;margin:0">${t('gr_g1_d', { b: nb(m1.b[1], 2) })}</p>
       <h3 style="font-size:15px;margin:14px 0 2px">${t('gr_g2')}</h3>${rv.length > 10 ? cadre(rv.map(x => x[0]), [...rv.map(x => x[1]), m1.b[1]], (X, Y, a, b) => poly(rv, X, Y, '--sky') + `<line x1="${X(a)}" x2="${X(b)}" y1="${Y(m1.b[1])}" y2="${Y(m1.b[1])}" stroke="var(--or)" stroke-dasharray="4 4"/>`, an, v => nb(v, 1)) : ''}<p class="mut" style="font-size:13px;margin:0">${t('gr_g2_d')}</p>
       <h3 style="font-size:15px;margin:14px 0 2px">${t('gr_g3')}</h3>${cadre(idx0, [...m.e, s2, -s2], (X, Y, a, b) => `<rect x="${X(a)}" y="${Y(s2)}" width="${X(b) - X(a)}" height="${Y(-s2) - Y(s2)}" fill="var(--mut)" opacity=".12"/>` + poly(m.e.map((v, i) => [i, v]), X, Y, '--sky'), an, v => nb(v * 100, 0) + ' %')}<p class="mut" style="font-size:13px;margin:0">${t('gr_g3_d')} ${(l => l.map(i => `${d.dates[i]} (${nb(m.e[i] * 100, 1)} %)`).join(', '))(idx0.slice().sort((a, b) => Math.abs(m.e[b]) - Math.abs(m.e[a])).slice(0, 3))}.</p></div>
-    <p class="alerte">${t('gr_note')}</p>`;
+    ${eva ? window.SIMU.recent(TK) : ''}<p class="alerte">${t('gr_note')}</p>`;
   // toute la largeur du tableau doit être visible, étoiles comprises, même sur un petit écran
   const pre = $('#gr-pre'), av = pre.scrollWidth; if (av > pre.clientWidth) pre.style.fontSize = Math.max(8, 10.5 * (pre.clientWidth - 12) / (av - 6)).toFixed(2) + 'px';
 }
 const charger = (nom, txt) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain' })); a.download = nom; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
 window.ouvrirModele = tk => { TK = tk; rendu(); };
 $('#modele').addEventListener('click', e => { const b = e.target.closest('[data-gr]'); if (!b) return; const [k, v] = b.dataset.gr.split(':');
+  if (k === 'aller') { document.getElementById(v)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   if (k === 'rappels') { $('#gr-rappels').scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   if (k === 'apt') APT = v === '1'; else if (k === 'hac') HAC = v === '1'; else { const d = window.SIMU.modele(TK), n = MODELE.nomVar(TK);
     if (k === 'csv') charger(n + '.csv', MODELE.csv(d)); else if (k === 'inp') charger(n + '.inp', MODELE.script(d, APT ? d.noms : [d.noms[0]], MODELE.mco(d.y, [d.cols[0]]).L));
     else navigator.clipboard?.writeText($('#gr-pre').textContent).then(() => { b.textContent = t('gr_copie'); }).catch(() => {}); return; }
   rendu(); });
+$('#modele').addEventListener('click', e => { const b = e.target.closest('#e-horizon [data-h]'); if (!b) return; const y = scrollY; window.SIMU.recent(TK, +b.dataset.h); rendu(); scrollTo({ top: y }); });
+$('#modele').addEventListener('submit', e => { e.preventDefault(); const v = $('#gr-t').value.split(' — ')[0].trim().toUpperCase(); if (window.SIMU?.devise(v)) location.hash = '#modele/' + encodeURIComponent(v); else { $('#gr-t').value = ''; $('#gr-t').placeholder = t('inconnu'); } });
 $('#modele').addEventListener('change', e => { if (e.target.id === 'gr-sel') location.hash = '#modele/' + encodeURIComponent(e.target.value); });
 $('#gr-retour').addEventListener('click', () => history.length > 1 ? history.back() : (location.hash = ''));
 document.addEventListener('simu', rendu); document.addEventListener('langue', () => setTimeout(rendu, 0));

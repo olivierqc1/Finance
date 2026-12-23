@@ -189,6 +189,38 @@ def liens_secteur(titres: list[dict], cours: dict, n: int = 156) -> None:
 SEC_REFUS = []            # la SEC refuse les accès de certains hébergeurs (403) : on n'insiste pas
 
 
+def matieres_elan(titres: list[dict], cours: dict, spy: list, n: int = 156) -> None:
+    """Sensibilité au pétrole (énergie) ou à l'or (mines d'or) à marché égal, et élan : rang dans son marché du rendement
+    de 52 à 4 semaines en arrière, seul signal de cours qui ressort de signaux.py."""
+    rend = lambda c: pd.Series(c, dtype=float).tail(n + 1).pct_change(fill_method=None).replace([np.inf, -np.inf], np.nan)
+    m, r12 = rend(spy), {}
+    for v in titres:
+        v.pop("mat", None), v.pop("elan", None)
+        c = cours.get(v["t"])
+        if not c:
+            continue
+        if c[-5] and c[-53]:
+            r12.setdefault(marche_de(v["t"]), {})[v["t"]] = c[-5] / c[-53] - 1
+        f = (v.get("indus") or {}).get("f")
+        ref = "USO" if f == "energie" else "GLD" if f == "mines" else None
+        if ref and cours.get(ref):
+            d = pd.DataFrame({"y": rend(c), "m": m, "x": rend(cours[ref])}).dropna()
+            if len(d) < 100:
+                continue
+            X = np.column_stack([np.ones(len(d)), d["m"], d["x"]])
+            b, *_ = np.linalg.lstsq(X, d["y"].to_numpy(), rcond=None)
+            e = d["y"].to_numpy() - X @ b
+            q = np.linalg.inv(X.T @ X)
+            se = np.sqrt((q @ (X.T * e ** 2) @ X @ q)[2, 2])          # écarts-types robustes de White
+            if se > 0 and abs(b[2] / se) >= 2:
+                v["mat"] = [ref, round(float(b[2]), 2), round(float(b[2] / se), 1)]
+    rangs = {k: pd.Series(x).rank(pct=True) for k, x in r12.items() if len(x) >= 20}
+    for v in titres:
+        x = rangs.get(marche_de(v["t"]), {}).get(v["t"])
+        if x is not None:
+            v["elan"] = round(float(x) * 100)
+
+
 def lire_sec(cik: int) -> dict | None:
     if SEC_REFUS:
         return None
@@ -269,6 +301,7 @@ def main():
         if v["t"] in ("INTU", "PFE", "CRM", "GIB-A.TO", "BCE.TO", "ABX.TO") or v["t"] in voulus:
             print(v["t"], "app", v["fcfe"], "contrôle", {x: y for x, y in v["ctrl"].items() if x not in ("ans", "url")}, v["calc"])
     liens_secteur(D["titres"], P["cours"])
+    matieres_elan(D["titres"], P["cours"], spy)
     try:
         with open(os.path.join(a.dossier, "evenements.json"), encoding="utf-8") as fh:
             evenements = json.load(fh)

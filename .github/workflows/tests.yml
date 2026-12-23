@@ -26,4 +26,4 @@ jobs:
       - name: Syntaxe JavaScript du site
         run: for f in docs/*.js; do node --check "$f"; done
       - name: Tests des calculs JavaScript (économétrie)
-        run: node tests/test_econometrie.mjs && node tests/test_alertes.mjs && node tests/test_modele.mjs
+        run: node tests/test_econometrie.mjs && node tests/test_alertes.mjs && node tests/test_modele.mjs && node tests/test_journal.mjs

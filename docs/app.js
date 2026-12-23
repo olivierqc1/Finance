@@ -18,12 +18,17 @@ let D = null, V = null, M = null, B = null, CALE = null, SY = null, tMkt = 'S&P 
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while (p = p.previousElementSibling) i++; c.dataset.l = c.closest('table').querySelector('thead tr').cells[i]?.textContent || ''; } })
   .observe(document.body, { childList: true, subtree: true });
 
+// Vues regroupées sous un même onglet
+const GROUPES = { marche: ['marche', 'news'], baisses: ['releve', 'histo', 'valo', 'test'] };
+function sousNav() { const l = Object.values(GROUPES).find(l => l.includes(VUE)); $('#sous-nav').hidden = !l;
+  if (l) $('#sous-nav').innerHTML = l.map(k => `<button data-v="${k}" aria-pressed="${k === VUE}">${t('nav_' + k)}</button>`).join(''); }
 function vue(v, garderHash) {
   const detail = v === 'fiche' || v === 'modele';          // pages ouvertes par un lien : on revient d'où on vient, au même endroit
   if (!detail) AVANT = v; else if (VUE !== 'fiche' && VUE !== 'modele') POS = scrollY;
   VUE = v;
   if (!garderHash && /^#(fiche|modele)\//.test(location.hash)) history.replaceState(null, '', location.pathname);
-  document.querySelectorAll('nav button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v));
+  document.querySelectorAll('nav button').forEach(x => x.setAttribute('aria-pressed', x.dataset.g ? GROUPES[x.dataset.g].includes(v) : x.dataset.v === v));
+  sousNav();
   for (const k of ['accueil', 'marche', 'releve', 'histo', 'valo', 'test', 'port', 'eco', 'news', 'fiche', 'modele']) $('#v-' + k).hidden = k !== v;
   $('#filtres').hidden = !['releve', 'histo'].includes(v); $('#date').hidden = v !== 'releve';
   if (v === 'marche') graphe();
@@ -188,6 +193,8 @@ function toutRedessiner() { appliquerTextes(); marche(); creuser(); calendrier()
 
 // ------------------------------------------------------------ Événements et chargement
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => vue(b.dataset.v)));
+$('#sous-nav').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) vue(b.dataset.v); });
+document.addEventListener('langue', () => setTimeout(sousNav, 0));
 document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { if (b.dataset.go === 'releve') $('#marche').value = region === 'us' ? 'S&P 500' : 'Europe'; releve(); histo(); vue(b.dataset.go); }));
 document.querySelectorAll('#langue button').forEach(b => b.addEventListener('click', () => changerLangue(b.dataset.l)));
 document.addEventListener('langue', toutRedessiner);
