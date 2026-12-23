@@ -780,7 +780,7 @@ date,t,prix,pot,fcfe,ddm,analystes,an_n,decote,inverse,ctrl,ctrl_recent,base,com
 2026-12-23,WPM.TO,191.59,-13.8,,,25.5,7.0,106.2,,,,historique,-53.0,1.3,0.87,0.0,cher sans_dcf pot,+analystes:26.0 +indus:79.0 +corr:0.87 -cyclique -cher:106.0 -or:16.0,79.0
 2026-12-23,WRB,73.87,-9.9,,,-4.5,17.0,19.6,,,,revision,-15.4,3.4,0.68,0.0,cher pot,+corr:0.68 -cher:20.0 -tiedes:-4.5 -revision,47.0
 2026-12-23,WSM,175.41,9.4,-26.2,,37.6,21.0,3.5,-32.8,,,historique,9.4,2.1,0.57,0.0,cher pot ctrl_absent inverse,+analystes:38.0 +indus:77.0 -cher:3.5 -inverse:33.0,77.0
-2026-12-23,WSP.TO,203.95,27.4,137.0,,35.8,14.0,-19.0,41.0,54.9,104.7,historique,19.0,1.4,0.57,0.0,evt,+decote:19.0 +analystes:36.0 -evt -elan:8.0,54.0
+2026-12-23,WSP.TO,203.95,35.8,137.0,,35.8,14.0,-19.0,41.0,54.9,104.7,historique,19.0,1.4,0.57,1.0,,+decote:19.0 +ctrl:55.0 +inverse:41.0 +analystes:36.0 -instable -elan:8.0,54.0
 2026-12-23,WST,378.66,-47.0,-73.6,,22.2,16.0,92.4,-78.7,,,historique,-47.0,1.3,0.39,0.0,cher pot ctrl_absent inverse,+analystes:22.0 +elan:18.0 +indus:80.0 -cher:92.0 -inverse:79.0,80.0
 2026-12-23,WTW,349.7,-7.3,,,10.6,19.0,58.7,,,,historique,-25.1,1.8,0.63,0.0,cher pot,+indus:72.0 +corr:0.63 -cher:59.0,72.0
 2026-12-23,WY,18.87,-17.8,-54.6,-1.8,40.0,11.0,-9.3,-63.0,,,revision,-33.7,1.5,0.65,0.0,pot ctrl_absent inverse,+decote:9.0 +analystes:40.0 +corr:0.65 -inverse:63.0 -ddm:-1.8 -revision -elan:19.0 -indus:26.0,26.0
