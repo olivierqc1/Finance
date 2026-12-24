@@ -1343,7 +1343,7 @@ window.SIMU = {
     const lignes = U.map((u, i) => ({ t: u.tk, w: u.a, risque: w0[i] * Sw[i] / (q0.s * q0.s), cours: P.cours[u.tk], action: !u.fnb, tenu: u.tenu, vol: Math.sqrt(S[i][i]), b: u.bm })).filter(l => l.tenu);
     const rp = U[0].r.map((_, k) => U.reduce((a, u, i) => a + w0[i] * u.r[k], 0)), an = Math.sqrt(52), comptes = ['celiapp', 'celi', 'reer', 'nonreg'].filter(c => window.lignesCompte(c).length);
     const pts = simOptimiser({ vendre: true, ordre: [], auto: true, actions: false, but: 'sharpe', sansObjectif: true })?.pts || [], a = pts.filter(q => q.s <= q0.s + 5e-4), b = pts.filter(q => q.r >= q0.r - 5e-5);
-    return { compte: opt.compte || 'tous', comptes, base, T0, cash, rf, q0, lignes, beta: simBeta(0, w0), r2: ECO.mco(rp, SIM.M).r2, facteurs: cles.map((k, j) => ({ k, b: simBeta(j, w0), r: fac[j].slice(-4).reduce((x, v) => x * (1 + v), 1) - 1 })),
+    return { compte: opt.compte || 'tous', signature: window.lignesCompte(opt.compte || 'tous').map(l => l.t + ':' + l.q).sort().join(' '), comptes, base, T0, cash, rf, q0, lignes, beta: simBeta(0, w0), r2: ECO.mco(rp, SIM.M).r2, facteurs: cles.map((k, j) => ({ k, b: simBeta(j, w0), r: fac[j].slice(-4).reduce((x, v) => x * (1 + v), 1) - 1 })),
       vol: { court: ECO.ecart(rp.slice(-13)) * an, long: ECO.ecart(rp) * an }, front: { dr: Math.max(0, ...a.map(q => q.r - q0.r)), ds: Math.max(0, ...b.map(q => q0.s - q.s)) },
       options: O.map(o => ({ ...o, nom: idx.get(o.tk)?.n, action: !U.find(u => u.tk === o.tk).fnb, resume: U.find(u => u.tk === o.tk).fnb ? '' : resumeAction(VU.get(o.tk)), m: o.dose * T1 })), valo: VU, resultats: CAL_ECO, evenements: EVT }; },
   devise: tk => idx?.get(tk) ? deviseA(tk) : null,

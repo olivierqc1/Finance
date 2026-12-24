@@ -26,7 +26,7 @@ TITRES_CANADA = {
         "AC.TO": "Air Canada", "BBD-B.TO": "Bombardier", "ATRL.TO": "AtkinsRéalis", "FTT.TO": "Finning", "GFL.TO": "GFL",
         "RBA.TO": "RB Global", "EFN.TO": "Element Fleet"},
     "Techno": {
-        "SHOP.TO": "Shopify", "CSU.TO": "Constellation Software", "GIB-A.TO": "CGI", "OTEX.TO": "OpenText",
+        "SHOP.TO": "Shopify", "CSU.TO": "Constellation Software", "GIB-A.TO": "CGI Inc. (symbole GIB.A)", "OTEX.TO": "OpenText",
         "DSG.TO": "Descartes", "CLS.TO": "Celestica", "KXS.TO": "Kinaxis"},
     "Conso. de base": {
         "ATD.TO": "Couche-Tard", "L.TO": "Loblaw", "WN.TO": "George Weston", "MRU.TO": "Metro", "EMP-A.TO": "Empire",

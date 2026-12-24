@@ -5,7 +5,7 @@ let S = null, MEMO = null, CHARGE = false, REGLES = false;
 const pc = (v, d = 1) => v == null || isNaN(v) ? '—' : nb(v * 100, d) + ' %', sg = (v, d = 1) => (v >= 0 ? '+' : '−') + nb(Math.abs(v) * 100, d);
 const z = () => $('#accueil'), CR = 'radar-repere';
 const reperes = () => { try { return JSON.parse(localStorage.getItem(CR)) || {}; } catch (e) { return {}; } };
-const garder = () => { try { const r = reperes(); r[S.compte] = { d: new Date().toISOString().slice(0, 10), s: S.q0.s, w: Object.fromEntries(S.lignes.map(l => [l.t, l.w])) }; localStorage.setItem(CR, JSON.stringify(r)); } catch (e) {} };
+const garder = () => { try { const r = reperes(); r[S.compte] = { d: new Date().toISOString().slice(0, 10), s: S.q0.s, p: S.signature, w: Object.fromEntries(S.lignes.map(l => [l.t, l.w])) }; localStorage.setItem(CR, JSON.stringify(r)); } catch (e) {} };
 const panneau = (n, titre, corps, id = '') => `<div class="panel" style="margin-bottom:16px"${id ? ` id="${id}"` : ''}><div class="ph"><h2>${n ? `<span class="num">${n}</span> ` : ''}${titre}</h2></div>${corps}</div>`;
 const barre = (nom, v, max, txt, coul) => `<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;font-size:14px"><span>${nom}</span><b class="n">${txt}</b></div><div style="height:8px;border-radius:99px;background:var(--line)"><div style="height:8px;border-radius:99px;width:${Math.max(2, Math.min(100, v / max * 100))}%;background:var(${coul})"></div></div></div>`;
 function vide() {
@@ -30,7 +30,7 @@ function rendu() {
   if (!window.lignesCompte('tous').length) { z().innerHTML = vide(); return; }
   if (!S) { z().innerHTML = panneau('', t('ac_calcul'), `<p class="mut">${t(CHARGE ? 'ac_court' : 'chargement')}</p><button class="btn sec" data-ac="port">${t('ac_modifier')}</button>`); return; }
   const arg = v => nb(Math.abs(v), 0) + ' ' + S.base, ex = S.q0;
-  if (!reperes()[S.compte]) garder();
+  if (reperes()[S.compte]?.p !== S.signature) garder();   // titres ajoutés, achetés ou vendus : le point de repère repart, sinon l'app prend une saisie pour un mouvement
   const rep = reperes()[S.compte];
   // 1. risque, en premier : chiffre du portefeuille, risque de chaque titre seul contre risque de l'ensemble, liens vers les régressions
   const lien = (tk, txt) => `<a href="#modele/${encodeURIComponent(tk)}" style="font-weight:600">${txt}</a>`;
@@ -47,7 +47,7 @@ function rendu() {
   // 2. portefeuille et place sur la frontière
   const g = S.front, fr = g ? (g.dr >= 0.002 || g.ds >= 0.004 ? t('ac_front', { r: nb(g.dr * 100, 1), s: nb(g.ds * 100, 1) }) : t('ac_front_ok')) : '';
   const h2 = `<p style="margin:0 0 4px;font-size:20px"><b>${arg(S.T0)}</b> <span class="mut">${t('ac_titres', { n: S.lignes.length, c: t('cpt_' + S.compte) })}</span></p>
-    <p style="margin:0 0 12px">${S.cash > 0 ? t('ac_cash', { m: arg(S.cash) }) : t('ac_sans_cash')}</p><button class="btn sec" data-ac="port">${t('ac_modifier')}</button>
+    <p style="margin:0 0 12px">${S.cash > 0 ? t('ac_cash', { m: arg(S.cash) }) : t('ac_sans_cash')}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-ac="capture">${t('ca_bouton')}</button><button class="btn sec" data-ac="port">${t('ac_modifier')}</button></div>
     <p style="border-top:1px solid var(--line);padding-top:12px;margin:14px 0 0"><b>${t('ac_front_titre')}</b> ${fr}</p>`;
   // 3. changements
   const AL = ALERTES.calculer({ lignes: S.lignes, valo: S.valo, memoire: MEMO, resultats: S.resultats, evenements: S.evenements, aujourdhui: new Date().toISOString().slice(0, 10), facteurs: S.facteurs, risque: ex.s, repere: rep, vol: S.vol, max: window.SIMU.regles().max });
@@ -72,7 +72,7 @@ function rendu() {
 }
 document.addEventListener('click', e => { const q = s => e.target.closest(s); let b;
   if (b = q('[data-ac]')) { const a = b.dataset.ac;
-    if (a === 'port') vue('port'); else if (a === 'exemple') { $('#p-ex').click(); S = null; vue('accueil'); }
+    if (a === 'port') vue('port'); else if (a === 'capture') { vue('port'); $('#p-capt').click(); } else if (a === 'exemple') { $('#p-ex').click(); S = null; vue('accueil'); }
     else if (a === 'repere') { garder(); rendu(); }
     else if (a === 'sim' || a === 'optimiser') { vue('eco'); window.SIMU.ouvrir(null, a === 'optimiser'); } }
   else if (b = q('[data-voir-sim]')) { const tk = b.dataset.voirSim; vue('eco'); window.SIMU.ouvrir(tk, false); } });

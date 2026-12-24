@@ -118,7 +118,9 @@ function rendu() {
     return `<tr style="${exclu(l) ? 'opacity:.55' : ''}"><td>${lienTk(l.t)} <span class="pill">${t('cpt_' + compteDe(l))}</span>${exclu(l) ? ` <span class="pill res">${t(estCrypto(l) && l.x !== true ? 'hors_analyse_crypto' : 'hors_analyse')}</span>` : ''}<br><span class="mut">${esc(f.n)}</span><br><button class="lien" style="padding:0;min-height:24px;font-size:13px" data-x="${cle}">${exclu(l) ? t('inclure') : t('exclure')}</button>${CDR(l.t) ? ` · <button class="lien" style="padding:0;min-height:24px;font-size:13px" data-cdr="${cle}" aria-pressed="${!!l.cdr}">${t(l.cdr ? 'cdr_oui' : 'cdr_non')}</button>` : ''}</td><td class="n">${nb(l.q, l.q % 1 ? 2 : 0)}</td><td class="n">${nb(natif, 2)} ${esc(f.d)}</td><td class="n">${fmtV(v)}</td><td class="n">${exclu(l) ? '—' : pc(A.total ? v / A.total : 0)}</td><td class="n ${cls(g)}">${g == null ? '—' : pct(g * 100)}${resultatsProches(l.t)}</td><td><button class="btn x" data-del="${esc(l.t + '|' + compteDe(l))}" aria-label="${t('supprimer')}">✕</button></td></tr>`; }).join('');
   // total du compte, à comparer avec celui du courtier : titres analysés + hors analyse + argent disponible
   const hors = brutes.filter(exclu).reduce((s, l) => s + (dernier(enBase(P.cours[l.t], fiche(l.t).d, b))[0] || 0) * l.q, 0), lt = (n, v, g) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)${g ? ';font-weight:700;font-size:18px' : ''}"><span style="min-width:0">${n}</span><span style="white-space:nowrap;font-variant-numeric:tabular-nums">${nb(v, 2)} ${b}</span></div>`;
-  $('#p-total').innerHTML = `${lt(t('tot_compte', { c: t('cpt_' + vueCompte()) }), A.total + hors + cash, true)}${lt(t('tot_analyse', { n: A.lignes.length }), A.total)}${hors > 0 ? lt(t('tot_hors'), hors) : ''}${lt('💵 ' + t('tot_cash'), cash)}<p class="mut" style="font-size:13px;margin:4px 0 8px">${t('tot_note')}</p>`;
+  // titres saisis dont le cours n'est pas encore dans l'app : un seul lien pour tous les ajouter ; ils apparaissent d'eux-mêmes ensuite
+  const att = [...new Set(etat.lignes.filter(l => !P.cours[l.t] && l.q > 0 && (vueCompte() === 'tous' || compteDe(l) === vueCompte())).map(l => l.t))];
+  $('#p-total').innerHTML = `${att.length ? `<div class="alerte">${t('ca_attente', { l: esc(att.join(', ')) })} <a href="${lienAjout(att.join(' '))}" target="_blank" rel="noopener"><b>${t('ca_ajouter')}</b></a></div>` : ''}${lt(t('tot_compte', { c: t('cpt_' + vueCompte()) }), A.total + hors + cash, true)}${lt(t('tot_analyse', { n: A.lignes.length }), A.total)}${hors > 0 ? lt(t('tot_hors'), hors) : ''}${lt('💵 ' + t('tot_cash'), cash)}<p class="mut" style="font-size:13px;margin:4px 0 8px">${t('tot_note')} ${P.direct || P.maj ? t('tot_maj', { d: new Date((P.direct || P.maj).replace(' UTC', 'Z').replace(' ', 'T')).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }) : ''}</p>`;
   if (A.lignes.length < 2 || !A.ok) { $('#p-risques').innerHTML = `<div class="empty">${A.trop_court ? t('court') + ' ' + esc((A.courts || []).join(', ')) : t('port_vide')}</div>`; return; }
 
   const K = (l, v, d = '', c = '') => `<div class="kpi1"><div class="l">${l}</div><div class="v ${c}">${v}</div>${d ? `<div class="d mut">${d}</div>` : ''}</div>`;
@@ -188,6 +190,18 @@ $('#p-form').addEventListener('submit', e => {
   if (ex) { ex.q = q; ex.c = c; if (viaCdr) ex.cdr = true; if (pr > 0) ex.pr = pr; } else etat.lignes.push({ t: tk, q, c, ...(pr > 0 ? { pr } : {}), ...(viaCdr ? { cdr: true } : {}) });
   ecrire(); $('#p-form').reset(); msg(''); rendu();
 });
+// Utilisé par capture.js : contexte pour reconnaître les titres, puis application de ce qu'Olivier a coché
+window.PORTEF = {
+  lignes: c => etat.lignes.filter(l => compteDe(l) === c && l.q > 0),
+  contexte: () => { const px = tk => P?.cours[tk] ? dernier(P.cours[tk])[0] : null; px.liste = P ? P.titres.map(f => f.t) : [];
+    return { px, devise: tk => fiche(tk)?.d, cdr: tk => !!CDR(tk), nom: tk => fiche(tk)?.n || '', pxCad: tk => dernier(enBase(P.cours[tk], fiche(tk).d, 'CAD'))[0] }; },
+  appliquer: ({ compte, lignes, cash, retirer }) => {
+    const ote = new Set(retirer); etat.lignes = etat.lignes.filter(l => !(compteDe(l) === compte && ote.has(l.t)));
+    for (const y of lignes) { let l = etat.lignes.find(l => l.t === y.t && compteDe(l) === compte); if (!l) etat.lignes.push(l = { t: y.t, c: compte });
+      l.q = y.q; if (y.pr > 0) l.pr = +y.pr.toFixed(4); if (y.cdr) l.cdr = true; else delete l.cdr; }
+    if (cash != null) { etat.cash = { ...(etat.cash || {}) }; if (cash > 0) etat.cash[compte] = { m: cash, d: 'CAD' }; else delete etat.cash[compte]; }
+    etat.vue = compte; ecrire(); rendu(); },
+};
 $('#p-lignes').addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const l = etat.lignes.find(l => l.t + '|' + compteDe(l) === b.dataset.x); if (l) { const ex = !exclu(l); if (ex === estCrypto(l)) delete l.x; else l.x = ex; } ecrire(); rendu(); });
 $('#p-lignes').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; etat.lignes = etat.lignes.filter(l => l.t + '|' + compteDe(l) !== b.dataset.del); ecrire(); rendu(); });
 $('#p-lignes').addEventListener('click', e => { const b = e.target.closest('[data-cdr]'); if (!b) return; const l = etat.lignes.find(l => l.t + '|' + compteDe(l) === b.dataset.cdr); if (l) { if (l.cdr) delete l.cdr; else l.cdr = true; } ecrire(); rendu(); });

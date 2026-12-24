@@ -194,7 +194,7 @@ fr: {
   sm_phrase: 'Avec {m} de {tk} ({p} du portefeuille), ton risque passe de {s0} à {s1} et ton rendement attendu de {r0} à {r1}.',
   ac_v_titre: 'Vois tes risques, puis améliore ton portefeuille',
   ac_v_txt: 'Entre tes titres : l’app mesure d’où vient ton risque, cherche des actions sous-évaluées qui t’aident, et montre sur un graphique où chaque achat t’emmènerait.',
-  ac_v_1: '<b>Entre ton portefeuille</b> : le titre, la quantité et le compte.',
+  ac_v_1: '<b>Entre ton portefeuille</b> : des captures de ton courtier suffisent.',
   ac_v_2: '<b>Regarde ton risque</b> : ce que tu pourrais perdre et pourquoi.',
   ac_v_3: '<b>Essaie des achats</b> : le graphique montre l’effet avant que tu dépenses quoi que ce soit.',
   ac_entrer: 'Entrer mon portefeuille',
@@ -393,6 +393,7 @@ fr: {
   pied: "Source : Yahoo Finance via yfinance. Actions asiatiques : ADR cotées à New York (tickers en Y ou F hors cote, à vérifier sur Wealthsimple). Actions européennes : cotées à Madrid, Francfort, Paris, Amsterdam, Milan, Zurich, Londres et dans les pays nordiques. Pas un conseil financier.",
   // Portefeuille
   port_intro: "Ton portefeuille reste dans ce navigateur : rien n'est envoyé ni enregistré dans le dépôt public. Utilise Exporter / Importer pour le passer d'un appareil à l'autre.",
+  ca_bouton: '📷 Mettre à jour avec mes captures', ca_aide: 'Dans Wealthsimple, fais des captures de ta liste « Avoirs » et du montant disponible, puis choisis-les toutes ici. Elles sont lues dans ton téléphone et ne sont envoyées nulle part.', ca_main: 'Ajouter un titre à la main', ca_prep: 'Préparation… (environ 5 Mo la première fois)', ca_lecture: 'Lecture de la capture {i} sur {n}…', ca_rien: 'Je n’ai trouvé aucun titre. Il faut voir le symbole, la valeur et le nombre d’actions, comme dans la liste « Avoirs ».', ca_erreur: 'La lecture n’a pas marché. Vérifie ta connexion et réessaie.', ca_trouve: '{n} titres lus · {c}', ca_parts: 'parts', ca_douteux: 'À vérifier : les chiffres ne concordent pas', ca_absent: 'nouveau, cours pas encore dans l’app', ca_nouveau: 'nouveau', ca_pareil: 'inchangé', ca_corrige: 'valeur mise à jour', ca_change: '{a} → {z}', ca_cash: 'Argent disponible : {m}', ca_partis: 'Absents de tes captures', ca_partis_d: 'Coche seulement ceux que tu as vendus.', ca_retirer: 'Retirer {t}', ca_ok: 'Mettre à jour', ca_non: 'Annuler', ca_fait: 'C’est à jour : {n} titres.', ca_attente: 'Pas encore de cours pour {l}.', ca_ajouter: 'Ajouter en 3 minutes →', tot_maj: 'Cours du {d}.',
   mes_positions: 'Mes positions', ajouter: 'Ajouter', titre_ph: 'Ticker ou nom (ex. SAN.MC, VFV.TO, AAPL)', quantite: 'Quantité',
   prix_revient: 'Prix de revient (facultatif)', devise_base: 'Devise de référence', exporter: 'Exporter', importer: 'Importer', exemple: 'Exemple',
   vider: 'Tout effacer', confirmer_vider: 'Effacer tout le portefeuille ?', coller_json: 'Colle ici le texte exporté, puis appuie sur Importer.',
@@ -654,7 +655,7 @@ es: {
   sm_phrase: 'Con {m} de {tk} ({p} de la cartera), tu riesgo pasa de {s0} a {s1} y tu rentabilidad esperada de {r0} a {r1}.',
   ac_v_titre: 'Mira tus riesgos y mejora tu cartera',
   ac_v_txt: 'Introduce tus valores: la app mide de dónde viene tu riesgo, busca acciones infravaloradas que te ayuden y muestra en un gráfico adónde te llevaría cada compra.',
-  ac_v_1: '<b>Introduce tu cartera</b>: el valor, la cantidad y la cuenta.',
+  ac_v_1: '<b>Introduce tu cartera</b>: bastan capturas de tu bróker.',
   ac_v_2: '<b>Mira tu riesgo</b>: lo que podrías perder y por qué.',
   ac_v_3: '<b>Prueba compras</b>: el gráfico muestra el efecto antes de que gastes nada.',
   ac_entrer: 'Introducir mi cartera',
@@ -852,6 +853,7 @@ es: {
   valo_hyp: 'Informe del {r}, ratios de Yahoo del {m}. Diferencia en verde = más barata que la mediana del sector (o mejor crecimiento/margen). Tres modelos a 10 años, a partir de los flujos medios de los 3 últimos ejercicios: FCFF descontado al WACC (valor de empresa − deuda neta), FCFE y dividendos (DDM) descontados al coste de los fondos propios Ke = {rf} % + beta × {p} %. Crecimiento inicial = crecimiento de ingresos limitado a −5/+15 %, que converge hacia el {g} % como máximo (siempre al menos 1 punto por debajo del tipo sin riesgo de la divisa). El valor central es la mediana de los modelos. Importes en la divisa de cotización. Se descuenta la remuneración en acciones del FCF; bancos y aseguradoras se valoran con el P/VC justificado por el ROE. Poco fiable para empresas muy cíclicas. Puntuación = descuento + potencial DCF, con bonificación para los CDR. No es un consejo financiero.',
   pied: 'Fuente: Yahoo Finance vía yfinance. Acciones asiáticas: ADR cotizados en Nueva York (los tickers en Y o F son OTC, compruébalos en Wealthsimple). Acciones europeas: cotizadas en Madrid, Fráncfort, París, Ámsterdam, Milán, Zúrich, Londres y los países nórdicos. No es un consejo financiero.',
   port_intro: 'Tu cartera se queda en este navegador: no se envía ni se guarda nada en el repositorio público. Usa Exportar / Importar para pasarla de un dispositivo a otro.',
+  ca_bouton: '📷 Actualizar con mis capturas', ca_aide: 'En Wealthsimple, haz capturas de tu lista de posiciones y del importe disponible, y elígelas todas aquí. Se leen en tu teléfono y no se envían a ningún sitio.', ca_main: 'Añadir un valor a mano', ca_prep: 'Preparando… (unos 5 MB la primera vez)', ca_lecture: 'Leyendo la captura {i} de {n}…', ca_rien: 'No he encontrado ningún valor. Deben verse el símbolo, el valor y el número de acciones.', ca_erreur: 'La lectura no ha funcionado. Comprueba tu conexión e inténtalo de nuevo.', ca_trouve: '{n} valores leídos · {c}', ca_parts: 'títulos', ca_douteux: 'Por comprobar: las cifras no cuadran', ca_absent: 'nuevo, cotización aún no disponible en la app', ca_nouveau: 'nuevo', ca_pareil: 'sin cambios', ca_corrige: 'valor actualizado', ca_change: '{a} → {z}', ca_cash: 'Dinero disponible: {m}', ca_partis: 'No aparecen en tus capturas', ca_partis_d: 'Marca solo los que hayas vendido.', ca_retirer: 'Quitar {t}', ca_ok: 'Actualizar', ca_non: 'Cancelar', ca_fait: 'Actualizado: {n} valores.', ca_attente: 'Aún no hay cotización para {l}.', ca_ajouter: 'Añadir en 3 minutos →', tot_maj: 'Cotizaciones del {d}.',
   mes_positions: 'Mis posiciones', ajouter: 'Añadir', titre_ph: 'Ticker o nombre (p. ej. SAN.MC, VFV.TO, AAPL)', quantite: 'Cantidad',
   prix_revient: 'Precio de compra (opcional)', devise_base: 'Divisa de referencia', exporter: 'Exportar', importer: 'Importar', exemple: 'Ejemplo',
   vider: 'Borrar todo', confirmer_vider: '¿Borrar toda la cartera?', coller_json: 'Pega aquí el texto exportado y pulsa Importar.',
@@ -953,8 +955,12 @@ function changerLangue(l) { LANGUE = l; try { localStorage.setItem('radar-langue
 const SOURCE_DONNEES = 'https://raw.githubusercontent.com/olivierqc1/Finance/donnees/';
 function chargerJSON(f) {
   const lire = u => fetch(u, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(); });
-  return lire(f).catch(() => lire(SOURCE_DONNEES + f));
+  const base = () => lire(f).catch(() => lire(SOURCE_DONNEES + f));
+  if (f !== 'prix.json') return base();
+  // un seul téléchargement partagé par tous les onglets, avec les cours de la journée posés dessus (4 s au plus, sinon ceux du relevé)
+  return PRIX ||= Promise.all([base(), Promise.race([lire(DIRECT.URL).catch(() => null), new Promise(r => setTimeout(r, 4000, null))])]).then(([p, c]) => DIRECT.poser(p, c));
 }
+let PRIX = null;
 
 // Liens vers les sources de chaque chiffre (cours, ratios, comptes, rapports officiels)
 function liensSources(tk, nom, marche) {

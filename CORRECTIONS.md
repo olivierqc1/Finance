@@ -5,6 +5,16 @@ Claude : lis ce fichier avant de modifier la valorisation, l'économétrie ou le
 
 Format : date · ce qui était faux · pourquoi · correction · où dans le code.
 
+## 2026-12-24
+
+**Une saisie de positions passait pour un changement de risque**
+- Pourquoi : « ton risque est passé de … à … » comparait à un point de repère pris avant l'ajout de titres.
+- Correction : le point de repère repart dès que les titres ou les quantités changent.
+
+**« CGI » pouvait désigner deux titres**
+- Pourquoi : l'app affichait « CGI » pour GIB-A.TO (services informatiques), alors que le symbole CGI à Toronto est Canadian General Investments, un fonds.
+- Correction : le nom affiché est « CGI Inc. (symbole GIB.A) », et l'import vérifie que le prix payé correspond au cours du titre.
+
 ## 2026-12-23
 
 **Le simulateur proposait d'acheter pour plus que l'argent disponible**

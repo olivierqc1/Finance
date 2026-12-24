@@ -8,7 +8,7 @@ Site : https://olivierqc1.github.io/Finance/ (français et espagnol, gratuit, sa
 
 Pour l'instant, c'est **mon outil personnel**. Il doit quand même rester assez simple pour qu'une personne qui n'a jamais fait d'économétrie puisse :
 
-1. **Entrer son portefeuille** : titre, quantité, compte, argent disponible.
+1. **Entrer son portefeuille** : captures d’écran du courtier lues dans le téléphone (ou saisie à la main), compte, argent disponible. Les cours se mettent à jour pendant la journée.
 2. **Voir ses risques**, mesurés par l'économétrie mais dits simplement : combien elle peut perdre, quel titre apporte le plus de risque, à quoi son portefeuille est sensible.
 3. **Savoir ce qui a changé** pour ses titres et ses indicateurs, et quand un recalibrage devient utile.
 4. **Recevoir des actions sous-évaluées** qui augmentent son rendement attendu ou réduisent son risque, avec la preuve : calcul vérifiable, sources, contrôle indépendant.
