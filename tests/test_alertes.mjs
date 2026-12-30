@@ -17,10 +17,4 @@ assert.deepEqual(ks({ lignes: [{ t: 'A', w: 0.05 }], memoire: mem('2026-12-21', 
 assert.deepEqual(ks({ facteurs: [{ k: 'marche', r: -0.05, b: 0.8 }, { k: 'cad', r: 0.005, b: 0.4 }] }), ['facteur'], 'seulement les effets sensibles');
 assert.deepEqual(ks({ lignes: [{ t: 'A', w: 0.3 }], risque: 0.13, repere: { d: '2026-11-01', s: 0.115, w: { A: 0.2 } } }).sort(), ['derive', 'risque']);
 assert.deepEqual(ks({ lignes: [{ t: 'A', w: 0.08, action: true, cours: plat }], max: 0.05 }), ['poids'], 'limite personnelle');
-// titre détenu plus cher que son secteur et trop risqué pour son poids : à revoir, sauf si alléger n'améliore rien
-const mo = { s: 0.15, s0: 0.17, r: 0.08, r0: 0.081, m: 50, dsh: 0.03 }, L = { t: 'A', w: 0.08, action: true, cours: plat, risque: 0.25, moitie: mo }, V = d => new Map([['A', { decote: d, pot: 11 }]]);
-assert.deepEqual(ks({ lignes: [L], valo: V(80) }), ['revoir']);
-assert.deepEqual(ks({ lignes: [L], valo: V(-5) }), [], 'moins chère que son secteur');
-assert.deepEqual(ks({ lignes: [{ ...L, risque: 0.08 }], valo: V(80) }), [], 'risque proportionné');
-assert.deepEqual(ks({ lignes: [{ ...L, moitie: { ...mo, dsh: -0.01 } }], valo: V(80) }), [], 'alléger dégraderait le rapport');
 console.log('alertes : OK');

@@ -1340,13 +1340,22 @@ $('#e-res').addEventListener('click', e => { if (e.target.id === 'e-expert') { o
 // Ce que l'accueil lit : mêmes chiffres que le simulateur
 window.SIMU = {
   lire() { if (!SIM) return null; const { U, S, mu, w0, T0, T1, cash, rf, base, O, cles, fac } = SIM, q0 = ECO.point(S, mu, w0), Sw = S.map(r => r.reduce((a, v, j) => a + v * w0[j], 0));
-    const lignes = U.map((u, i) => ({ t: u.tk, w: u.a, risque: w0[i] * Sw[i] / (q0.s * q0.s), cours: P.cours[u.tk], action: !u.fnb, tenu: u.tenu, vol: Math.sqrt(S[i][i]), b: u.bm,
-      moitie: u.tenu && !u.fnb && w0[i] < 0.99 ? (q => ({ s: q.s, r: q.r, s0: q0.s, r0: q0.r, m: w0[i] / 2 * T0, dsh: (q.r - rf) / q.s - (q0.r - rf) / q0.s }))(ECO.point(S, mu, w0.map((v, j) => j === i ? v / 2 : v * (1 - w0[i] / 2) / (1 - w0[i])))) : null })).filter(l => l.tenu);
+    const lignes = U.map((u, i) => ({ t: u.tk, w: u.a, risque: w0[i] * Sw[i] / (q0.s * q0.s), cours: P.cours[u.tk], action: !u.fnb, tenu: u.tenu, vol: Math.sqrt(S[i][i]), b: u.bm, })).filter(l => l.tenu);
     const rp = U[0].r.map((_, k) => U.reduce((a, u, i) => a + w0[i] * u.r[k], 0)), an = Math.sqrt(52), comptes = ['celiapp', 'celi', 'reer', 'nonreg'].filter(c => window.lignesCompte(c).length);
     const pts = simOptimiser({ vendre: true, ordre: [], auto: true, actions: false, but: 'sharpe', sansObjectif: true })?.pts || [], a = pts.filter(q => q.s <= q0.s + 5e-4), b = pts.filter(q => q.r >= q0.r - 5e-5);
     return { compte: opt.compte || 'tous', signature: window.lignesCompte(opt.compte || 'tous').map(l => l.t + ':' + l.q).sort().join(' '), comptes, base, T0, cash, rf, q0, lignes, beta: simBeta(0, w0), r2: ECO.mco(rp, SIM.M).r2, facteurs: cles.map((k, j) => ({ k, b: simBeta(j, w0), r: fac[j].slice(-4).reduce((x, v) => x * (1 + v), 1) - 1 })),
       vol: { court: ECO.ecart(rp.slice(-13)) * an, long: ECO.ecart(rp) * an }, front: { dr: Math.max(0, ...a.map(q => q.r - q0.r)), ds: Math.max(0, ...b.map(q => q0.s - q.s)) },
       options: O.map(o => ({ ...o, nom: idx.get(o.tk)?.n, action: !U.find(u => u.tk === o.tk).fnb, resume: U.find(u => u.tk === o.tk).fnb ? '' : resumeAction(VU.get(o.tk)), m: o.dose * T1 })), valo: VU, resultats: CAL_ECO, evenements: EVT }; },
+  // Ventes proposées sur l'accueil : positions par compte (prix de revient compris) + calcul pur dans docs/ventes.js
+  garder(tk, oui) { opt.gardes = (opt.gardes || []).filter(x => x !== tk); if (oui) opt.gardes.push(tk); sauver(); document.dispatchEvent(new Event('simu')); },
+  ventes() { if (!SIM) return null; const { U, S, mu, w0, T0, rf } = SIM, c0 = opt.compte || 'tous', q0 = ECO.point(S, mu, w0), Sw = S.map(r => r.reduce((a, v, j) => a + v * w0[j], 0));
+    const brutes = ['celiapp', 'celi', 'reer', 'nonreg'].filter(c => c0 === 'tous' || c === c0).flatMap(c => window.PORTEF.lignes(c).filter(l => !window.estExclu(l)).map(l => ({ ...l, c }))), qt = {}; brutes.forEach(l => { qt[l.t] = (qt[l.t] || 0) + l.q; });
+    const lots = brutes.filter(l => U.some(u => u.tenu && u.tk === l.t)).map(l => { const i = U.findIndex(u => u.tk === l.t), px = P.cours[l.t].filter(x => x != null).at(-1); return { t: l.t, c: l.c, v: w0[i] * T0 * l.q / qt[l.t], g: l.pr > 0 ? 1 - l.pr / px : null }; });
+    // Rachat : FNB cotés au Canada seulement (comptes canadiens, équilibre), jamais l'or ni un FNB déjà trop lourd en risque
+    const cad = tk => /\.(TO|NE|V|CN)$/.test(tk), or = /^(CGL|KILO|MNT|SVR|XGD|ZGD|ZJG|HEP|PHYS|TGLD|ZGLD)\b/, dest = new Set(SIM.O.filter(o => o.g !== 'autre').map(o => o.tk));
+    const titres = U.map((u, i) => { const v = VU.get(u.tk) || {}; return { t: u.tk, w: w0[i], fnb: u.fnb, tenu: u.tenu, risque: w0[i] * Sw[i] / (q0.s * q0.s), et: !u.fnb && sousEvalG(VU.get(u.tk)), evt: !!EVT[u.tk], decote: v.decote, pot: v.pot, analystes: v.analystes, an_n: v.an_n,
+      plaf: u.tenu && u.fnb ? 1 : simPlaf(u), dest: u.fnb && cad(u.tk) && !or.test(u.tk) && (u.tenu ? w0[i] * Sw[i] / (q0.s * q0.s) < 1.5 * w0[i] : dest.has(u.tk)) }; });
+    return { plan: VENTES.plan({ titres, lots, T: T0, rf, max: regles().max, gardes: opt.gardes || [], point: w => ECO.point(S, mu, w) }), gardes: opt.gardes || [] }; },
   devise: tk => idx?.get(tk) ? deviseA(tk) : null,
   valeur: tk => { const v = VU.get(tk); return v ? { pot: potRobuste(v), et: sousEvalG(v) } : null; },
   // Sections de la page d'un titre : évaluation, puis moment et mouvements récents

@@ -15,11 +15,7 @@ const ALERTES = (() => {
       if (resultats.has(l.t)) { const j = jours(resultats.get(l.t)); if (j >= 0 && j <= 14) A.push({ niv: 1, tk: l.t, k: 'resultats', p: { j, d: resultats.get(l.t) }, imp: l.w }); }
       const e = evenements[l.t]; if (e && jours(e.date) > -365) A.push({ niv: 0, tk: l.t, k: 'evenement', p: { type: e.type, d: e.date }, imp: l.w });
       if (l.action && l.w > max) A.push({ niv: 1, tk: l.t, k: 'poids', p: { w: l.w, m: max }, imp: l.w });
-      // Titre détenu que l'app refuserait de proposer (plus cher que son secteur) et qui apporte bien plus de risque que son poids :
-      // effet d'en vendre la moitié, réparti sur les autres titres. Seulement si le rapport rendement / risque s'améliore.
-      const q = l.moitie, revoir = l.action && q && v && !e && v.decote >= 10 && l.risque >= 1.5 * l.w && q.dsh > 0 && q.s0 - q.s >= 0.002;
-      if (revoir) A.push({ niv: 1, tk: l.t, k: 'revoir', p: { d: v.decote, w: l.w, ri: l.risque, ...q, an: v.analystes, n: v.an_n, bas: v.an_bas, haut: v.an_haut, pot: v.pot }, imp: l.risque });
-      else if (l.action && v && v.pot != null && v.pot <= -10 && !e) A.push({ niv: 1, tk: l.t, k: 'cher', p: { p: v.pot }, imp: l.w });
+      if (l.action && v && v.pot != null && v.pot <= -10 && !e) A.push({ niv: 1, tk: l.t, k: 'cher', p: { p: v.pot }, imp: l.w });
       if (av >= 0) { const a = etat(l.t, av), b = etat(l.t, der); if (a && b) {
         const ca = cible(a), cb = cible(b); if (ca && cb && Math.abs(cb / ca - 1) >= 0.05) A.push({ niv: cb < ca ? 0 : 2, tk: l.t, k: 'cible', p: { r: cb / ca - 1 }, imp: l.w });
         if (a.decote != null && b.decote != null && (a.decote <= 0) !== (b.decote <= 0) && Math.abs(a.decote - b.decote) >= 5) A.push({ niv: b.decote > 0 ? 1 : 2, tk: l.t, k: b.decote > 0 ? 'plus_cher' : 'moins_cher', p: { d: b.decote }, imp: l.w });
