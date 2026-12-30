@@ -35,7 +35,7 @@ RUMEUR = re.compile(r"\b(may|might|could|considers?|considering|weighs?|weighing
 # Un mot-clé ne suffit pas (« AI financing win » n'est pas une crainte de l'IA) : le titre doit aussi parler d'une baisse
 BAISSE = re.compile(r"\b(falls?|fell|falling|drops?|dropp\w+|plung\w+|sinks?|sank|slump\w*|tumbl\w+|crash\w*|plummet\w*|slid\w*|declin\w+|down|lower|worst|loses?|miss(es|ed)?|cuts?|weak\w*|"
                     r"hammered|sell[- ]?off|sells? off|disappoint\w*|warn\w*|downgrade\w*|probe|lawsuit|baisse|chute|recule|cae|caen|desploma)\b", re.I)
-VERSION = 4                             # à augmenter quand les règles changent : les fiches gardées sont alors refaites
+VERSION = 5                             # à augmenter quand les règles changent : les fiches gardées sont alors refaites
 
 
 def pire_seance(c: pd.Series, jours: int = 190) -> tuple[pd.Timestamp, float] | None:

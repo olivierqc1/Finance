@@ -52,6 +52,7 @@ Pour éviter qu'une action paraisse sous-évaluée à tort, l'app applique ces r
 - **Deux DCF** : pas de ★ si le contrôle ne confirme pas.
 - **Chercher la mauvaise nouvelle** : après une forte chute, l'app cherche deux fois la cause (prévisions réduites, procès…) et dit quand elle ne la trouve pas.
 - **Mines d'or : test économétrique « Face à l'or »** sur la page du titre. Il compare le cours à l'or et aux autres producteurs, puis vérifie si ce genre d'écart se referme vraiment. C'est un prix relatif : il ne donne jamais d'étoile.
+- **Mines d'or : réserves et prix de l'or** : onces en réserve × marge par once, selon plusieurs prix de l'or, et le prix de l'or que le cours suppose. Disponible pour Kinross, Agnico Eagle et Newmont.
 
 Limite : ces règles réduisent les erreurs, elles ne les éliminent pas. Un potentiel de plus de 30 % se vérifie toujours avant d'acheter.
 

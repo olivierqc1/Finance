@@ -1368,6 +1368,7 @@ window.SIMU = {
       front = { a: loin(q0), z: loin(plan.q), gauche: !l.length || plan.q.s < Math.min(...l) - 0.001, svg }; }
     return { plan, front, taux: regles().impot, gardes: opt.gardes || [] }; },
   prix: () => P,
+  capUSD: tk => { const v = VU.get(tk), k = v?.calc, c = P?.change_usd?.[k?.dev]?.findLast(x => x); return !k?.cap ? null : { cap: k.dev === 'USD' ? k.cap / 1e6 : c ? k.cap * c / 1e6 : null, ke: v.ke / 100 }; },
   devise: tk => idx?.get(tk) ? deviseA(tk) : null,
   valeur: tk => { const v = VU.get(tk); return v ? { pot: potRobuste(v), et: sousEvalG(v) } : null; },
   // Sections de la page d'un titre : évaluation, puis moment et mouvements récents

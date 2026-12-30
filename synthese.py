@@ -39,6 +39,7 @@ MESES = ["ene.", "feb.", "mar.", "abr.", "may.", "jun.", "jul.", "ago.", "sept."
 CAUSES = [
     ("previsions", r"(guidance|outlook|forecast|previsi\w*|prévision\w*|perspectives|prognose)\W+(\w+\W+){0,4}?(cut|lower|weak|slash|below|disappoint|rebaj|abaiss|recort|senk)"
                    r"|(cuts?|lowers?|slash\w*|trims?|reduces?|rebaja\w*|abaisse\w*|recorta\w*|senkt)\W+(\w+\W+){0,3}?(guidance|outlook|forecast|previsi|prévision|prognose)"
+                   r"|(cuts?|cutting|lower(s|ed|ing)|slash\w*|trim\w*|reduc(es?|ed|ing)|weak\w*|soft\w*)\W+(\w+\W+){0,5}?(guidance|outlook|forecast|(production|output)(?!\W+costs?))"
                    r"|profit warning|revenue warning|avertissement sur résultats|gewinnwarnung"),
     ("resultats", r"earnings|results|quarter|\bq[1-4]\b|revenue miss|misses|resultados|résultats|beneficio|quartal|trimestr"),
     ("degradation", r"downgrade|rebaja|abaiss|cut to (sell|neutral|underperform|hold)|herabgestuft|price target cut"),

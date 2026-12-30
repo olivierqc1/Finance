@@ -7,6 +7,14 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-30
 
+**« Face à l'or » concluait sans preuve (remarqué par Olivier)**
+- Ce qui était faux : le panneau affichait « prix normal » alors que le lien entre le cours et l'or n'est pas significatif (cointégration rejetée). L'évaluation ignorait aussi les réserves.
+- Correction : sans lien prouvé, le panneau dit qu'on ne peut pas conclure (`orHtml()`) ; nouvelle évaluation par les réserves, les coûts et le prix de l'or (`docs/reserves.js`).
+
+**Cause d'une chute « inconnue » alors que les titres la donnaient**
+- Pourquoi : `CAUSES` (`synthese.py`) ne reconnaissait ni « lowering … forecast », ni « cuts output », ni « weaker … outlook » (Kinross, 24 septembre).
+- Correction : motif élargi à la production et aux formes en -ing, testé sur les vrais titres ; `actus.py` VERSION 5.
+
 **Kinross avait une ★ qui ne tenait pas (vérification demandée par Olivier)**
 - Arithmétique du DCF : refaite à la main, juste (≈ +40 % contre +42 % affiché).
 - Ce qui était faux : (1) le contrôle « indépendant » utilisait un β de 0,8 contre les actions mondiales, donc un coût de 7,6 % ; le risque propre à l'or n'y est pas. À 9,7 %, le flux moyen sur 3 ans donne −15 %, pas +22 %. (2) Les comparables prenaient le P/E de tout le secteur Matériaux (13,3) ; les mines et métaux sont autour de 11, donc environ +40 % et non +70 %. (3) Le cash-flow de départ (2,5 G$ US) est un haut de cycle : le T3 2026 ajusté donne 1,6 G$ par an.

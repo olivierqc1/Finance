@@ -79,3 +79,12 @@ def test_les_etoiles_sont_traitees(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["actus.py", "--dossier", str(tmp_path)])
     actus.main()
     assert set(json.loads((tmp_path / "actus.json").read_text())["t"]) == {"ETOILE", "PRESQUE"}
+
+
+def test_baisse_de_production_reconnue():
+    """Kinross, 24 sept. 2026 : ces titres étaient classés « cause inconnue »."""
+    from synthese import cause
+    for t in ("Kinross shares down more than 10% after lowering gold production forecast", "Kinross Gold cuts output, boosts shareholder payout",
+              "Kinross Gold shares tumble on weaker La Coipa, Round Mountain outlook"):
+        assert cause({"articles": [{"titre": t}]})[0] == "previsions", t
+    assert cause({"articles": [{"titre": "Acme shares fall despite lowering production costs"}]})[0] == "inconnue"

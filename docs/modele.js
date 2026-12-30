@@ -92,6 +92,18 @@ const W = 360, H = 190, ga = 40, ba = 24;
 function cadre(xs, ys, corps, ex, ey) { const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), X = v => ga + (v - x0) / (x1 - x0 || 1) * (W - ga - 10), Y = v => H - ba - (v - y0) / (y1 - y0 || 1) * (H - ba - 10);
   const st = 'style="font-size:11px;fill:var(--mut)"';
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:560px;display:block" role="img"><rect x="${ga}" y="10" width="${W - ga - 10}" height="${H - ba - 10}" fill="none" stroke="var(--line)"/>${[y0, (y0 + y1) / 2, y1].map(v => `<text x="${ga - 4}" y="${Y(v) + (v === y1 ? 8 : 4)}" text-anchor="end" ${st}>${ey(v)}</text>`).join('')}${[x0, (x0 + x1) / 2, x1].map((v, i) => `<text x="${X(v)}" y="${H - 8}" text-anchor="${['start', 'middle', 'end'][i]}" ${st}>${ex(v)}</text>`).join('')}${corps(X, Y, x0, x1)}</svg>`; }
+// Mines d'or : réserves, coûts et prix de l'or (docs/reserves.js)
+function reservesHtml() {
+  const P = window.SIMU?.prix?.(), c = window.SIMU?.capUSD?.(TK), g = P?.cours?.GLD, i = g ? g.findLastIndex(v => v) : -1; if (!c || i < 0) return '';
+  const o = RESERVES.analyser(TK, RESERVES.once(g[i], P.dates[i]), c.cap, c.ke); if (!o) return '';
+  const p = v => (v > 0 ? '+' : v < 0 ? '−' : '') + nb(Math.abs(v) * 100, 0) + ' %', usd = v => nb(Math.round(v / 10) * 10, 0) + ' $', ent = (a, b) => p(a) === p(b) ? p(a) : `${p(Math.min(a, b))} ${t('rs_a')} ${p(Math.max(a, b))}`;
+  const m = (o.bas + o.haut) / 2, concl = o.haut < -0.1 ? 'rs_c_cher' : o.bas > 0.1 ? 'rs_c_bas' : 'rs_c_juste', vieux = (Date.now() - new Date(o.d.maj)) / 86400000 > 400;
+  return `<div class="panel" id="gr-res" style="margin-bottom:16px"><h2 style="margin:0 0 6px;font-size:18px">${t('rs_titre')}</h2>
+    <p><b>${t(concl, { e: ent(o.bas, o.haut), o: usd(o.or) })}</b></p><p>${t('rs_impl', { a: usd(o.implBas), b: usd(o.implHaut), o: usd(o.or) })}</p>
+    <div class="scroll"><table class="ptab"><thead><tr><th>${t('rs_or')}</th><th class="n">${t('rs_seules')}</th><th class="n">${t('rs_plus')}</th></tr></thead><tbody>${o.table.map(x => `<tr${x.e ? '' : ' style="font-weight:700"'}><td>${usd(x.or)}${x.e ? ` (${p(x.e)})` : ''}</td><td class="n">${p(x.bas)}</td><td class="n">${p(x.haut)}</td></tr>`).join('')}</tbody></table></div><p class="mut" style="font-size:13px;margin:4px 0 0">${t('rs_table')}</p>
+    <ul style="margin:10px 0 0;padding-inline-start:1.2em"><li>${t('rs_l1', { r: nb(o.d.res, 1), p: nb(o.d.p, 2), a: nb(o.ans, 0), s: nb(o.d.rsc, 1) })}</li><li>${t('rs_l2', { c: usd(o.cout), m: usd(o.or - o.cout) })}</li><li>${t('rs_l3', { t: nb(o.taux * 100, 1), n: nb(o.d.net / 1000, 1) })}</li>${o.d.evt ? `<li>${t(o.d.evt)}</li>` : ''}</ul>
+    <p class="alerte">${t('rs_limite')}${vieux ? ' ' + t('rs_vieux') : ''}</p><p class="mut" style="font-size:13px;margin:0">${t('rs_src', { d: o.d.maj })} ${o.d.src.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p></div>`;
+}
 // Mines d'or : prix relatif à l'or et aux autres producteurs (docs/or.js). Un commentaire, jamais une étoile.
 let orStat = null;   // chiffres repris dans les rappels
 function orHtml(poly) {
@@ -100,7 +112,7 @@ function orHtml(poly) {
   const H = x => `<h3 style="font-size:15px;margin:14px 0 2px">${t(x)}</h3>`, niv = (k, x) => `<li>${t(k, { l: o.pairs.map(esc).join(', ') })} ${b(etat(x))} (${p(x.ecart)}, z = ${n2(x.z)}).</li>`;
   const x = g2 || o.or, ps = o.passe, fort = ps.filter(q => Math.abs(q.t) > 2), sens = fort.length && fort.every(q => q.m > 0) ? 'or_p_suite' : fort.length && fort.every(q => q.m < 0) ? 'or_p_retour' : 'or_p_rien';
   orStat = { z: n2(x.z), t: n2(x.t), c: n2(x.crit), lie: x.lie };
-  const bas = x.z <= -1, prouve = x.lie && sens === 'or_p_retour', concl = Math.abs(x.z) < 1 ? 'or_c_normal' : bas ? (prouve ? 'or_c_bas_oui' : 'or_c_bas_non') : 'or_c_haut';
+  const bas = x.z <= -1, prouve = x.lie && sens === 'or_p_retour', concl = !x.lie ? 'or_c_rien' : Math.abs(x.z) < 1 ? 'or_c_normal' : bas ? (prouve ? 'or_c_bas_oui' : 'or_c_bas_non') : 'or_c_haut';   // sans lien prouvé, aucune conclusion
   const e = x.e.map((v, i) => [i, Math.exp(v) - 1]), an = v => o.dates[Math.round(v)]?.slice(0, 7) || '';
   return `<div class="panel" id="gr-or" style="margin-bottom:16px"><h2 style="margin:0 0 6px;font-size:18px">${t('or_titre')}</h2><p>${b(concl)}</p>
     ${H('or_h1')}<p style="margin:0">${t('or_an', { r: p(o.an.reel), o: p(o.an.or), b: nb(o.an.beta, 1), a: p(o.an.attendu) })} ${t(Math.abs(o.an.t) > 1.96 ? (o.an.t < 0 ? 'or_an_pire' : 'or_an_mieux') : 'or_an_ns', { t: n2(o.an.t) })}</p>
@@ -122,11 +134,11 @@ function rendu() {
   const an = v => d.dates[Math.round(v)]?.slice(0, 7) || '', idx0 = d.y.map((_, i) => i), rb = MODELE.glissant(d.y, d.cols[0]), rv = rb.map((v, i) => [i, v]).filter(x => x[1] != null), s2 = 2 * m.ser;
   const poly = (l, X, Y, c) => `<polyline points="${l.map(([a, b]) => `${X(a).toFixed(1)},${Y(b).toFixed(1)}`).join(' ')}" fill="none" stroke="var(${c})" stroke-width="1.5"/>`;
   const seg = (id, l, v) => `<div class="seg" style="margin:6px 0">${l.map(([k, n]) => `<button data-gr="${id}:${k}" aria-pressed="${v === !!k}">${n}</button>`).join('')}</div>`;
-  const faceOr = orHtml(poly);
+  const faceOr = orHtml(poly), reserves = reservesHtml();
   z().innerHTML = `<h2 style="margin:0 0 8px">${nom}</h2><label class="chk" style="margin-bottom:8px">${t('at_choisir')} <select id="gr-sel">${d.liste.map(x => `<option value="${esc(x)}" ${x === TK ? 'selected' : ''}>${x === 'portefeuille' ? t('gr_port_t') : esc(x)}</option>`).join('')}</select></label>
     <form id="gr-form" style="display:flex;gap:8px;margin-bottom:8px"><input type="text" id="gr-t" list="p-liste" placeholder="${t('gr_autre')}" aria-label="${t('gr_autre')}" autocomplete="off" style="flex:1 1 auto;min-width:0;font:inherit;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit"><button class="btn sec" type="submit">→</button></form>
-    <div class="seg" style="margin:4px 0 12px">${[...(eva ? [['e-calc', 'gr_n_eval']] : []), ['gr-reg', 'gr_n_reg'], ['gr-tests', 'gr_n_tests'], ...(faceOr ? [['gr-or', 'or_n']] : []), ...(eva ? [['e-moment', 'gr_n_moment'], ['e-attrib', 'gr_n_attrib']] : [])].map(([id, k]) => `<button data-gr="aller:${id}">${t(k)}</button>`).join('')}</div>
-    ${eva}<div class="panel" id="gr-reg" style="margin-bottom:16px"><h2 style="margin:0 0 8px;font-size:18px">${t('gr_titre')}</h2>
+    <div class="seg" style="margin:4px 0 12px">${[...(eva ? [['e-calc', 'gr_n_eval']] : []), ['gr-reg', 'gr_n_reg'], ['gr-tests', 'gr_n_tests'], ...(reserves ? [['gr-res', 'rs_n']] : []), ...(faceOr ? [['gr-or', 'or_n']] : []), ...(eva ? [['e-moment', 'gr_n_moment'], ['e-attrib', 'gr_n_attrib']] : [])].map(([id, k]) => `<button data-gr="aller:${id}">${t(k)}</button>`).join('')}</div>
+    ${eva}${reserves}<div class="panel" id="gr-reg" style="margin-bottom:16px"><h2 style="margin:0 0 8px;font-size:18px">${t('gr_titre')}</h2>
       <p>${t('gr_l1', { s: pc1(vol), b: nb(m1.b[1], 2), m: nb(m1.r2 * 100, 0), r: nb(100 - m1.r2 * 100, 0), ref: esc(d.ref) })}</p>
       <p>${t(m1.p[0] < 0.05 ? (m1.b[0] > 0 ? 'gr_a_pos' : 'gr_a_neg') : 'gr_a_ns', { a: pc1(m1.b[0] * 52), p: pe(m1.p[0]) })}</p>
       ${APT ? (sig.length ? `<b>${t('gr_fact')}</b><ul style="margin:4px 0;padding-inline-start:1.2em">${sig.map(x => `<li><b>${t('f_' + x.n)}</b> (β = ${nb(x.b, 2)}, ${pe(x.p)}) : ${t('fx_' + x.n + (x.b > 0 ? '_pos' : '_neg'))}</li>`).join('')}</ul>` : `<p>${t('gr_fact_non')}</p>`) : ''}
