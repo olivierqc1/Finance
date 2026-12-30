@@ -1,9 +1,11 @@
 """
 Alertes Telegram sur les titres détenus, sans ouvrir le site.
 
-La liste vient du secret GitHub PORTEFEUILLE : des tickers Yahoo séparés par des virgules, des espaces ou
-des retours à la ligne, sans quantité ni montant. Le dépôt ET les journaux d'Actions sont publics : ce script
-n'affiche jamais un ticker, ni le détail d'une erreur, et n'écrit aucun fichier. Tout passe par Telegram.
+La liste (tickers seulement) est gardée dans un message épinglé de la conversation avec le bot. Olivier la met
+à jour par un message au bot : « titres AAA.TO BBB » (envoyé par le bouton du site, remplace tout), « + CCC »,
+« - BBB » ou « liste ». Telegram ne garde les messages que 24 h : d'où les passages de lecture, week-end compris.
+Le dépôt ET les journaux d'Actions sont publics : ce script n'affiche jamais un ticker, ni le détail d'une
+erreur, et n'écrit aucun fichier.
 
 Alertes (aucun message s'il n'y en a pas) :
   - séance inhabituelle : |z| >= --z et |variation| >= --min, ou |variation| >= --fort,
@@ -13,7 +15,7 @@ Alertes (aucun message s'il n'y en a pas) :
   - le vendredi : cible des analystes en baisse de 5 % ou plus en une semaine, titre devenu surévalué,
     et titres sans cours.
 
-Usage : PORTEFEUILLE="AAA.TO, BBB" python alerte_portefeuille.py [--donnees DOSSIER] [--toujours]
+Usage : python alerte_portefeuille.py [--donnees DOSSIER] [--lecture] [--toujours]
 """
 
 import argparse
@@ -27,18 +29,75 @@ import re
 import sys
 from datetime import datetime, timedelta, timezone
 
-import numpy as np
 import pandas as pd
+import requests
 
 MARCHE = "XAW.TO"
 # Hors analyse, même liste que FNB_CRYPTO dans docs/portefeuille.js
 CRYPTO = re.compile(r"-USD$|^(ETHH|ETHX|ETHR|ETHY|BTCC|BTCX|BTCQ|QBTC|QETH|EBIT|FBTC|IBIT|ETHA|ETHE|GBTC|BITO|SOLQ|XRPQ)\b")
 SITE = "https://olivierqc1.github.io/Finance/#modele/"
+ENTETE = "📌 Titres surveillés"
+TICKER = re.compile(r"^[A-Z0-9][A-Z0-9.=^-]{0,14}$")
+AIDE = ("Je ne connais pas encore tes titres. Sur le site, onglet Portefeuille, touche « Envoyer mes titres au bot », "
+        "ou écris-moi par exemple : titres AAA.TO BBB")
 
 
 def lire_tickers(texte: str) -> list[str]:
     vus = dict.fromkeys(t.upper() for t in re.split(r"[\s,;]+", texte or "") if t)
-    return [t for t in vus if not CRYPTO.search(t)]
+    return [t for t in vus if TICKER.match(t) and not CRYPTO.search(t)]
+
+
+def appliquer(texte: str, liste: list[str]) -> list[str] | None:
+    """Nouvelle liste après un message d'Olivier ; None si ce n'est pas une commande."""
+    m = re.match(r"\s*(titres|valores|liste|lista|\+|-|−|–)(.*)", texte or "", re.I | re.S)
+    if not m:
+        return None
+    cmd, tk = m[1].lower(), lire_tickers(m[2])
+    if cmd in ("liste", "lista"):
+        return liste
+    if not tk:
+        return None
+    if cmd in ("titres", "valores"):
+        return tk
+    if cmd == "+":
+        return liste + [x for x in tk if x not in liste]
+    return [x for x in liste if x not in tk]
+
+
+def lire_epingle(chat: dict) -> list[str]:
+    lignes = ((chat.get("pinned_message") or {}).get("text") or "").split("\n")
+    return lire_tickers(lignes[1]) if lignes[0].startswith(ENTETE) and len(lignes) > 1 else []
+
+
+def telegram(methode: str, **params):
+    r = requests.post(f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/{methode}", json=params, timeout=30)
+    if not r.ok:
+        raise RuntimeError("Telegram")
+    return r.json()["result"]
+
+
+def synchroniser() -> list[str]:
+    """Lit les nouveaux messages d'Olivier (lui seul), réépingle la liste si besoin et la renvoie."""
+    moi = os.environ["TELEGRAM_CHAT_ID"]
+    chat = telegram("getChat", chat_id=moi)
+    liste, repondre = lire_epingle(chat), False
+    recus = telegram("getUpdates", timeout=0, allowed_updates=["message"])
+    for u in recus:
+        msg = u.get("message") or {}
+        if str((msg.get("chat") or {}).get("id")) != str(moi):
+            continue
+        nouvelle = appliquer(msg.get("text"), liste)
+        if nouvelle is not None:
+            liste, repondre = nouvelle, True
+    if repondre:
+        texte = f"{ENTETE} ({len(liste)})\n{', '.join(liste) or '(aucun)'}\n\nPour changer : + AAA.TO, - AAA.TO, ou le bouton du site."
+        m = telegram("sendMessage", chat_id=moi, text=texte, disable_web_page_preview=True)
+        telegram("pinChatMessage", chat_id=moi, message_id=m["message_id"], disable_notification=True)
+        if (chat.get("pinned_message") or {}).get("text", "").startswith(ENTETE):
+            telegram("unpinChatMessage", chat_id=moi, message_id=chat["pinned_message"]["message_id"])
+    if recus:                               # confirmés seulement une fois la liste épinglée
+        telegram("getUpdates", offset=recus[-1]["update_id"] + 1, timeout=0, limit=1)
+    return liste
 
 
 def pct(x: float) -> str:
@@ -142,7 +201,7 @@ def message(alertes: dict, absents: list[str], jour, nb: int) -> str:
     if not alertes:
         lignes.append(f"\nRien d'inhabituel sur tes {nb} titres.")
     if absents:
-        lignes.append("\nSans cours, ticker à vérifier dans le secret PORTEFEUILLE : " + html.escape(", ".join(absents)))
+        lignes.append("\nSans cours, ticker à vérifier : " + html.escape(", ".join(absents)))
     lignes.append("\n<i>Pas un conseil financier.</i>")
     return "\n".join(lignes)
 
@@ -187,13 +246,16 @@ def main():
     p.add_argument("--fort", type=float, default=5, help="variation toujours signalée, en %%")
     p.add_argument("--jours-resultats", type=int, default=3)
     p.add_argument("--toujours", action="store_true", help="envoyer un message même sans alerte (test)")
+    p.add_argument("--lecture", action="store_true", help="seulement lire les messages et mettre la liste à jour")
     a = p.parse_args()
 
-    tickers = lire_tickers(os.getenv("PORTEFEUILLE", ""))
-    if not tickers:
-        print("Secret PORTEFEUILLE absent ou vide : rien à faire.")
-        return
     try:
+        tickers = synchroniser()
+        if a.lecture or not tickers:
+            if a.toujours and not tickers:
+                envoyer(AIDE)
+            print("Messages lus.")
+            return
         donnees = lire_donnees(a.donnees)
         from yahoo import telecharger_robuste
         with silence():
@@ -211,8 +273,9 @@ def main():
             envoyer(message(alertes, absents, jour, len(tickers)))
     except Exception as e:                  # jamais le détail : il peut contenir un ticker
         print(f"Échec : {type(e).__name__}")
-        with contextlib.suppress(Exception):
-            envoyer("⚠️ Alertes du portefeuille : le contrôle du soir a échoué (Yahoo ou données indisponibles). Nouvel essai au prochain passage.")
+        if not a.lecture:
+            with contextlib.suppress(Exception):
+                envoyer("⚠️ Alertes du portefeuille : le contrôle du soir a échoué (Yahoo ou données indisponibles). Nouvel essai au prochain passage.")
         sys.exit(1)
     print("Contrôle terminé.")
 

@@ -65,7 +65,7 @@ Définitions :
 
 Chaque soir de semaine, `alerte_portefeuille.py` t'écrit **seulement s'il se passe quelque chose** : séance inhabituelle (avec la part du marché et la part propre au titre), résultats dans 3 jours ou moins, scission ou fusion. Le vendredi s'ajoutent les baisses de cible des analystes et les titres devenus surévalués.
 
-Pour l'activer : **Settings → Secrets and variables → Actions → New repository secret**, nom `PORTEFEUILLE`, valeur = tes tickers Yahoo séparés par des virgules (`XXX.TO, YYY.NE, ZZZ`), sans quantité ni montant. Puis **Actions → Alertes du portefeuille → Run workflow** : tu reçois toujours un message de test. Quand tu achètes ou vends, mets le secret à jour. GitHub ne le réaffiche jamais : il faut recoller toute la liste.
+Aucune clé à gérer : dans l'onglet **Portefeuille**, touche **Envoyer mes titres au bot**, puis envoie le message déjà rédigé dans Telegram. Il contient seulement les tickers. Quand ton portefeuille change, le site te le signale et le même bouton remplace la liste. Tu peux aussi écrire au bot `+ XXX.TO`, `- XXX.TO` ou `liste`. Il lit ses messages trois fois par jour en semaine (deux le week-end), toujours juste avant le contrôle du soir.
 
 ## Le relevé du soir (Radar des baisses)
 

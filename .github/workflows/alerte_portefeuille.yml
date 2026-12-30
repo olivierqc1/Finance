@@ -1,10 +1,11 @@
 name: Alertes du portefeuille
 
 # Message Telegram si un titre détenu bouge anormalement, publie bientôt ou change d'évaluation (≈ 2 minutes).
-# Tickers dans le secret PORTEFEUILLE : le dépôt et ces journaux sont publics, donc rien n'y est affiché ni enregistré.
+# La liste des titres vit dans la conversation Telegram avec le bot. Ces journaux sont publics : rien n'y est affiché.
 on:
   schedule:
     - cron: "23 21 * * 1-5"      # après la clôture de Toronto et New York, été comme hiver
+    - cron: "23 9,15 * * *"      # lecture seule des messages au bot (Telegram les garde 24 h)
   workflow_dispatch:             # bouton manuel : envoie toujours un message, pour tester
 
 permissions:
@@ -30,7 +31,6 @@ jobs:
           for f in actus calendrier evenements memoire; do git show "FETCH_HEAD:$f.json" > "/tmp/d/$f.json" || rm -f "/tmp/d/$f.json"; done
       - name: Contrôler les titres
         env:
-          PORTEFEUILLE: ${{ secrets.PORTEFEUILLE }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python alerte_portefeuille.py --donnees /tmp/d ${{ github.event_name == 'workflow_dispatch' && '--toujours' || '' }}
+        run: python alerte_portefeuille.py --donnees /tmp/d ${{ github.event_name == 'workflow_dispatch' && '--toujours' || (github.event.schedule != '23 21 * * 1-5' && '--lecture' || '') }}

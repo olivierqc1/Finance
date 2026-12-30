@@ -79,7 +79,7 @@ def test_journal_public_sans_ticker(monkeypatch, capfd, tmp_path, panne):
     envoyes = []
     monkeypatch.setattr(yahoo, "telecharger_robuste", telecharger)
     monkeypatch.setattr(radar, "envoyer_telegram", envoyes.append)
-    monkeypatch.setenv("PORTEFEUILLE", "ZZZ.TO")
+    monkeypatch.setattr(ap, "synchroniser", lambda: ["ZZZ.TO"])
     monkeypatch.setattr(sys, "argv", ["x", "--donnees", str(tmp_path), "--toujours"])
     if panne:
         with pytest.raises(SystemExit):
@@ -89,3 +89,42 @@ def test_journal_public_sans_ticker(monkeypatch, capfd, tmp_path, panne):
     sortie = capfd.readouterr()
     assert "ZZZ" not in sortie.out + sortie.err
     assert len(envoyes) == 1 and ("ZZZ.TO" in envoyes[0]) is not panne
+
+
+def test_commandes():
+    assert ap.appliquer("Titres AAA.TO bbb", ["X"]) == ["AAA.TO", "BBB"]
+    assert ap.appliquer("+ ccc", ["AAA"]) == ["AAA", "CCC"]
+    assert ap.appliquer("−AAA", ["AAA", "CCC"]) == ["CCC"]
+    assert ap.appliquer("liste", ["AAA"]) == ["AAA"]
+    for rien in ("bonjour", "titres", "/start", "", None):
+        assert ap.appliquer(rien, ["AAA"]) is None
+
+
+def test_synchroniser(monkeypatch):
+    """Faux Telegram : la liste survit d'un passage à l'autre, et seul Olivier est écouté."""
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "7")
+    etat, appels = {"epingle": None, "recus": []}, []
+
+    def faux(methode, **p):
+        appels.append(methode)
+        if methode == "getChat":
+            return {"pinned_message": etat["epingle"]} if etat["epingle"] else {}
+        if methode == "getUpdates":
+            etat["recus"] = [u for u in etat["recus"] if u["update_id"] >= p.get("offset", 0)]
+            return etat["recus"]
+        if methode == "sendMessage":
+            etat["envoye"] = {"message_id": len(appels), "text": p["text"]}
+            return etat["envoye"]
+        if methode == "pinChatMessage":
+            etat["epingle"] = etat["envoye"]
+
+    monkeypatch.setattr(ap, "telegram", faux)
+    recu = lambda i, chat, texte: {"update_id": i, "message": {"chat": {"id": chat}, "text": texte}}
+    assert ap.synchroniser() == []
+    etat["recus"] = [recu(1, 7, "titres AAA.TO BBB"), recu(2, 99, "titres PIRATE"), recu(3, 7, "+ CCC")]
+    assert ap.synchroniser() == ["AAA.TO", "BBB", "CCC"]
+    assert etat["recus"] == []
+    appels.clear()
+    assert ap.synchroniser() == ["AAA.TO", "BBB", "CCC"] and "sendMessage" not in appels
+    etat["recus"] = [recu(4, 7, "- BBB")]
+    assert ap.synchroniser() == ["AAA.TO", "CCC"] and "unpinChatMessage" in appels
