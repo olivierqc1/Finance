@@ -7,6 +7,10 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-30
 
+**« Pas de DCF pour une banque » (remarqué par Olivier)**
+- Ce qui était faux : les banques et assureurs recevaient une ★ sur deux méthodes seulement (comparables et analystes), sans aucun calcul de valeur propre. Elles ont pourtant des bénéfices.
+- Correction : DCF sur les bénéfices versables (`banque.py`), obligatoire pour une ★ comme pour les autres titres.
+
 **Seulement 95 des ≈ 215 titres du S&P/TSX étaient évalués (question d'Olivier)**
 - Pourquoi : `univers_canada.py` était une liste de grandes capitalisations faite à la main.
 - Correction : tout l'indice, FPI comprises. En relisant les nouvelles ★ : H&R (dividende +3 % seulement) et Richelieu (2 analystes) n'auraient pas dû en avoir. Deux garde-fous dans `verdict.py` : 4 analystes au moins, et pour une foncière le dividende et le cours / cash doivent confirmer.

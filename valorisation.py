@@ -552,6 +552,9 @@ def valeur_rapide(tous: pd.DataFrame, med: pd.DataFrame, rf_usd: float, prime: f
         calc = ({"fcf": arr(fcf), "hist": arr(fcf_hist), "prosp": arr(prosp), "cap": arr(cap), "dev": dev, "tx": tx or 1.0,
                  "beta": round(float(d["beta"]), 2) if pd.notna(d.get("beta")) and d["beta"] > 0 else 1.0,
                  "rf": round(rf * 100, 2), "prime": round(prime * 100, 2), "gt": round(g_terminal * 100, 2)} if "fcfe" in mod else None)
+        # banques et assureurs : de quoi faire leur propre DCF (bénéfices versables, banque.py, appelé par verification.py)
+        bq0 = ({"cap": None if dev == "GBP" else arr(cap), "dev": dev, "tx": taux_change(d["devise_fin"], dev) if d.get("devise_fin") else 1.0, "beta": round(float(d["beta"]), 2) if pd.notna(d.get("beta")) and d["beta"] > 0 else 1.0,
+                "rf": round(rf * 100, 2), "prime": round(prime * 100, 2), "gt": round(g_terminal * 100, 2)} if fin and mod.get("ke") else None)
         analystes = round((d["cible"] / d["prix"] - 1) * 100, 1) if pd.notna(d["cible"]) and pd.notna(d["prix"]) and d["prix"] else None
         # potentiel = médiane DCF / comparables / DDM / cible des analystes (valeurs > 150 % écartées : presque toujours un exercice exceptionnel ou une donnée Yahoo fausse)
         comp = potentiel_comparables(d, m)
@@ -562,7 +565,7 @@ def valeur_rapide(tous: pd.DataFrame, med: pd.DataFrame, rf_usd: float, prime: f
                     "pe_sect": m.get("pe_prevu") if pd.notna(d["pe_prevu"]) else m.get("pe"),
                     "fcfe": mod.get("fcfe"), "comp": comp, "cyclique": d["groupe"] in CYCLIQUES, "brevets": bool(re.search(r"drug manufacturers", str(d.get("industrie") or ""), re.I)), "ddm": mod.get("ddm"), "ke": mod.get("ke"), "g0": mod.get("g0"),
                     "pot": round(float(np.median(pots)), 1) if pots else None,
-                    "analystes": analystes, "inverse": inverse, "calc": calc, "note": round(float(d["note_analystes"]), 1) if pd.notna(d.get("note_analystes")) else None, **detail_analystes(d)})
+                    "analystes": analystes, "inverse": inverse, "calc": calc, "bq0": bq0, "note": round(float(d["note_analystes"]), 1) if pd.notna(d.get("note_analystes")) else None, **detail_analystes(d)})
     return [{k: (None if isinstance(v, float) and np.isnan(v) else v) for k, v in o.items()} for o in out]
 
 

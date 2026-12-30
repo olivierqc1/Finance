@@ -20,9 +20,11 @@ def test_un_seul_refus(k, attendu):
     assert rates(titre(**k)) == attendu
 
 
-def test_banque_sans_dcf():
-    assert rates(titre(fin=True, fcfe=None, ctrl=None, inverse=None)) == []
-    assert "fcfe" not in methodes(titre(fin=True))
+def test_banque_comme_les_autres():
+    """Une banque a un DCF elle aussi (bénéfices versables) : sans lui, ou s'il ne confirme pas, pas de ★."""
+    assert rates(titre(fin=True, inverse=None)) == [] and "fcfe" in methodes(titre(fin=True))
+    assert rates(titre(fin=True, fcfe=None, ctrl=None, inverse=None)) == ["sans_dcf"]
+    assert "controle" in rates(titre(fin=True, inverse=None, ctrl={"pot": -8.0, "pot_recent": 4.0}))
 
 
 def test_scission():

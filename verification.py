@@ -28,6 +28,7 @@ import pandas as pd
 import requests
 import yfinance as yf
 
+import banque
 import verdict
 from valorisation import BETA_MIN, facteur, ligne_etat
 
@@ -298,6 +299,27 @@ def main():
 
     with ThreadPoolExecutor(max_workers=3) as ex:
         list(ex.map(un, titres))
+
+    def une_banque(v):
+        try:
+            for k in ("fcfe", "ctrl", "bq"):
+                v[k] = None
+            c, cours = banque.comptes(v["t"]), P["cours"].get(v["t"])
+            if not c:
+                return
+            prix = next((x for x in reversed(cours or []) if x), None)
+            cap = c["actions"] * prix / 100 if v["bq0"]["dev"] == "GBP" and c["actions"] and prix else None      # Londres : cours en pence
+            banque.evaluer(v, c, beta_regression(cours, spy) if cours else None, cap)
+        except Exception as e:
+            print(f"{v['t']} : DCF de banque impossible ({type(e).__name__} {e})")
+
+    banques = [v for v in D["titres"] if v.get("fin") and v.get("bq0") and (not voulus or v["t"] in voulus)]
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        list(ex.map(une_banque, banques))
+    print(f"DCF de banques et assureurs : {sum(v.get('fcfe') is not None for v in banques)} sur {len(banques)}")
+    for v in banques:
+        if v.get("bq") and v["t"] in ("GS", "JPM", "RY.TO", "TD.TO", "BNP.PA", "BARC.L", "HSBA.L", "TSU.TO"):
+            print(v["t"], v["fcfe"], v["ctrl"]["pot"], v["ctrl"]["pot_recent"], {x: y for x, y in v["bq"].items() if x != "l"})
     faits = [v for v in titres if v.get("ctrl")]
     D["controle"] = {"n": len(titres), "faits": len(faits), "sec": sum(v["ctrl"]["src"] == "SEC" for v in faits)}
     print(D["controle"], "— accès SEC refusé (403)" if SEC_REFUS else "")

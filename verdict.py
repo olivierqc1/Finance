@@ -6,7 +6,7 @@ memoire.py (le site ne refait pas ces tests).
   - moins chère que son secteur (décote ≤ 0), pas de scission ni de fusion, P/E ≥ 5 (sinon bénéfice exceptionnel) ;
   - au moins 2 méthodes parmi DCF, comparables, dividendes (DDM), analystes ; potentiel médian ≥ 10 % ;
   - les méthodes vont dans le même sens : plus de la moitié ≥ 10 %, aucune sous −10 % ;
-  - hors banques et assureurs : un DCF, confirmé par le contrôle (moyenne ≥ 10 %, aucun scénario sous −10 %), et un cours qui
+  - un DCF (banques et assureurs : sur les bénéfices versables, banque.py), confirmé par le contrôle (moyenne ≥ 10 %, aucun scénario sous −10 %), et un cours qui
     n'exige pas plus de cash-flow que l'entreprise n'en produit (DCF inversé ≥ 0) ; DCF > 150 % = donnée douteuse ;
   - au moins 4 analystes quand leur nombre est connu ; foncière : cours / cash ET dividendes ≥ 10 %.
 L'instabilité du bêta et l'α passé négatif sont des avertissements, pas des refus : une action sous-évaluée a presque toujours baissé.
@@ -25,10 +25,8 @@ METHODES = ("fcfe", "comp", "ddm", "analystes")
 def methodes(v: dict, evt: bool = False) -> dict[str, float]:
     """Potentiels utilisables (%). Un DCF au-delà de 150 % vient presque toujours d'une année exceptionnelle."""
     m = {k: v.get(k) for k in METHODES}
-    if v.get("fin") or evt:
-        m["fcfe"] = None
     if evt:
-        m["ddm"] = None
+        m["fcfe"] = m["ddm"] = None
     return {k: x for k, x in m.items() if x is not None and x <= 150}
 
 
@@ -55,18 +53,17 @@ def rates(v: dict, evt: bool = False) -> list[str]:
         r.append("cher")
     if v.get("pe") is not None and 0 < v["pe"] < 5:
         r.append("pe")
-    if not v.get("fin"):
-        if v.get("fcfe") is None:
-            r.append("sans_dcf")
-        elif v.get("fcfe_haut", v["fcfe"]) > 150:      # un garde-fou ne doit jamais donner une ★ (APA, MPC)
-            r.append("douteux")
+    if v.get("fcfe") is None:
+        r.append("sans_dcf")
+    elif v.get("fcfe_haut", v["fcfe"]) > 150:          # un garde-fou ne doit jamais donner une ★ (APA, MPC)
+        r.append("douteux")
     if len(m) < 2:
         r.append("voix")
     elif np.median(list(m.values())) < SEUIL:
         r.append("pot")
     elif min(m.values()) < -10 or sum(x >= SEUIL for x in m.values()) <= len(m) / 2:
         r.append("contredit")
-    if not v.get("fin") and v.get("fcfe") is not None:
+    if v.get("fcfe") is not None:
         if not c:
             r.append("ctrl_absent")
         else:
@@ -107,6 +104,8 @@ def commenter(v: dict, evt: bool = False) -> dict[str, list]:
             a(contre, "ctrl", min(s))
         if "instable" in c.get("alertes", []):
             a(contre, "instable")
+        if "roe" in c.get("alertes", []):
+            a(contre, "roe")
         if "sbc" in c.get("alertes", []):
             a(contre, "sbc")
     if v.get("inverse") is not None and not evt:

@@ -607,17 +607,17 @@ function sensibilites(X, Mx, fs, rfs, rf, wa, esp) {
       : L.some(v => v != null) ? `<p class="alerte">${t('sf_impossible')}</p>` : `<p>${t('sf_choisir')}</p>`}`;
 }
 
-// Méthodes derrière un potentiel (mêmes règles que methodes() de verdict.py) : DCF (pas pour banques et assureurs), comparables,
+// Méthodes derrière un potentiel (mêmes règles que methodes() de verdict.py) : DCF (banques et assureurs : bénéfices versables, banque.py), comparables,
 // dividendes, analystes ; au-delà de +150 %, le chiffre vient presque toujours d'une année exceptionnelle.
 const MODELES = [['fcfe', 'mt_dcf'], ['comp', 'mt_comp'], ['ddm', 'mt_div'], ['analystes', 'mt_ana']];
-const voixL = v => MODELES.filter(([k]) => v[k] != null && v[k] <= 150 && !(k === 'fcfe' && (v.fin || EVT[v.t])) && !(k === 'ddm' && EVT[v.t]));
+const voixL = v => MODELES.filter(([k]) => v[k] != null && v[k] <= 150 && !(k === 'fcfe' && EVT[v.t]) && !(k === 'ddm' && EVT[v.t]));
 const voix = v => voixL(v).length;
 // Potentiel central = médiane des méthodes
 const potRobuste = v => { if (!v) return null; const l = voixL(v).map(([k]) => v[k]).sort((a, b) => a - b), n = l.length;
   return n ? (n % 2 ? l[(n - 1) / 2] : (l[n / 2 - 1] + l[n / 2]) / 2) : null; };
 // Potentiel PRUDENT = la plus basse des méthodes et du contrôle indépendant (moyenne de ses deux scénarios)
 const potPrudent = v => { if (!v) return null; const l = voixL(v).map(([k]) => v[k]), c = v.ctrl;
-  if (!v.fin && !EVT[v.t] && c) l.push((c.pot + (c.pot_recent ?? c.pot)) / 2);
+  if (!EVT[v.t] && c) l.push((c.pot + (c.pot_recent ?? c.pot)) / 2);
   return l.length ? Math.min(...l) : null; };
 // Potentiel utilisé dans TOUS les rendements attendus : un potentiel positif est ramené au potentiel prudent (0 au moins) ;
 // un potentiel négatif est gardé tel quel.
@@ -682,7 +682,16 @@ const resumeAction = v => !v || v.fcfe === undefined ? '' : commentaire(v) + act
 function niveauCtrl(c) { const r = c.pot_recent ?? c.pot, m = (c.pot + r) / 2; return m >= 10 && Math.min(c.pot, r) >= -10 ? 'oui' : Math.max(c.pot, r) >= 10 ? 'mitige' : 'non'; }
 const CT_S = { oui: ['✓', 'pos'], mitige: ['≈', 'mut'], non: ['✗', 'neg'] };
 const btnCalcul = v => v ? `<button class="lien" data-calc="${esc(v.t)}" style="font-size:13px">${t('cd_lien')}</button> · ` : '';
-const ctrlTxt = v => !v || v.fin || v.fcfe == null ? '' : `<div class="mut" style="font-size:13px">${v.ctrl ? `<span class="${CT_S[niveauCtrl(v.ctrl)][1]}">${CT_S[niveauCtrl(v.ctrl)][0]} ${t('ct_court', { p: sg0(v.ctrl.pot), r: sg0(v.ctrl.pot_recent ?? v.ctrl.pot), s: t('ct_src_' + v.ctrl.src) })}</span>` : t('ct_absent')}</div>`;
+const ctrlTxt = v => !v || v.fcfe == null ? '' : `<div class="mut" style="font-size:13px">${v.ctrl ? `<span class="${CT_S[niveauCtrl(v.ctrl)][1]}">${CT_S[niveauCtrl(v.ctrl)][0]} ${t('ct_court', { p: sg0(v.ctrl.pot), r: sg0(v.ctrl.pot_recent ?? v.ctrl.pot), s: t('ct_src_' + v.ctrl.src) })}</span>` : t('ct_absent')}</div>`;
+// DCF d'une banque ou d'un assureur, pas à pas (calculé par banque.py)
+function banqueHtml(v, H, tab, A) {
+  const q = v.bq, c = v.ctrl, k = v.bq0, n1 = x => nb(x, 1) + ' %', md = x => nb(x / 1e9, 2) + ' ' + t('cd_md') + ' ' + esc(k.dev), tot = q.va + q.vt;
+  return `<details class="aide" style="margin-top:14px"><summary>${t('cd_pas')}</summary><p style="margin:8px 0 0">${t('bq_idee')}</p>`
+    + H('1. ' + t('bq_h1')) + tab([t('ct_ex'), t('bq_ni'), t('bq_fp')], [...(c.ttm ? [{ ...c.ttm, l: t('ct_12m') }] : []), ...c.ans].map(a => [a.l || a.a.slice(0, 4), nb(a.ni / 1e9, 2), nb(a.fp / 1e9, 2)])) + `<p style="margin:4px 0 0">${t('bq_roe', { a: n1(q.roe3), b: n1(q.roer), m: n1(q.roe) })} ${A(c.url, t('ct_lien_Yahoo'))}</p>`
+    + H('2. ' + t('cd_ke')) + `<p style="margin:0">${t('bq_ke', { ke: n1(q.ke), rf: nb(k.rf, 2), p: nb(k.prime, 1) })}</p>`
+    + H('3. ' + t('cd_proj')) + `<p style="margin:0 0 4px">${t('bq_proj', { l: n1(q.roe_long), gt: n1(k.gt) })}</p>` + tab([t('cd_an'), 'ROE', t('bq_ni'), t('bq_vers'), t('cd_va')], q.l.map((r, i) => [i + 1, n1(r[1]), nb(r[2], 2), nb(r[3], 2), nb(r[4], 2)]))
+    + H('4. ' + t('cd_res')) + `<p style="margin:0">${t('bq_res', { a: md(q.va), vt: md(q.vt), tot: md(tot), cap: md(q.cap), pot: sg0(v.fcfe) })}</p><ul style="margin:6px 0 0;padding-inline-start:1.2em"><li>${t('bq_s3', { p: sg0(c.pot) })}</li><li>${t('bq_sr', { p: sg0(c.pot_recent) })}</li><li>${t('bq_sb', { p: sg0(q.bas) })}</li></ul><p class="alerte">${t('bq_note')}</p></details>`;
+}
 // Page d'un titre, section « Évaluation » : verdict, méthodes, indicateurs de son industrie, actualité, DCF pas à pas, chaque chiffre avec sa source, puis le contrôle indépendant
 function calculHtml(tk) {
   const v = VU.get(tk); if (!v) return '';
@@ -694,11 +703,12 @@ function calculHtml(tk) {
   // en tête : verdict, les cinq estimations côte à côte, commentaire, analystes, secteur
   const av = avisL(v), rt = v.rates || [], uL = (cl, x) => x.map(y => `<li><b class="${cl}">${cl === 'pos' ? '+' : '−'}</b> ${y}</li>`).join(''), use = voixL(v).map(([q]) => q);
   const haut = (v.rates ? `<p style="margin:10px 0 4px;font-size:16px"><b class="${rt.length ? '' : 'pos'}">${rt.length ? t('vd_non', { n: rt.length }) : t('vd_oui')}</b></p>${rt.length ? `<ul style="margin:0;padding-inline-start:1.2em">${rt.map(x => `<li>${t('pq_' + x)}</li>`).join('')}</ul>` : ''}` : '')
-    + tab([t('vm_methode'), t('vm_pot')], [...MODELES.map(([q, c2]) => [t(c2) + (v[q] != null && !use.includes(q) ? ` <span class="mut">(${t('vm_ecarte')})</span>` : '')+ (v[q] == null || (q === 'fcfe' && v.fin) ? `<br><span class="mut" style="font-size:12px">${t('vm_' + (q === 'fcfe' && v.fin ? 'banque' : q))}</span>` : ''), v[q] == null || (q === 'fcfe' && v.fin) ? '—' : sg0(v[q])]),
-      [`<b>${t('vm_centre')}</b>`, `<b>${potRobuste(v) == null ? '—' : sg0(potRobuste(v))}</b>`], ...(c && !v.fin ? [[t('ct_titre'), sg0((c.pot + (c.pot_recent ?? c.pot)) / 2)]] : [])])
+    + tab([t('vm_methode'), t('vm_pot')], [...MODELES.map(([q, c2]) => [t(c2) + (v[q] != null && !use.includes(q) ? ` <span class="mut">(${t('vm_ecarte')})</span>` : '')+ (v[q] == null || (q === 'fcfe' && v.fin) ? `<br><span class="mut" style="font-size:12px">${t('vm_' + (q === 'fcfe' && v.fin ? (v[q] == null ? 'banque_non' : 'banque') : q))}</span>` : ''), v[q] == null ? '—' : sg0(v[q])]),
+      [`<b>${t('vm_centre')}</b>`, `<b>${potRobuste(v) == null ? '—' : sg0(potRobuste(v))}</b>`], ...(c ? [[t('ct_titre'), sg0((c.pot + (c.pot_recent ?? c.pot)) / 2)]] : [])])
     + `<p class="mut" style="font-size:13px;margin:4px 0">${t(v.indus?.mult ? 'vm_comp_metier' : 'vm_comp_txt', { s: esc(tg(v.comparables || v.secteur)), pe: v.pe ? nb(v.pe, 1) : '—', ps: v.pe_sect ? nb(v.pe_sect, 1) : '—', d: v.decote == null ? '—' : sg0(v.decote) })}</p>`
     + (av.pour.length + av.contre.length ? `<ul style="margin:8px 0;padding:0;list-style:none">${uL('pos', av.pour)}${uL('neg', av.contre)}</ul>` : '')
     + actuTxt(v.t) + quiAnalystes(v) + (v.corr_s != null ? `<p style="font-size:14px;margin:6px 0 0">${secteurTxt(v)}</p>` : '') + indusHtml(v, tab);
+  if (v.fin && v.bq && c) return tete + haut + banqueHtml(v, H, tab, A) + '</div>';
   if (!k) return tete + haut + `<p class="mut">${t(v.fin ? 'cd_banque' : 'cd_bientot')}</p></div>`;
   const dcfApp = v.fcfe_haut ?? v.fcfe;   // le pas à pas montre le calcul d'origine ; le tableau du haut, la version normalisée sur le cycle
   const md = x => nb(x / 1e9, 2) + ' ' + t('cd_md') + ' ' + esc(k.dev), net = k.fcf - (k.sbc || 0), adj = Math.max(0.8, 0.67 * k.beta + 0.33), brut = k.rf + adj * k.prime;
@@ -1174,7 +1184,7 @@ function simPrep(X, wa, M, fs, rf, rfs, esp, ok, base) {
   const r0s = X[0].map((_, k) => X.reduce((s, a, j) => s + wa[j] * a[k], 0)), an = Math.sqrt(52), m0 = X.reduce((s, a, i) => s + wa[i] * esp(a, choix[i]), 0), sh = (m, r) => (m - rf) / (ECO.ecart(r) * an), sh0 = sh(m0, r0s);
   const classer = l => l.map(c => ({ tk: c.tk, m: manques(VU.get(c.tk)), d: sh(0.9 * m0 + 0.1 * esp(c.r, c.tk), r0s.map((v, i) => 0.9 * v + 0.1 * c.r[i])) - sh0 })).sort((a, b) => b.d - a.d);
   classer(CANDS.filter(c => !fnb(c.tk) && sousEvalG(VU.get(c.tk)))).filter(x => x.d > 0).slice(0, 8).forEach(x => met('action', x.tk, { et: true }));
-  const utiles = classer(CANDS.filter(c => { const v = VU.get(c.tk); return !fnb(c.tk) && v && !sousEvalG(v) && !O.some(o => o.tk === c.tk) && potRobuste(v) >= 10 && !(v.analystes < 0) && (v.fin || (v.ctrl && niveauCtrl(v.ctrl) === 'oui')); })), sect = {};
+  const utiles = classer(CANDS.filter(c => { const v = VU.get(c.tk); return !fnb(c.tk) && v && !sousEvalG(v) && !O.some(o => o.tk === c.tk) && potRobuste(v) >= 10 && !(v.analystes < 0) && v.ctrl && niveauCtrl(v.ctrl) === 'oui'; })), sect = {};
   for (const x of utiles) { const k = idx.get(x.tk).s; if ((sect[k] = (sect[k] || 0) + 1) > 2) continue; met('utile', x.tk, { rates: x.m }); if (O.filter(o => o.g === 'utile').length === 8) break; }
   [...choix.filter((_, i) => !(wa[i] > 0)), ...E.autres].forEach(tk => met('autre', tk));
   // Réserve des plans prêts (g: 'plan', invisible tant qu'elle n'est pas choisie) : fonds larges du Canada et ★ cotées au Canada ou en CDR
