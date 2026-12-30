@@ -141,7 +141,7 @@ date,t,prix,pot,fcfe,ddm,analystes,an_n,decote,inverse,ctrl,ctrl_recent,base,com
 2026-12-30,BR,198.06,10.9,10.9,,10.9,10.0,-3.3,2.4,-5.5,13.1,historique,18.4,2.4,0.25,0,controle,+decote:3.3 -ctrl:-6.0 -elan:14.0 -corr:0.25,54.0
 2026-12-30,BRK-B,590.88,-4.5,-11.2,,-4.5,3.0,21.5,,4.8,-26.2,revision,100.0,,0.68,0,cher pot controle suivi,+corr:0.68 -cher:22.0 -ctrl:-26.0 -roe -tiedes:-4.5 -peu_avis:3.0 -revision,58.0
 2026-12-30,BRO,74.23,-10.0,-25.9,,4.2,17.0,42.6,,-8.1,-42.5,historique,-10.0,2.5,0.68,0,cher pot controle,+indus:60.0 +corr:0.68 -cher:43.0 -ctrl:-42.0 -tiedes:4.2,60.0
-2026-12-30,BSX,46.01,9.9,-38.2,,9.9,29.0,-23.1,-32.4,-39.4,-15.4,historique,18.1,2.0,0.35,0,pot controle inverse,+decote:23.0 -ctrl:-39.0 -instable -inverse:32.0 -tiedes:10.0 -elan:2.0,43.0
+2026-12-30,BSX,46.01,9.9,-38.2,,9.9,29.0,-23.1,-32.4,-39.4,-68.9,historique,18.1,2.0,0.35,0,pot controle inverse,+decote:23.0 -ctrl:-69.0 -instable -sbc -inverse:32.0 -tiedes:10.0 -elan:2.0,43.0
 2026-12-30,BTE.TO,5.7,57.8,,,47.7,13.0,-34.2,,,,historique,67.8,1.7,0.77,0,sans_dcf,+decote:34.0 +analystes:48.0 +corr:0.77 -cyclique -petrole:7.0,56.0
 2026-12-30,BTO.TO,6.8,31.0,-10.2,,48.4,9.0,-49.8,-10.0,,,historique,31.0,1.7,0.86,0,contredit ctrl_absent inverse,+decote:50.0 +analystes:48.0 +corr:0.86 -cyclique -inverse:10.0 -or:20.0,39.0
 2026-12-30,BVI.PA,32.79,4.4,,-29.1,5.6,17.0,20.1,,,,historique,4.4,1.6,0.57,0,cher sans_dcf pot,-cher:20.0 -ddm:-29.0 -tiedes:6.0,50.0
@@ -192,7 +192,7 @@ date,t,prix,pot,fcfe,ddm,analystes,an_n,decote,inverse,ctrl,ctrl_recent,base,com
 2026-12-30,CMCSA,27.51,70.3,70.3,,7.8,22.0,-55.5,134.8,97.8,127.3,historique,100.0,2.5,0.4,1,,+decote:56.0 +ctrl:98.0 +inverse:135.0 +indus:90.0 -tiedes:8.0,90.0
 2026-12-30,CME,323.66,-1.1,-20.2,,0.1,16.0,106.8,-46.4,,,historique,-1.1,2.4,0.17,0,cher pot ctrl_absent inverse,+indus:68.0 -cher:107.0 -inverse:46.0 -tiedes:0.1 -corr:0.17,68.0
 2026-12-30,CMG,37.26,-39.0,-41.1,,11.1,32.0,84.6,-54.3,,,historique,-39.0,1.9,0.42,0,cher pot ctrl_absent inverse,+indus:64.0 -cher:85.0 -inverse:54.0,64.0
-2026-12-30,CMI,453.63,32.7,-12.7,,32.7,20.0,-31.8,-41.7,-56.1,-42.0,historique,42.1,1.9,0.68,0,contredit controle inverse,+decote:32.0 +analystes:33.0 +corr:0.68 -ctrl:-56.0 -instable -inverse:42.0 -elan:14.0,42.0
+2026-12-30,CMI,453.63,32.7,-12.7,,32.7,20.0,-31.8,-41.7,-56.1,-15.8,historique,42.1,1.9,0.68,0,contredit controle inverse,+decote:32.0 +analystes:33.0 +corr:0.68 -ctrl:-56.0 -instable -inverse:42.0 -elan:14.0,42.0
 2026-12-30,CMS,70.69,-1.7,,-43.0,7.3,13.0,4.8,,,,historique,-1.7,2.4,0.81,0,cher sans_dcf pot,+corr:0.81 -cher:4.8 -ddm:-43.0 -tiedes:7.0 -indus:28.0,28.0
 2026-12-30,CNC,65.18,32.3,32.3,,19.1,18.0,-58.6,34.8,94.7,107.2,historique,100.0,2.4,0.28,1,,+decote:59.0 +ctrl:95.0 +inverse:35.0 +analystes:19.0 +elan:13.0 -instable -corr:0.28,46.0
 2026-12-30,CNP,40.69,0.1,,-52.6,10.8,19.0,4.9,,,,historique,0.1,2.2,0.7,0,cher sans_dcf pot,+corr:0.7 -cher:4.9 -ddm:-53.0,52.0
@@ -229,9 +229,9 @@ date,t,prix,pot,fcfe,ddm,analystes,an_n,decote,inverse,ctrl,ctrl_recent,base,com
 2026-12-30,CSX,50.13,1.8,-38.4,,7.7,23.0,18.0,-56.5,,,historique,1.8,2.1,0.65,0,cher pot ctrl_absent inverse,+elan:8.0 +indus:61.0 +corr:0.65 -cher:18.0 -inverse:56.0 -tiedes:8.0,61.0
 2026-12-30,CTAS,231.82,-45.6,-57.6,,2.5,16.0,112.6,-67.0,,,historique,-45.6,2.2,0.48,0,cher pot ctrl_absent inverse,+indus:75.0 -cher:113.0 -inverse:67.0 -tiedes:2.5,75.0
 2026-12-30,CTC-A.TO,215.67,3.6,56.0,-22.8,4.3,10.0,-25.0,39.8,16.5,27.3,revision,2.9,2.9,0.42,0,pot,+decote:25.0 +ctrl:16.0 +inverse:40.0 -instable -ddm:-23.0 -tiedes:4.3 -revision -indus:28.0,28.0
-2026-12-30,CTSH,61.41,40.2,40.2,,15.1,27.0,-63.5,33.8,22.8,35.4,historique,100.0,2.4,0.29,1,,+decote:64.0 +ctrl:23.0 +inverse:34.0 +analystes:15.0 -elan:12.0 -corr:0.29,54.0
+2026-12-30,CTSH,61.41,40.2,40.2,,15.1,27.0,-63.5,33.8,33.8,35.4,historique,100.0,2.4,0.29,1,,+decote:64.0 +ctrl:34.0 +inverse:34.0 +analystes:15.0 -elan:12.0 -corr:0.29,54.0
 2026-12-30,CU.TO,55.1,2.6,,2.6,6.1,5.0,291.5,,,,historique,-3.0,2.2,0.57,0,cher sans_dcf pot,-cher:292.0 -tiedes:6.0,39.0
-2026-12-30,CURA.TO,5.28,36.9,36.9,,284.8,3.0,,-1.2,,,historique,,1.3,,0,cher voix ctrl_absent inverse suivi,-brevets -inverse:1.2 -peu_avis:3.0 -indus:26.0,26.0
+2026-12-30,CURA.TO,5.28,36.9,36.9,,284.8,3.0,,-1.2,,,historique,,1.3,,0,cher voix ctrl_absent inverse choc suivi,-brevets -inverse:1.2 -peu_avis:3.0 -indus:26.0,26.0
 2026-12-30,CVE.TO,38.22,34.8,-19.2,,34.8,16.0,-46.4,202.7,-19.2,129.9,historique,92.3,1.5,0.82,0,douteux contredit controle,+decote:46.0 +inverse:203.0 +analystes:35.0 +elan:1.0 +indus:78.0 +corr:0.82 -cyclique -haut_cycle:190.0 -ctrl:-19.0 -petrole:5.0,78.0
 2026-12-30,CVNA,79.76,-44.6,-88.5,,6.0,22.0,73.8,-92.5,,,historique,-44.6,2.0,0.5,0,cher pot ctrl_absent inverse,+indus:74.0 -cher:74.0 -inverse:92.0 -tiedes:6.0 -elan:12.0,74.0
 2026-12-30,CVS,80.39,68.2,143.7,,37.0,26.0,-64.1,111.5,65.1,221.2,historique,99.4,1.5,0.26,0,evt,+decote:64.0 +analystes:37.0 -evt -corr:0.26,43.0
@@ -275,7 +275,7 @@ date,t,prix,pot,fcfe,ddm,analystes,an_n,decote,inverse,ctrl,ctrl_recent,base,com
 2026-12-30,DTE.DE,29.36,31.0,138.3,-17.3,18.3,18.0,-15.8,90.8,227.9,278.6,revision,43.8,1.7,0.56,0,contredit,+decote:16.0 +ctrl:228.0 +inverse:91.0 +analystes:18.0 +indus:82.0 -ddm:-17.0 -revision,82.0
 2026-12-30,DTG.DE,47.95,7.4,233.6,7.4,5.1,18.0,-38.7,96.2,-76.5,-20.8,revision,57.7,2.1,0.53,0,douteux pot controle,+decote:39.0 +inverse:96.0 -ctrl:-76.0 -instable -tiedes:5.0 -revision -indus:33.0,33.0
 2026-12-30,DUK,128.91,6.0,,-32.0,6.0,19.0,-4.3,,,,historique,10.8,2.2,0.77,0,sans_dcf pot,+decote:4.3 +indus:61.0 +corr:0.77 -ddm:-32.0 -tiedes:6.0,61.0
-2026-12-30,DVA,162.81,44.6,44.6,,35.6,7.0,-57.9,38.0,171.9,144.0,historique,100.0,2.5,0.2,1,,+decote:58.0 +ctrl:144.0 +inverse:38.0 +analystes:36.0 +elan:9.0 -corr:0.2,50.0
+2026-12-30,DVA,162.81,44.6,44.6,,35.6,7.0,-57.9,38.0,171.9,144.3,historique,100.0,2.5,0.2,1,,+decote:58.0 +ctrl:144.0 +inverse:38.0 +analystes:36.0 +elan:9.0 -corr:0.2,50.0
 2026-12-30,DVN,44.12,32.0,-50.1,,32.0,28.0,-23.1,-50.1,-42.6,-30.6,historique,35.7,1.4,0.88,0,contredit controle inverse,+decote:23.0 +analystes:32.0 +corr:0.88 -cyclique -ctrl:-43.0 -instable -inverse:50.0 -petrole:5.0,38.0
 2026-12-30,DXCM,82.13,-26.7,-47.6,,19.4,27.0,69.1,-61.5,,,historique,-26.7,1.5,0.22,0,cher pot ctrl_absent inverse,+analystes:19.0 +indus:89.0 -cher:69.0 -inverse:62.0 -corr:0.22,89.0
 2026-12-30,EBAY,98.86,10.4,-6.5,,33.0,27.0,13.5,-38.0,,,historique,10.4,2.5,0.27,0,cher ctrl_absent inverse,+analystes:33.0 +indus:72.0 -cher:14.0 -inverse:38.0 -corr:0.27,72.0
@@ -289,7 +289,7 @@ date,t,prix,pot,fcfe,ddm,analystes,an_n,decote,inverse,ctrl,ctrl_recent,base,com
 2026-12-30,EFR.TO,9.495,-28.7,,,236.7,4.0,40.2,,,,historique,-28.7,1.1,0.28,0,cher sans_dcf voix,-cyclique -cher:40.0 -peu_avis:4.0 -elan:1.0 -corr:0.28,
 2026-12-30,EFX,172.72,21.1,-15.3,,21.1,20.0,-12.6,-33.9,-31.1,-6.0,historique,26.1,1.8,0.45,0,contredit controle inverse,+decote:13.0 +analystes:21.0 -ctrl:-31.0 -instable -inverse:34.0 -elan:13.0,58.0
 2026-12-30,EFX.TO,32.96,18.2,11.9,,49.3,8.0,51.3,53.3,,,historique,18.2,1.6,0.51,0,cher ctrl_absent,+inverse:53.0 +analystes:49.0 +elan:15.0 -cyclique -cher:51.0 -petrole:3.1,44.0
-2026-12-30,EG,406.83,53.6,53.6,,8.7,16.0,-45.0,,80.2,28.5,historique,92.2,2.5,0.67,1,,+decote:45.0 +ctrl:28.0 +corr:0.67 -roe -tiedes:9.0 -indus:24.0,24.0
+2026-12-30,EG,406.83,53.2,53.2,,8.7,16.0,-45.0,,66.1,40.6,historique,92.2,2.5,0.67,1,,+decote:45.0 +ctrl:41.0 +corr:0.67 -roe -tiedes:9.0 -indus:24.0,24.0
 2026-12-30,EIF.TO,130.52,1.6,,-55.9,19.8,12.0,13.4,,,,historique,1.6,1.4,0.52,0,cher sans_dcf pot,+analystes:20.0 +elan:10.0 -cher:13.0 -ddm:-56.0 -indus:30.0,30.0
 2026-12-30,EIX,64.92,49.9,,,-0.2,14.0,-46.4,,,,historique,100.0,3.2,0.49,0,sans_dcf contredit,+decote:46.0 +indus:90.0 -tiedes:-0.2,90.0
 2026-12-30,EL,102.36,-31.7,-49.8,,16.5,29.0,119.4,-56.0,,,revision,-31.7,2.2,0.33,0,cher pot ctrl_absent inverse,+analystes:16.0 -cher:119.0 -inverse:56.0 -revision -indus:30.0 -corr:0.33,30.0
@@ -309,7 +309,7 @@ date,t,prix,pot,fcfe,ddm,analystes,an_n,decote,inverse,ctrl,ctrl_recent,base,com
 2026-12-30,ENI.MI,25.08,12.9,79.3,,12.9,22.0,31.1,79.7,,,historique,-29.5,,0.9,0,cher contredit ctrl_absent,+inverse:80.0 +elan:1.0 +corr:0.9 -cyclique -cher:31.0 -petrole:3.7 -indus:0.0,0.0
 2026-12-30,ENR.DE,140.34,17.6,17.6,,35.8,28.0,33.2,-28.8,,,historique,6.4,1.6,0.54,0,cher ctrl_absent inverse,+analystes:36.0 +indus:60.0 -cher:33.0 -inverse:29.0,60.0
 2026-12-30,EOAN.DE,19.345,17.3,,,9.2,18.0,-24.7,,,,historique,25.4,1.9,0.6,0,sans_dcf contredit,+decote:25.0 +indus:68.0 +corr:0.6 -tiedes:9.0,68.0
-2026-12-30,EOG,150.44,40.2,40.2,,10.6,30.0,-12.7,40.2,-10.6,-37.1,historique,43.2,2.4,0.88,0,controle,+decote:13.0 +inverse:40.0 +elan:10.0 +indus:74.0 +corr:0.88 -cyclique -ctrl:-37.0 -petrole:4.5,74.0
+2026-12-30,EOG,150.44,40.2,40.2,,10.6,30.0,-12.7,40.2,-10.6,39.1,historique,43.2,2.4,0.88,0,controle,+decote:13.0 +inverse:40.0 +elan:10.0 +indus:74.0 +corr:0.88 -cyclique -ctrl:-11.0 -petrole:4.5,74.0
 2026-12-30,EQB.TO,106.08,26.4,,-53.3,26.4,10.0,150.7,,,,historique,47.5,2.5,0.41,0,cher sans_dcf contredit,+analystes:26.0 -cher:151.0 -ddm:-53.0,36.0
 2026-12-30,EQIX,1072.0,-32.1,-55.2,,15.6,32.0,87.7,-66.3,,,revision,-32.1,,0.4,0,cher pot ctrl_absent inverse fonciere,+analystes:16.0 +indus:60.0 -cher:88.0 -inverse:66.0 -revision,60.0
 2026-12-30,EQT,47.68,8.0,-18.1,,38.4,24.0,-2.7,18.6,-32.9,74.1,revision,8.0,1.6,0.54,0,pot controle,+decote:2.7 +analystes:38.0 -cyclique -ctrl:-33.0 -instable -revision -petrole:2.0,55.0
@@ -344,10 +344,10 @@ date,t,prix,pot,fcfe,ddm,analystes,an_n,decote,inverse,ctrl,ctrl_recent,base,com
 2026-12-30,FERG,241.8,12.0,,,22.8,22.0,-11.8,,,,historique,1.2,1.8,0.62,0,sans_dcf contredit,+decote:12.0 +analystes:23.0 +corr:0.62,50.0
 2026-12-30,FFH.TO,2991.3,5.5,65.4,,-3.7,7.0,-21.7,,83.5,48.1,historique,5.5,,0.46,0,pot,+decote:22.0 +ctrl:48.0 -tiedes:-3.7,53.0
 2026-12-30,FFIV,456.97,-26.7,-43.0,,-5.5,9.0,28.6,-61.9,,,historique,-26.7,,0.44,0,cher pot ctrl_absent inverse,+elan:10.0 -cher:29.0 -inverse:62.0 -tiedes:-6.0,50.0
-2026-12-30,FICO,629.72,27.8,20.3,,27.8,19.0,-26.1,-24.2,2.3,37.9,historique,32.8,2.5,0.27,0,inverse,+decote:26.0 +analystes:28.0 +indus:87.0 -sbc -inverse:24.0 -elan:0.0 -corr:0.27,87.0
+2026-12-30,FICO,629.72,27.8,20.3,,27.8,19.0,-26.1,-24.2,2.3,37.9,historique,32.8,2.5,0.27,0,inverse choc,+decote:26.0 +analystes:28.0 +indus:87.0 -sbc -inverse:24.0 -elan:0.0 -corr:0.27,87.0
 2026-12-30,FIS,24.95,70.3,395.5,,40.6,23.0,-70.2,140.2,179.7,150.4,historique,100.0,2.7,0.48,0,pe douteux,+decote:70.0 +ctrl:150.0 +inverse:140.0 +analystes:41.0 +indus:73.0 -instable -elan:1.0,73.0
 2026-12-30,FISV,50.205,66.5,,,33.1,29.0,-55.8,,,,historique,100.0,2.8,0.43,0,sans_dcf,+decote:56.0 +analystes:33.0 -elan:11.0,
-2026-12-30,FITB,47.06,-24.2,-36.4,-41.4,28.6,22.0,22.5,,-35.7,-37.2,historique,-12.1,1.5,0.93,0,cher pot controle,+analystes:29.0 +indus:63.0 +corr:0.93 -cher:22.0 -ctrl:-37.0 -ddm:-41.0,63.0
+2026-12-30,FITB,47.06,-12.9,-13.7,-41.4,28.6,22.0,22.5,,0.2,-27.7,historique,-12.1,1.5,0.93,0,cher pot controle,+analystes:29.0 +indus:63.0 +corr:0.93 -cher:22.0 -ctrl:-28.0 -ddm:-41.0,63.0
 2026-12-30,FIX,1183.7,7.1,7.1,,41.3,13.0,18.0,-31.9,,,historique,4.7,,0.6,0,cher pot ctrl_absent inverse,+analystes:41.0 +indus:81.0 +corr:0.6 -cher:18.0 -inverse:32.0,81.0
 2026-12-30,FLEX,87.39,37.8,-70.7,,67.1,11.0,-31.1,-81.3,-71.7,-69.0,historique,37.8,,0.66,0,contredit controle inverse,+decote:31.0 +analystes:67.0 +corr:0.66 -ctrl:-72.0 -inverse:81.0 -indus:28.0,28.0
 2026-12-30,FM.TO,27.54,34.9,,,83.9,22.0,284.7,,,,historique,-14.2,1.7,0.68,0,cher sans_dcf contredit,+analystes:84.0 +corr:0.68 -cyclique -cher:285.0 -or:8.0 -elan:10.0 -indus:17.0,17.0
@@ -424,7 +424,7 @@ date,t,prix,pot,fcfe,ddm,analystes,an_n,decote,inverse,ctrl,ctrl_recent,base,com
 2026-12-30,HPQ,32.68,96.9,96.9,,-12.7,17.0,85.4,55.3,,,historique,100.0,,0.52,0,cher contredit ctrl_absent,+inverse:55.0 +elan:7.0 -cher:85.0 -tiedes:-13.0 -indus:29.0,29.0
 2026-12-30,HR-UN.TO,9.88,20.1,29.8,3.4,10.5,7.0,-35.6,81.7,25.2,40.0,revision,40.0,2.3,0.58,0,fonciere,+decote:36.0 +ctrl:25.0 +inverse:82.0 -revision,48.0
 2026-12-30,HRL,18.81,11.9,-7.3,9.6,14.3,8.0,-26.1,20.7,14.9,15.8,historique,36.0,3.0,0.43,0,contredit,+decote:26.0 +ctrl:15.0 +inverse:21.0,38.0
-2026-12-30,HSBA.L,1215.4,2.6,-1.3,-40.7,27.3,17.0,-6.4,,4.4,-7.0,historique,6.5,2.5,0.66,0,pot controle,+decote:6.0 +analystes:27.0 +corr:0.66 -ctrl:-7.0 -ddm:-41.0,52.0
+2026-12-30,HSBA.L,1215.4,6.2,6.0,-40.7,27.3,17.0,-6.4,,4.4,7.7,historique,6.5,2.5,0.66,0,pot controle,+decote:6.0 +analystes:27.0 +corr:0.66 -ddm:-41.0,52.0
 2026-12-30,HSIC,85.23,14.9,-12.3,,14.9,15.0,-33.8,-14.2,-3.3,-2.3,historique,24.6,2.4,0.48,0,contredit controle inverse,+decote:34.0 -ctrl:-3.3 -instable -inverse:14.0,36.0
 2026-12-30,HST,24.45,-7.9,-28.0,-39.7,12.2,20.0,-35.3,-21.4,,,revision,77.4,1.9,0.48,0,pot ctrl_absent inverse fonciere,+decote:35.0 +elan:10.0 +indus:78.0 -inverse:21.0 -ddm:-40.0 -revision,78.0
 2026-12-30,HSY,179.0,-7.7,-6.4,-16.7,2.9,22.0,26.6,-26.2,,,historique,-8.9,2.6,0.49,0,cher pot ctrl_absent inverse,+indus:66.0 -cher:27.0 -inverse:26.0 -ddm:-17.0 -tiedes:2.9,66.0
@@ -466,7 +466,7 @@ date,t,prix,pot,fcfe,ddm,analystes,an_n,decote,inverse,ctrl,ctrl_recent,base,com
 2026-12-30,IRM,114.44,-14.0,,-42.5,20.7,12.0,33.2,,,,historique,-14.0,,0.51,0,cher sans_dcf pot fonciere,+analystes:21.0 -cher:33.0 -ddm:-42.0,54.0
 2026-12-30,ISP.MI,5.84,29.8,31.9,42.6,27.7,13.0,2.4,,24.3,39.7,historique,4.3,1.6,0.93,0,cher,+ctrl:24.0 +ddm:43.0 +analystes:28.0 +indus:65.0 +corr:0.93 -cher:2.4,65.0
 2026-12-30,ISRG,432.49,-47.4,-47.4,,14.0,32.0,132.4,-66.8,,,historique,-49.4,1.7,0.42,0,cher pot ctrl_absent inverse,+indus:90.0 -cher:132.0 -inverse:67.0 -elan:8.0,90.0
-2026-12-30,IT,176.91,16.8,16.8,,11.8,13.0,-53.3,39.8,36.7,31.9,historique,95.4,3.0,0.34,1,,+decote:53.0 +ctrl:32.0 +inverse:40.0 +indus:65.0 -elan:10.0 -corr:0.34,65.0
+2026-12-30,IT,176.91,16.8,16.8,,11.8,13.0,-53.3,39.8,36.7,47.1,historique,95.4,3.0,0.34,1,,+decote:53.0 +ctrl:37.0 +inverse:40.0 +indus:65.0 -elan:10.0 -corr:0.34,65.0
 2026-12-30,ITW,281.54,-27.6,-44.8,-47.9,3.8,14.0,74.5,-46.8,,,historique,-10.5,3.4,0.71,0,cher pot ctrl_absent inverse,+indus:62.0 +corr:0.71 -cher:74.0 -inverse:47.0 -ddm:-48.0 -tiedes:3.8,62.0
 2026-12-30,ITX.MC,59.8,-39.4,,-44.6,6.6,24.0,133.8,,,,historique,-39.4,1.7,0.56,0,cher sans_dcf pot,+indus:84.0 -cher:134.0 -ddm:-45.0 -tiedes:7.0,84.0
 2026-12-30,IVN.TO,5.95,41.3,,,101.4,15.0,108.0,,,,historique,-18.8,,0.61,0,cher sans_dcf contredit,+analystes:101.0 +corr:0.61 -cyclique -cher:108.0 -or:8.0 -elan:1.0 -indus:13.0,13.0
@@ -743,7 +743,7 @@ date,t,prix,pot,fcfe,ddm,analystes,an_n,decote,inverse,ctrl,ctrl_recent,base,com
 2026-12-30,SCMN.SW,731.0,-33.0,-28.3,-47.1,-21.4,17.0,56.0,-15.2,,,revision,-37.8,3.8,0.52,0,cher pot ctrl_absent inverse,-cher:56.0 -inverse:15.0 -ddm:-47.0 -tiedes:-21.0 -revision,48.0
 2026-12-30,SCR.TO,32.86,47.8,17.8,,47.8,8.0,-42.9,18.0,-1.7,54.3,historique,94.6,2.2,0.6,1,,+decote:43.0 +analystes:48.0 +elan:17.0 +corr:0.6 -cyclique -ctrl:-1.7 -instable -petrole:6.0,44.0
 2026-12-30,SCYR.MC,4.602,16.4,,-42.2,16.4,10.0,-25.9,,,,historique,100.0,1.1,0.7,0,sans_dcf contredit,+decote:26.0 +analystes:16.0 +corr:0.7 -ddm:-42.0,49.0
-2026-12-30,SEA.TO,31.38,25.8,,,135.7,2.0,133.4,,,,historique,-84.0,1.2,0.83,0,cher sans_dcf contredit suivi,+corr:0.83 -cyclique -cher:133.0 -peu_avis:2.0 -or:19.0 -elan:16.0 -indus:8.0,8.0
+2026-12-30,SEA.TO,31.38,25.8,,,135.7,2.0,133.4,,,,historique,-84.0,1.2,0.83,0,cher sans_dcf contredit choc suivi,+corr:0.83 -cyclique -cher:133.0 -peu_avis:2.0 -or:19.0 -elan:16.0 -indus:8.0,8.0
 2026-12-30,SEB-A.ST,209.4,-3.2,0.9,-7.3,8.2,17.0,37.5,,10.7,-8.5,historique,-24.1,2.6,0.71,0,cher pot controle,+corr:0.71 -cher:38.0 -ctrl:-8.0 -ddm:-7.0 -tiedes:8.0,40.0
 2026-12-30,SES.TO,,-1.0,29.3,,-1.0,4.0,58.2,-23.1,,,historique,-4.0,3.0,,0,cher pot ctrl_absent inverse,+indus:62.0 -cher:58.0 -inverse:23.0 -tiedes:-1.0 -peu_avis:4.0,62.0
 2026-12-30,SGO.PA,73.3,27.3,23.4,,27.3,17.0,-54.8,42.9,66.2,53.3,historique,100.0,1.9,0.73,1,,+decote:55.0 +ctrl:53.0 +inverse:43.0 +analystes:27.0 +corr:0.73 -elan:16.0,49.0
@@ -835,7 +835,7 @@ date,t,prix,pot,fcfe,ddm,analystes,an_n,decote,inverse,ctrl,ctrl_recent,base,com
 2026-12-30,TSCO.L,529.2,11.4,,,8.4,15.0,-16.1,,,,historique,14.3,1.9,0.41,0,sans_dcf contredit,+decote:16.0 +elan:12.0 -tiedes:8.0 -indus:26.0,26.0
 2026-12-30,TSLA,384.24,-89.3,-96.2,,5.5,43.0,910.1,-95.6,,,historique,-89.3,2.3,0.31,0,cher pot ctrl_absent inverse,-cher:910.0 -inverse:96.0 -tiedes:6.0 -corr:0.31,51.0
 2026-12-30,TSN,64.55,13.7,30.6,-31.2,8.1,13.0,-8.0,5.4,15.5,44.6,historique,19.3,2.4,0.43,0,contredit,+decote:8.0 +ctrl:16.0 -ddm:-31.0 -tiedes:8.0 -indus:28.0,28.0
-2026-12-30,TSU.TO,30.28,46.3,46.3,,41.4,9.0,-47.0,,47.1,45.4,historique,57.1,,0.48,1,,+decote:47.0 +ctrl:45.0 +analystes:41.0 -roe -elan:9.0 -indus:32.0,32.0
+2026-12-30,TSU.TO,30.28,46.3,46.3,,41.4,9.0,-47.0,,47.1,45.4,historique,57.1,,0.48,0,choc,+decote:47.0 +ctrl:45.0 +analystes:41.0 -roe -elan:9.0 -indus:32.0,32.0
 2026-12-30,TT,392.43,3.4,3.4,,28.5,23.0,19.5,-35.1,,,historique,-12.9,1.9,0.67,0,cher pot ctrl_absent inverse,+analystes:28.0 +indus:74.0 +corr:0.67 -cher:20.0 -inverse:35.0,74.0
 2026-12-30,TTE.PA,80.49,17.1,64.5,,17.1,22.0,-0.8,64.8,39.9,91.7,historique,1.6,1.9,0.87,1,,+decote:0.8 +ctrl:40.0 +inverse:65.0 +analystes:17.0 +elan:2.0 +corr:0.87 -cyclique -instable -petrole:3.3,38.0
 2026-12-30,TTWO,208.82,-48.8,-72.8,,41.6,29.0,216.0,-60.7,,,historique,-48.8,1.2,0.53,0,cher pot ctrl_absent inverse,+analystes:42.0 -cher:216.0 -inverse:61.0 -indus:20.0,20.0
