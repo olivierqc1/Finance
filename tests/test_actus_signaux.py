@@ -88,3 +88,13 @@ def test_baisse_de_production_reconnue():
               "Kinross Gold shares tumble on weaker La Coipa, Round Mountain outlook"):
         assert cause({"articles": [{"titre": t}]})[0] == "previsions", t
     assert cause({"articles": [{"titre": "Acme shares fall despite lowering production costs"}]})[0] == "inconnue"
+
+
+def test_choc_recent_suspend_l_etoile():
+    """Trisura, 6 nov. 2026 : −30 % en une séance, faillite d'un partenaire pas encore dans les comptes."""
+    from actus import choc
+    import verdict
+    assert choc({"chute": -29.9, "jour": "2026-11-06"}, "2026-12-30")
+    assert not choc({"chute": -29.9, "jour": "2026-11-06"}, "2027-04-01") and not choc({"chute": -17.0, "jour": "2026-12-01"}, "2026-12-30") and not choc({}, "2026-12-30")
+    bon = {"decote": -20.0, "pe": 12.0, "fcfe": 30.0, "comp": 25.0, "ddm": 20.0, "analystes": 15.0, "ctrl": {"pot": 20.0, "pot_recent": 25.0}, "inverse": 10.0, "an_n": 8}
+    assert verdict.rates(bon) == [] and verdict.rates({**bon, "choc": True}) == ["choc"]

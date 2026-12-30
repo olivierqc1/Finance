@@ -72,6 +72,9 @@ def rates(v: dict, evt: bool = False) -> list[str]:
                 r.append("controle")
         if v.get("inverse") is not None and v["inverse"] < 0:
             r.append("inverse")
+    # choc récent (posé par actus.py) : les comptes publiés ne montrent pas encore la perte possible (Trisura, −30 % le 6 nov. 2026)
+    if v.get("choc"):
+        r.append("choc")
     # petites sociétés (tout le S&P/TSX est évalué) : une cible faite par 1 à 3 analystes n'est pas une voix solide
     if v.get("an_n") is not None and v["an_n"] < MIN_ANALYSTES:
         r.append("suivi")

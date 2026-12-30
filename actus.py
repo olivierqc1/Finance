@@ -35,6 +35,7 @@ RUMEUR = re.compile(r"\b(may|might|could|considers?|considering|weighs?|weighing
 # Un mot-clé ne suffit pas (« AI financing win » n'est pas une crainte de l'IA) : le titre doit aussi parler d'une baisse
 BAISSE = re.compile(r"\b(falls?|fell|falling|drops?|dropp\w+|plung\w+|sinks?|sank|slump\w*|tumbl\w+|crash\w*|plummet\w*|slid\w*|declin\w+|down|lower|worst|loses?|miss(es|ed)?|cuts?|weak\w*|"
                     r"hammered|sell[- ]?off|sells? off|disappoint\w*|warn\w*|downgrade\w*|probe|lawsuit|baisse|chute|recule|cae|caen|desploma)\b", re.I)
+CHOC = -20.0                            # chute en une séance (%) qui suspend la ★
 VERSION = 5                             # à augmenter quand les règles changent : les fiches gardées sont alors refaites
 
 
@@ -42,6 +43,11 @@ def pire_seance(c: pd.Series, jours: int = 190) -> tuple[pd.Timestamp, float] | 
     """Pire séance récente, si elle dépasse le seuil."""
     r = c.dropna().pct_change(fill_method=None).tail(jours).dropna()
     return (r.idxmin(), float(r.min())) if len(r) and r.min() <= SEUIL else None
+
+
+def choc(x: dict, aujourdhui: str) -> bool:
+    """Chute d'au moins 20 % en une séance depuis moins de 120 jours : les comptes ne disent pas encore ce que le marché craint."""
+    return x.get("chute") is not None and x["chute"] <= CHOC and (dt.date.fromisoformat(aujourdhui) - dt.date.fromisoformat(x["jour"])).days < 120
 
 
 def evenement(arts: list[dict], nom: str) -> dict | None:
@@ -126,6 +132,12 @@ def main():
             list(ex.map(un, reste))
     evts = {**{t: {} for t in lire("evenements.json", {})}, **{t: x["evt"] for t, x in faits.items() if x.get("evt")}}
     for v in D["titres"]:
+        c = choc(faits.get(v["t"], {}), auj.isoformat())
+        if c != bool(v.get("choc")):
+            v["choc"] = c
+            verdict.ajouter(v, evts)
+            if c:
+                print("Choc récent, pas d'étoile :", v["t"])
         if faits.get(v["t"], {}).get("evt"):
             verdict.ajouter(v, evts)
             print("Étoile retirée :", v["t"], faits[v["t"]]["evt"])

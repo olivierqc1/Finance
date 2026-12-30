@@ -57,6 +57,7 @@ Vérifie chaque réponse et chaque changement contre cette liste. Quand il donne
 4. **Chercher la nouvelle qui explique la baisse** : prévisions réduites, procès, enquête. `actus.py` cherche deux fois. Si la cause reste inconnue après une chute de plus de 10 %, le dire et la chercher avant de parler de sous-évaluation.
 5. **Dans une réponse à Olivier** : avant de citer un potentiel de plus de 30 %, refaire le DCF à la main, vérifier P/E, cash-flow et cible des analystes avec une source extérieure, et donner la fourchette avec le scénario le plus bas, pas seulement la médiane.
 6. **Petites sociétés et foncières** : pas de ★ avec moins de 4 analystes ; une foncière doit aussi passer sur le dividende et le cours / cash (`suivi`, `fonciere` dans `verdict.py`).
+   **Choc récent** : pas de ★ pendant 120 jours après une chute de 20 % ou plus en une séance (`choc()` dans `actus.py`) : les comptes ne montrent pas encore la perte possible (Trisura).
    **Un garde-fou retire des ★, il n'en donne jamais** (APA et MPC en avaient gagné une).
 7. **Une mine s'évalue par ses réserves, ses coûts et le prix de l'or**, pas seulement par son cours passé. **Un test non significatif = aucune conclusion** : l'écrire ainsi, jamais « prix normal ».
 8. **Relire le résultat après toute correction** : la première correction de Kinross donnait +100 %. Une correction n'est finie qu'après avoir relu les chiffres produits.
