@@ -120,7 +120,8 @@ def appliquer(titres: list[dict], brut: pd.DataFrame) -> None:
             mult, pe = ("pcfo", x["pcfo"], med_pcfo.loc[x["marche"], "median"]), None
         elif x["f"] in ("mines", "marches") and pe is not None:
             autres = i.index != v["t"]
-            for g in ((i["ind"] == x["ind"]) & (x["ind"] != ""), i["f"] == x["f"]):      # même industrie précise, sinon même famille
+            # « Gold » de Yahoo contient les sociétés de redevances (Franco-Nevada, Wheaton : P/E ≈ 30) : pour les mines, toute la famille
+            for g in ((i["ind"] == x["ind"]) & (x["ind"] != "") & (x["f"] != "mines"), i["f"] == x["f"]):
                 s = pes[g & autres].dropna()
                 if len(s) >= 5:
                     mult, pe = ("pe", v["pe"], s.median()), None
