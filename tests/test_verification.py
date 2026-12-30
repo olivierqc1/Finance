@@ -80,3 +80,12 @@ def test_liens_secteur():
     d = {v["t"]: v for v in t}
     assert d["A0"]["corr_s"] > 0.75 and abs(d["Z"]["corr_s"]) < 0.3 and d["A0"]["n_pairs"] == 6
     assert "corr_s" not in d["SEUL"]
+
+
+def test_controler_cyclique_garde_le_cout_le_plus_eleve():
+    ans = [{"a": f"{a}-06-30", "cfo": 120, "capex": 20, "sbc": 0, "rev": 100.0} for a in (2026, 2025, 2024)]
+    c, v = {"src": "SEC", "url": "", "ans": ans}, titre()
+    v["ke"] = 12.0
+    normal = controler(v, c, 0.5, "2026-12-22")
+    cyclique = controler({**v, "cyclique": True}, c, 0.5, "2026-12-22")
+    assert normal["ke"] < 12 and cyclique["ke"] == 12.0 and cyclique["pot"] < normal["pot"]

@@ -49,3 +49,11 @@ def test_fonciere_sans_pe():
     t = [{"t": "R11", "pe": 40.0, "pe_sect": 20.0, "comp": -50.0}]
     appliquer(t, b)
     assert t[0]["comp"] == 50.0 and t[0]["indus"]["mult"] == ["pcfo", 10.0, 15.0]
+
+
+def test_mine_comparee_aux_mines():
+    n = 7
+    b = pd.DataFrame({"ticker": [f"OR{k}" for k in range(n)], "industrie": "Gold", "groupe": "Matériaux", "devise": "CAD", "devise_fin": "USD", "cap": 100.0})
+    t = [{"t": f"OR{k}", "pe": 8.0 if k == 0 else 10.0, "pe_sect": 16.0, "comp": 100.0} for k in range(n)]
+    appliquer(t, b)
+    assert t[0]["comp"] == 25.0 and t[0]["indus"]["mult"] == ["pe", 8.0, 10.0]

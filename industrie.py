@@ -7,7 +7,8 @@ appliquer(titres, brut) (appelé par valorisation.py, sans requête supplémenta
   - remplace la valeur par comparables (`comp`) là où le P/E et le VE/EBITDA conviennent mal :
       banques et assureurs : P/E et P/B attendu pour leur ROE (régression ln P/B = a_marché + b × ROE) ;
       foncières : cours / flux d'exploitation (l'amortissement des immeubles fausse le P/E) ;
-      logiciels : P/E et VE/ventes attendu pour leur règle des 40.
+      logiciels : P/E et VE/ventes attendu pour leur règle des 40 ;
+      mines et marchés financiers : P/E médian du même métier (une mine d'or ne vaut pas le P/E d'un chimiste, ni un courtier celui de Visa).
 Le rang est un avertissement ou un point fort dans le commentaire (verdict.py), jamais un test ★.
 """
 
@@ -92,6 +93,7 @@ def appliquer(titres: list[dict], brut: pd.DataFrame) -> None:
     log = i[i["f"] == "logiciel"]
     vv = attendu(log["ve_ventes"], log["regle40"], log["marche"])
     med_pcfo = i[i["f"] == "fonciere"].groupby("marche")["pcfo"].agg(["median", "count"])
+    pes = pd.Series({v["t"]: v["pe"] for v in titres if v.get("pe") and v["pe"] > 0}, dtype=float).reindex(i.index)
     r1 = lambda x: None if x is None or not np.isfinite(x) else round(float(x), 1)
     for v in titres:
         if v["t"] not in i.index:
@@ -116,6 +118,13 @@ def appliquer(titres: list[dict], brut: pd.DataFrame) -> None:
             mult = ("vv", x["ve_ventes"], vv[v["t"]])
         elif x["f"] == "fonciere" and x["pcfo"] > 0 and x["marche"] in med_pcfo.index and med_pcfo.loc[x["marche"], "count"] >= MIN_PAIRS:
             mult, pe = ("pcfo", x["pcfo"], med_pcfo.loc[x["marche"], "median"]), None
+        elif x["f"] in ("mines", "marches") and pe is not None:
+            autres = i.index != v["t"]
+            for g in ((i["ind"] == x["ind"]) & (x["ind"] != ""), i["f"] == x["f"]):      # même industrie précise, sinon même famille
+                s = pes[g & autres].dropna()
+                if len(s) >= 5:
+                    mult, pe = ("pe", v["pe"], s.median()), None
+                    break
         if mult:
             pots = [mult[2] / mult[1] - 1] + ([pe] if pe is not None else [])
             v["indus"]["mult"] = [mult[0], round(float(mult[1]), 2), round(float(mult[2]), 2)]

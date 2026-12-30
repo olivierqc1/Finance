@@ -125,6 +125,10 @@ def controler(v: dict, c: dict, beta: float | None, aujourdhui=None) -> dict | N
     flux = float(np.mean(libre))
     b = max(0.67 * (beta if beta is not None and beta > 0 else k["beta"]) + 0.33, BETA_MIN)
     ke = float(np.clip(k["rf"] / 100 + b * k["prime"] / 100, 0.07, 0.14))
+    # mines, énergie, chimie : le β contre les actions mondiales ignore le risque du métal ou du pétrole (Kinross : 0,8, soit
+    # 7,6 % au lieu de 9,7 %). On garde le coût le plus élevé des deux ; le flux moyen sur 3 ans sert de milieu de cycle.
+    if v.get("cyclique") and v.get("ke"):
+        ke = max(ke, v["ke"] / 100)
     # croissance médiane des revenus : une année hors norme (vaccins de Pfizer en 2022) ne fausse pas tout
     revs = [a["rev"] for a in ans if a["rev"]]
     tcam = float(np.median([x / y - 1 for x, y in zip(revs, revs[1:])])) if len(revs) >= 2 and min(revs) > 0 else None
