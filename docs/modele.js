@@ -63,7 +63,7 @@ const glissant = (y, x, f = 52) => y.map((_, t) => t < f - 1 ? null : (() => { c
 const nomVar = tk => tk.replace(/[^A-Za-z0-9]/g, '_').replace(/^([^A-Za-z])/, 'r_$1');
 const csv = d => [['date', nomVar(d.tk), ...d.noms].join(','), ...d.y.map((v, t) => [d.dates[t], v, ...d.cols.map(c => c[t])].join(','))].join('\n');
 const script = (d, x, L) => `# Gretl : place ce fichier à côté de ${nomVar(d.tk)}.csv, puis exécute-le\nopen "${nomVar(d.tk)}.csv"\nsetobs 1 1 --time-series\nlist X = ${x.join(' ')}\nset hac_kernel bartlett\nset hac_lag ${L}\nols ${nomVar(d.tk)} 0 X --robust\nols ${nomVar(d.tk)} 0 X\nmodtest --normality\nmodtest --breusch-pagan --robust\nmodtest 4 --autocorr\nmodtest 4 --arch\nreset\nchow ${Math.floor(d.y.length / 2) + 1}\n${x.length > 1 ? 'vif\n' : ''}`;
-return { mco, tests, vif, glissant, csv, script, nomVar, pChi2, pF, pT };
+return { inverse, mco, tests, vif, glissant, csv, script, nomVar, pChi2, pF, pT };
 })();
 if (typeof module !== 'undefined') module.exports = MODELE;
 
@@ -86,12 +86,30 @@ function rappels(d, m, noms) {
   const a = MODELE.mco(d.y, [d.cols[0]], false), c = MODELE.mco(d.y, d.cols, false), f = noms.map((n, i) => ({ n, p: m.p[i + 1] })).filter(x => x.n !== 'marche'), nf = f.length, dit = l => l.map(x => t('f_' + x.n)).join(', ');
   const x = { bm: nb(m.b[1], 2), icb: nb(m.b[1] - 1.96 * m.se[1], 2), ich: nb(m.b[1] + 1.96 * m.se[1], 2), tm: nb(m.t[1], 1), nf, faux: nb(nf * 0.05, 1), solides: dit(f.filter(x => x.p < 0.05 / nf)), fragiles: dit(f.filter(x => x.p < 0.05 && x.p >= 0.05 / nf)),
     a: pc1(m.b[0] * 52), pa: pv(m.p[0]), asig: m.p[0] < 0.05, r2: nb(m.r2 * 100, 0), r2a: nb(m.r2aj * 100, 0), pF: pe(m.pF).slice(2), Fsig: m.pF < 0.05, ser: nb(m.ser * 100, 2) + ' %', sy: nb(m.sy * 100, 2) + ' %', bic1: nb(a.bic, 0), bicT: c ? nb(c.bic, 0) : '—', bicMieux: c && c.bic < a.bic, dw: nb(m.dw, 2), rho: nb(m.rho, 2), dwok: m.dw > 1.7 && m.dw < 2.3 };
-  return `<div class="panel" id="gr-rappels" style="margin-bottom:16px"><h2 style="margin:0 0 6px;font-size:18px">${t('gr_rappels')}</h2><p class="mut" style="margin:0 0 4px">${t('gr_rappels_d')}</p>${RAPPELS(x, LANGUE === 'es').map(s => `<h3 style="font-size:15px;margin:14px 0 2px">${s.g}</h3>${s.l.map(([q, def, toi]) => `<details style="border-top:1px solid var(--line)"><summary style="cursor:pointer;padding:10px 0;font-weight:600">${q}</summary><p style="margin:0 0 6px">${def}</p>${toi ? `<p style="margin:0 0 12px;padding-inline-start:10px;border-inline-start:3px solid var(--sky)">${toi}</p>` : ''}</details>`).join('')}`).join('')}</div>`;
+  return `<div class="panel" id="gr-rappels" style="margin-bottom:16px"><h2 style="margin:0 0 6px;font-size:18px">${t('gr_rappels')}</h2><p class="mut" style="margin:0 0 4px">${t('gr_rappels_d')}</p>${RAPPELS({ ...x, or: orStat }, LANGUE === 'es').map(s => `<h3 style="font-size:15px;margin:14px 0 2px">${s.g}</h3>${s.l.map(([q, def, toi]) => `<details style="border-top:1px solid var(--line)"><summary style="cursor:pointer;padding:10px 0;font-weight:600">${q}</summary><p style="margin:0 0 6px">${def}</p>${toi ? `<p style="margin:0 0 12px;padding-inline-start:10px;border-inline-start:3px solid var(--sky)">${toi}</p>` : ''}</details>`).join('')}`).join('')}</div>`;
 }
 const W = 360, H = 190, ga = 40, ba = 24;
 function cadre(xs, ys, corps, ex, ey) { const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), X = v => ga + (v - x0) / (x1 - x0 || 1) * (W - ga - 10), Y = v => H - ba - (v - y0) / (y1 - y0 || 1) * (H - ba - 10);
   const st = 'style="font-size:11px;fill:var(--mut)"';
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:560px;display:block" role="img"><rect x="${ga}" y="10" width="${W - ga - 10}" height="${H - ba - 10}" fill="none" stroke="var(--line)"/>${[y0, (y0 + y1) / 2, y1].map(v => `<text x="${ga - 4}" y="${Y(v) + (v === y1 ? 8 : 4)}" text-anchor="end" ${st}>${ey(v)}</text>`).join('')}${[x0, (x0 + x1) / 2, x1].map((v, i) => `<text x="${X(v)}" y="${H - 8}" text-anchor="${['start', 'middle', 'end'][i]}" ${st}>${ex(v)}</text>`).join('')}${corps(X, Y, x0, x1)}</svg>`; }
+// Mines d'or : prix relatif à l'or et aux autres producteurs (docs/or.js). Un commentaire, jamais une étoile.
+let orStat = null;   // chiffres repris dans les rappels
+function orHtml(poly) {
+  orStat = null; const o = OR.analyser(window.SIMU?.prix?.(), TK); if (!o) return '';
+  const p = v => (v > 0 ? '+' : v < 0 ? '−' : '') + nb(Math.abs(v) * 100, 0) + ' %', n2 = v => nb(v, 2), g2 = o.groupe, etat = x => Math.abs(x.z) < 1 ? 'or_normal' : x.z < 0 ? 'or_bas' : 'or_haut', b = k => `<b>${t(k)}</b>`;
+  const H = x => `<h3 style="font-size:15px;margin:14px 0 2px">${t(x)}</h3>`, niv = (k, x) => `<li>${t(k, { l: o.pairs.map(esc).join(', ') })} ${b(etat(x))} (${p(x.ecart)}, z = ${n2(x.z)}).</li>`;
+  const x = g2 || o.or, ps = o.passe, fort = ps.filter(q => Math.abs(q.t) > 2), sens = fort.length && fort.every(q => q.m > 0) ? 'or_p_suite' : fort.length && fort.every(q => q.m < 0) ? 'or_p_retour' : 'or_p_rien';
+  orStat = { z: n2(x.z), t: n2(x.t), c: n2(x.crit), lie: x.lie };
+  const bas = x.z <= -1, prouve = x.lie && sens === 'or_p_retour', concl = Math.abs(x.z) < 1 ? 'or_c_normal' : bas ? (prouve ? 'or_c_bas_oui' : 'or_c_bas_non') : 'or_c_haut';
+  const e = x.e.map((v, i) => [i, Math.exp(v) - 1]), an = v => o.dates[Math.round(v)]?.slice(0, 7) || '';
+  return `<div class="panel" id="gr-or" style="margin-bottom:16px"><h2 style="margin:0 0 6px;font-size:18px">${t('or_titre')}</h2><p>${b(concl)}</p>
+    ${H('or_h1')}<p style="margin:0">${t('or_an', { r: p(o.an.reel), o: p(o.an.or), b: nb(o.an.beta, 1), a: p(o.an.attendu) })} ${t(Math.abs(o.an.t) > 1.96 ? (o.an.t < 0 ? 'or_an_pire' : 'or_an_mieux') : 'or_an_ns', { t: n2(o.an.t) })}</p>
+    ${H('or_h2')}<ul style="margin:0;padding-inline-start:1.2em">${niv('or_seul', o.or)}${g2 ? niv('or_groupe', g2) : ''}</ul>
+    ${cadre(e.map(q => q[0]), e.map(q => q[1]), (X, Y, a, c) => `<line x1="${X(a)}" x2="${X(c)}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--or)" stroke-dasharray="4 4"/>` + poly(e, X, Y, '--sky'), an, v => nb(v * 100, 0) + ' %')}<p class="mut" style="font-size:13px;margin:0">${t('or_graphe')}</p>
+    ${H('or_h3')}<p style="margin:0">${t(x.lie ? 'or_lie' : 'or_pas_lie', { t: n2(x.t), c: n2(x.crit) })}</p>
+    ${ps.length ? `<p style="margin:6px 0 0">${t(sens)} <span class="mut">${ps.map(q => t('or_p_detail', { h: q.h, x: p(-q.m), t: n2(-q.t) })).join('. ')}. ${t('or_p_ech', { m: ps[0].mines, n: ps[0].n })}</span></p>` : ''}
+    <p class="alerte" style="margin-bottom:0">${t('or_limite')}</p></div>`;
+}
 function rendu() {
   if (!z() || $('#v-modele').hidden || !TK) return;
   const d = window.SIMU && window.SIMU.modele(TK);
@@ -104,9 +122,10 @@ function rendu() {
   const an = v => d.dates[Math.round(v)]?.slice(0, 7) || '', idx0 = d.y.map((_, i) => i), rb = MODELE.glissant(d.y, d.cols[0]), rv = rb.map((v, i) => [i, v]).filter(x => x[1] != null), s2 = 2 * m.ser;
   const poly = (l, X, Y, c) => `<polyline points="${l.map(([a, b]) => `${X(a).toFixed(1)},${Y(b).toFixed(1)}`).join(' ')}" fill="none" stroke="var(${c})" stroke-width="1.5"/>`;
   const seg = (id, l, v) => `<div class="seg" style="margin:6px 0">${l.map(([k, n]) => `<button data-gr="${id}:${k}" aria-pressed="${v === !!k}">${n}</button>`).join('')}</div>`;
+  const faceOr = orHtml(poly);
   z().innerHTML = `<h2 style="margin:0 0 8px">${nom}</h2><label class="chk" style="margin-bottom:8px">${t('at_choisir')} <select id="gr-sel">${d.liste.map(x => `<option value="${esc(x)}" ${x === TK ? 'selected' : ''}>${x === 'portefeuille' ? t('gr_port_t') : esc(x)}</option>`).join('')}</select></label>
     <form id="gr-form" style="display:flex;gap:8px;margin-bottom:8px"><input type="text" id="gr-t" list="p-liste" placeholder="${t('gr_autre')}" aria-label="${t('gr_autre')}" autocomplete="off" style="flex:1 1 auto;min-width:0;font:inherit;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit"><button class="btn sec" type="submit">→</button></form>
-    <div class="seg" style="margin:4px 0 12px">${[...(eva ? [['e-calc', 'gr_n_eval']] : []), ['gr-reg', 'gr_n_reg'], ['gr-tests', 'gr_n_tests'], ...(eva ? [['e-moment', 'gr_n_moment'], ['e-attrib', 'gr_n_attrib']] : [])].map(([id, k]) => `<button data-gr="aller:${id}">${t(k)}</button>`).join('')}</div>
+    <div class="seg" style="margin:4px 0 12px">${[...(eva ? [['e-calc', 'gr_n_eval']] : []), ['gr-reg', 'gr_n_reg'], ['gr-tests', 'gr_n_tests'], ...(faceOr ? [['gr-or', 'or_n']] : []), ...(eva ? [['e-moment', 'gr_n_moment'], ['e-attrib', 'gr_n_attrib']] : [])].map(([id, k]) => `<button data-gr="aller:${id}">${t(k)}</button>`).join('')}</div>
     ${eva}<div class="panel" id="gr-reg" style="margin-bottom:16px"><h2 style="margin:0 0 8px;font-size:18px">${t('gr_titre')}</h2>
       <p>${t('gr_l1', { s: pc1(vol), b: nb(m1.b[1], 2), m: nb(m1.r2 * 100, 0), r: nb(100 - m1.r2 * 100, 0), ref: esc(d.ref) })}</p>
       <p>${t(m1.p[0] < 0.05 ? (m1.b[0] > 0 ? 'gr_a_pos' : 'gr_a_neg') : 'gr_a_ns', { a: pc1(m1.b[0] * 52), p: pe(m1.p[0]) })}</p>
@@ -117,7 +136,7 @@ function rendu() {
       <pre id="gr-pre" style="font:10.5px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-x:auto;margin:8px 0;padding:8px 6px;border:1px solid var(--line);border-radius:10px">${esc(sortie(d, m, noms))}</pre>
       <p class="mut" style="font-size:13px;margin:0 0 8px">${t('gr_legende')}</p><p style="margin:0 0 10px"><button class="lien" data-gr="rappels">${t('gr_rappels_btn')}</button></p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" data-gr="copier">${t('gr_copier')}</button><button class="btn sec" data-gr="csv">${t('gr_csv')}</button><button class="btn sec" data-gr="inp">${t('gr_inp')}</button></div><p class="mut" style="font-size:13px;margin:8px 0 0">${t('gr_export')}</p></div>
-    ${rappels(d, m, noms)}
+    ${faceOr}${rappels(d, m, noms)}
     <div class="panel" id="gr-tests" style="margin-bottom:16px"><h2 style="margin:0 0 6px;font-size:18px">${t('gr_tests')}</h2>
       ${T.map(x => `<div style="border-top:1px solid var(--line);padding:8px 0"><b>${t('gr_' + x.c)}</b> <span class="mut n">${x.s} = ${nb(x.v, 2)} · ${pe(x.p)}</span><br><span class="${x.p < 0.05 ? '' : 'pos'}">${x.p < 0.05 ? '⚠' : '✓'} ${t('gr_' + x.c + (x.p < 0.05 ? '_non' : '_oui'), { d: x.coupe ? d.dates[x.coupe] : '' })}</span></div>`).join('')}
       ${V.length ? `<div style="border-top:1px solid var(--line);padding:8px 0"><b>${t('gr_vif')}</b> <span class="mut n">max. ${nb(Math.max(...V), 1)}</span><br>${(l => l.length ? `⚠ ${t('gr_vif_non', { l: l.map(i => t('f_' + noms[i])).join(', ') })}` : `<span class="pos">✓ ${t('gr_vif_oui')}</span>`)(V.map((v, i) => v > 10 ? i : -1).filter(i => i >= 0))}</div>` : ''}</div>

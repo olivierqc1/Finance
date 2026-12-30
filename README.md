@@ -51,6 +51,7 @@ Pour éviter qu'une action paraisse sous-évaluée à tort, l'app applique ces r
 - **Taux prudent** : pour une cyclique, le DCF de contrôle garde le coût du capital le plus élevé.
 - **Deux DCF** : pas de ★ si le contrôle ne confirme pas.
 - **Chercher la mauvaise nouvelle** : après une forte chute, l'app cherche deux fois la cause (prévisions réduites, procès…) et dit quand elle ne la trouve pas.
+- **Mines d'or : test économétrique « Face à l'or »** sur la page du titre. Il compare le cours à l'or et aux autres producteurs, puis vérifie si ce genre d'écart se referme vraiment. C'est un prix relatif : il ne donne jamais d'étoile.
 
 Limite : ces règles réduisent les erreurs, elles ne les éliminent pas. Un potentiel de plus de 30 % se vérifie toujours avant d'acheter.
 

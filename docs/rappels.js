@@ -23,6 +23,9 @@ const RAPPELS = (x, es) => es ? [
     ['RESET', 'Añade el cuadrado y el cubo de lo previsto. Si ayudan, una recta no basta.', 'Si falla, las β son una aproximación.'],
     ['Chow', 'Estima el modelo en cada mitad del periodo y compara.', 'Si falla, los coeficientes han cambiado: mira la β móvil de 52 semanas.'],
     ['VIF', 'Mide cuánto se parecen los factores entre sí.', 'Por encima de 10, el modelo no sabe a cuál atribuir el efecto: errores típicos grandes y signos inestables.']] },
+  ...(x.or ? [{ g: 'La prueba frente al oro', l: [
+    ['Puntuación z', 'La diferencia de hoy dividida por su tamaño habitual. Entre −1 y 1: normal. Más allá de 2: raro.', `Aquí z = ${x.or.z}.`],
+    ['Cointegración (Engle-Granger)', 'Dos precios pueden alejarse al azar para siempre, o estar unidos por una goma elástica. H₀: no hay goma. Ojo, es al revés que las otras pruebas: hace falta un t muy negativo para concluir que hay relación.', `t = ${x.or.t}, umbral ${x.or.c}: ${x.or.lie ? 'hay una goma.' : 'ninguna goma demostrada, así que un descuento no basta para comprar.'}`]] }] : []),
 ] : [
   { g: 'Le tableau, colonne par colonne', l: [
     ['Coefficient (coef.)', 'De combien bouge le rendement de la semaine quand le facteur monte d’un point et que les autres ne bougent pas.', `Ton coefficient « marche » est ${x.bm} : si le marché monte de 1 %, les autres facteurs restant fixes, ça bouge d’environ ${x.bm} %.`],
@@ -46,4 +49,7 @@ const RAPPELS = (x, es) => es ? [
     ['RESET', 'Ajoute le carré et le cube de la prévision. S’ils aident, une droite ne suffit pas.', 'S’il échoue, les β sont une approximation.'],
     ['Chow', 'Estime le modèle sur chaque moitié de la période, puis compare.', 'S’il échoue, les coefficients ont changé : regarde le β glissant sur 52 semaines.'],
     ['VIF', 'Mesure à quel point les facteurs se ressemblent.', 'Au-delà de 10, le modèle ne sait plus auquel attribuer l’effet : gros écarts-types et signes instables.']] },
+  ...(x.or ? [{ g: 'Le test face à l’or', l: [
+    ['Score z', 'L’écart d’aujourd’hui divisé par sa taille habituelle. Entre −1 et 1 : banal. Au-delà de 2 : rare.', `Ici z = ${x.or.z}.`],
+    ['Cointégration (Engle-Granger)', 'Deux cours peuvent s’éloigner au hasard pour toujours, ou être tenus par un élastique. H₀ : pas d’élastique. Attention, ici c’est l’inverse des autres tests : il faut un t très négatif pour conclure à un lien.', `t = ${x.or.t}, seuil ${x.or.c} : ${x.or.lie ? 'il y a un élastique.' : 'aucun élastique prouvé, donc un rabais ne suffit pas pour acheter.'}`]] }] : []),
 ];

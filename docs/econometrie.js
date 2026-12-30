@@ -1367,6 +1367,7 @@ window.SIMU = {
       const av = SIM_AV; SIM_AV = null; const svg = simGraphe(q0, [], plan.q, pts, t('ve_apres')).replaceAll('sm-', 've-').replace(/data-pt="[^"]*"/g, ''); SIM_AV = av;
       front = { a: loin(q0), z: loin(plan.q), gauche: !l.length || plan.q.s < Math.min(...l) - 0.001, svg }; }
     return { plan, front, taux: regles().impot, gardes: opt.gardes || [] }; },
+  prix: () => P,
   devise: tk => idx?.get(tk) ? deviseA(tk) : null,
   valeur: tk => { const v = VU.get(tk); return v ? { pot: potRobuste(v), et: sousEvalG(v) } : null; },
   // Sections de la page d'un titre : évaluation, puis moment et mouvements récents
