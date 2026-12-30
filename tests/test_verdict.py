@@ -56,3 +56,15 @@ def test_garde_fou_ne_donne_jamais_une_etoile():
          "ctrl": {"flux": 100, "pot": 15.0, "pot_recent": 60.0, "alertes": []}}
     verdict.ajouter(v, {})
     assert v["fcfe"] == 15.0 and "douteux" in v["rates"]
+
+
+def test_petites_societes_et_foncieres():
+    """Un garde-fou retire des ★, il n'en donne jamais."""
+    import verdict
+    bon = {"decote": -20.0, "pe": 12.0, "fcfe": 30.0, "comp": 25.0, "ddm": 20.0, "analystes": 15.0, "ctrl": {"pot": 20.0, "pot_recent": 25.0}, "inverse": 10.0, "an_n": 8}
+    assert verdict.rates(bon) == []
+    assert verdict.rates({**bon, "an_n": 2}) == ["suivi"]
+    assert verdict.rates({**bon, "an_n": None}) == []
+    assert verdict.rates({**bon, "indus": {"f": "fonciere"}}) == []
+    assert verdict.rates({**bon, "ddm": 3.0, "indus": {"f": "fonciere"}}) == ["fonciere"]
+    assert verdict.rates({**bon, "ddm": None, "indus": {"f": "fonciere"}}) == ["fonciere"]

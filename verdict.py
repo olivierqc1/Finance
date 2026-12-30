@@ -7,13 +7,15 @@ memoire.py (le site ne refait pas ces tests).
   - au moins 2 méthodes parmi DCF, comparables, dividendes (DDM), analystes ; potentiel médian ≥ 10 % ;
   - les méthodes vont dans le même sens : plus de la moitié ≥ 10 %, aucune sous −10 % ;
   - hors banques et assureurs : un DCF, confirmé par le contrôle (moyenne ≥ 10 %, aucun scénario sous −10 %), et un cours qui
-    n'exige pas plus de cash-flow que l'entreprise n'en produit (DCF inversé ≥ 0) ; DCF > 150 % = donnée douteuse.
+    n'exige pas plus de cash-flow que l'entreprise n'en produit (DCF inversé ≥ 0) ; DCF > 150 % = donnée douteuse ;
+  - au moins 4 analystes quand leur nombre est connu ; foncière : cours / cash ET dividendes ≥ 10 %.
 L'instabilité du bêta et l'α passé négatif sont des avertissements, pas des refus : une action sous-évaluée a presque toujours baissé.
 """
 
 import numpy as np
 
 SEUIL = 10
+MIN_ANALYSTES = 4
 HAUT_CYCLE = 1.4      # cash-flow de départ / moyenne de 3 ans : au-delà, une cyclique est au sommet de son cycle
 # Scissions et fusions confirmées par la presse, au cas où la recherche automatique échoue (actus.py). À retirer une fois terminées.
 EVT_CONNUS = {"CVS": "2026-11-04 : séparation annoncée des pharmacies et de l'assurance (Reuters)", "WSP.TO": "2026 : offre d'achat sur Arcadis"}
@@ -73,6 +75,12 @@ def rates(v: dict, evt: bool = False) -> list[str]:
                 r.append("controle")
         if v.get("inverse") is not None and v["inverse"] < 0:
             r.append("inverse")
+    # petites sociétés (tout le S&P/TSX est évalué) : une cible faite par 1 à 3 analystes n'est pas une voix solide
+    if v.get("an_n") is not None and v["an_n"] < MIN_ANALYSTES:
+        r.append("suivi")
+    # foncières : leur cash-flow ne compte pas tous les travaux, le DCF les flatte. Il faut aussi le cours / cash et le dividende.
+    if (v.get("indus") or {}).get("f") == "fonciere" and any((v.get(k) if v.get(k) is not None else -99) < SEUIL for k in ("comp", "ddm")):
+        r.append("fonciere")
     return r
 
 

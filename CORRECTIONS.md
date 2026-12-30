@@ -7,6 +7,10 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-30
 
+**Seulement 95 des ≈ 215 titres du S&P/TSX étaient évalués (question d'Olivier)**
+- Pourquoi : `univers_canada.py` était une liste de grandes capitalisations faite à la main.
+- Correction : tout l'indice, FPI comprises. En relisant les nouvelles ★ : H&R (dividende +3 % seulement) et Richelieu (2 analystes) n'auraient pas dû en avoir. Deux garde-fous dans `verdict.py` : 4 analystes au moins, et pour une foncière le dividende et le cours / cash doivent confirmer.
+
 **« Face à l'or » concluait sans preuve (remarqué par Olivier)**
 - Ce qui était faux : le panneau affichait « prix normal » alors que le lien entre le cours et l'or n'est pas significatif (cointégration rejetée). L'évaluation ignorait aussi les réserves.
 - Correction : sans lien prouvé, le panneau dit qu'on ne peut pas conclure (`orHtml()`) ; nouvelle évaluation par les réserves, les coûts et le prix de l'or (`docs/reserves.js`).
