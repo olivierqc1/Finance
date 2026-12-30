@@ -745,7 +745,7 @@ function pistes(X, w, ok, base, total, M, rf) {
   // Presque ★ : un seul test raté, affiché avec la raison
   const evalues = P.titres.filter(f => estAct(f) && VU.get(f.t) && !choix.includes(f.t) && !ecarte(f.t) && achetable(f.t));
   const presque = evalues.map(f => { const v = VU.get(f.t), m = manques(v); return { tk: f.t, v, m }; })
-    .filter(x => x.m.length === 1 && !['cher', 'evt', 'choc', 'voix', 'pe', 'sans_dcf'].includes(x.m[0]) && potRobuste(x.v) >= 10).sort((a, b) => potPrudent(b.v) - potPrudent(a.v)).slice(0, 5);
+    .filter(x => x.m.length === 1 && !['cher', 'evt', 'choc', 'douteux', 'voix', 'pe', 'sans_dcf'].includes(x.m[0]) && potRobuste(x.v) >= 10).sort((a, b) => potPrudent(b.v) - potPrudent(a.v)).slice(0, 5);
   COMPTE = { n: evalues.length, k: evalues.filter(f => sousEvalG(VU.get(f.t))).length }; PRESQUE = presque;
   const L = ECO.diversifier(rp, cands), estFnb = tk => { const f = idx.get(tk); return f.s === 'FNB' || f.c !== 'Actions'; };
   // Courbe rouge : idées ★ sous-évaluées (rendement) + 3 meilleurs FNB diversifiants ◆ (risque, partie gauche du graphe ;
