@@ -16,6 +16,7 @@ for (let essai = 0; essai < 7; essai++) {
   // énumération : toutes les paires de fonds × paires d'actions
   let m = -1e9; for (let a = 2; a < 8; a++) for (let b = a + 1; b < 8; b++) for (let c = 8; c < 14; c++) for (let d = c + 1; d < 14; d++) { if (c % 3 === d % 3) continue; const z = composer({ ...base, neuf: [a, b, c, d], nf: 2, na: 2 }); if (z) m = Math.max(m, z.note); }
   pire = Math.max(pire, m - r.note);
+  const dv = composer({ ...base, neuf, but: 'divers', change: 0.8, lo: dep.map(() => 0) }), sm = composer({ ...base, neuf, change: 0.8, lo: dep.map(() => 0) }); assert(dv.conc <= sm.conc + 0.01, 'plus diversifié'); assert(dv.conc < 0.2);
   const libre = composer({ ...base, neuf }); assert(libre.fonds.length <= 4 && libre.actions.length <= 4); assert(libre.note >= -1e-6, 'jamais pire qu’aujourd’hui');
   assert.equal(composer({ ...base, neuf, nf: 0, na: 0 }).fonds.length, 0);
   // argent disponible seulement : rien n'est vendu

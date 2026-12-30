@@ -3,7 +3,7 @@
 const OR = (() => {
   const M = typeof MODELE !== 'undefined' ? MODELE : require('./modele.js');
   // producteurs seulement : les sociétés de redevances (Franco-Nevada, Wheaton) n'exploitent pas de mines
-  const MINES = ['K.TO', 'ABX.TO', 'AEM.TO', 'NEM', 'AGI.TO', 'LUG.TO', 'EQX.TO', 'IMG.TO', 'BTO.TO', 'EDV.TO'];
+  const MINES = ['K.TO', 'ABX.TO', 'AEM.TO', 'NEM', 'AGI.TO', 'LUG.TO', 'EQX.TO', 'IMG.TO', 'BTO.TO', 'EDV.TO', 'ELD.TO', 'DPM.TO', 'CG.TO', 'OGC.TO', 'TXG.TO', 'WDO.TO', 'KNT.TO', 'SSRM.TO', 'OLA.TO', 'ARIS.TO'];
   const som = a => a.reduce((s, v) => s + v, 0), moy = a => som(a) / a.length, ec = a => { const m = moy(a); return Math.sqrt(som(a.map(v => (v - m) ** 2)) / (a.length - 1)); };
   const CRIT = { 2: [-3.90, -3.34, -3.04], 3: [-4.29, -3.74, -3.45] };   // Engle-Granger avec constante, 1 / 5 / 10 % (MacKinnon, grand échantillon)
   // trous de 3 semaines au plus bouchés par le dernier cours

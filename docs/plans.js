@@ -44,8 +44,10 @@ const PLANS = (() => {
   function composer1({ libre: auto, S, mu, rf, dep, lo, hi, fnb, secteur, neuf, c, change, nf = null, na = null, facs = [], but = 'sharpe', vmax = null, actMax, q0, point, optParts }) {
     const vendre = change > 0, budget = vendre ? change + c : c, tenus = dep.map((v, i) => i).filter(i => dep[i] > 1e-9), sh0 = (q0.r - rf) / q0.s; if (!(budget > 1e-6)) return null;
     const beta = (f, w) => Math.abs(som(w.map((v, i) => v * f.b[i]))) / Math.max(f.b0, 1e-9);
+    // concentration : somme des carrés des parts de risque des ACTIONS (un fonds large est déjà diversifié)
+    const conc = w => som(partsRisque(S, w).map((p, i) => fnb[i] ? 0 : Math.max(0, p) ** 2));
     const note = q => { const F = facs.map(f => beta(f, q.w)), sh = (q.r - rf) / q.s;
-      return (but === 'risque' ? -q.s / q0.s - 20 * Math.max(0, q0.r - 0.005 - q.r) : but === 'rendement' ? q.r / q0.r - 10 * Math.max(0, q.s - q0.s) : (sh - sh0) / Math.max(0.1, Math.abs(sh0)))
+      return (but === 'risque' ? -q.s / q0.s - 20 * Math.max(0, q0.r - 0.005 - q.r) : but === 'rendement' ? q.r / q0.r - 10 * Math.max(0, q.s - q0.s) : (sh - sh0) / Math.max(0.1, Math.abs(sh0)) - (but === 'divers' ? 1.5 * conc(q.w) : 0))
         - (F.length ? 0.4 * som(F.map(x => Math.max(0, x - 0.5))) / F.length + 5 * som(F.map(x => Math.max(0, x - 1))) : 0) - (vmax ? 50 * Math.max(0, q.s - vmax) : 0); };
     const LAM = [...Array(13).keys()].map(i => 0.1 * 1.8 ** i), FORCE = facs.length ? [0, 0.02, 0.08] : [0];
     function resoudre(ids, min, lam = LAM, force = FORCE) {
@@ -77,7 +79,7 @@ const PLANS = (() => {
     for (const x of [...ids]) { if (!auto[fnb[x] ? 0 : 1]) continue; const l = ids.filter(i => i !== x), z = resoudre(l, l.length ? mini(l.length) : 0); if (z && z.v >= cur.v - 0.005) { ids = l; cur = z; } }
     // pas de miettes : un mouvement de moins de 1 % sur un titre détenu est annulé, la différence va à la plus grosse nouvelle ligne
     if (vendre && ids.length) { const w = [...cur.q.w], gros = ids.reduce((a, b) => w[b] > w[a] ? b : a), sd = som(dep); for (const i of tenus) { const e = w[i] - dep[i] / sd; if (Math.abs(e) > 1e-9 && Math.abs(e) < 0.01 && c < 1e-9 && w[gros] + e <= hi[gros] + 1e-9 && w[gros] + e > 0) { w[gros] += e; w[i] = dep[i] / sd; } } cur.q = point(w); }
-    return { q: cur.q, note: note(cur.q), fonds: ids.filter(i => fnb[i]), actions: ids.filter(i => !fnb[i]), facs: facs.map(f => beta(f, cur.q.w)) };
+    return { q: cur.q, note: note(cur.q), fonds: ids.filter(i => fnb[i]), actions: ids.filter(i => !fnb[i]), facs: facs.map(f => beta(f, cur.q.w)), conc: conc(cur.q.w) };
   }
   return { proposer, choisir, composer, partsRisque };
 })();
