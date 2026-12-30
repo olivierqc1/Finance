@@ -54,13 +54,18 @@ Définitions :
 
 ## Feuille de route
 
-**Fait** : accueil guidé, frontière nommée, phrases chiffrées, alertes sur les titres détenus, mémoire par titre, référence mondiale, « Mes règles » par compte (bourses, maximum par action, objectif, taux sans risque).
+**Fait** : accueil guidé, frontière nommée, phrases chiffrées, alertes sur les titres détenus (site et Telegram), mémoire par titre, référence mondiale, « Mes règles » par compte (bourses, maximum par action, objectif, taux sans risque).
 
 **Ensuite**
 1. **Pondérer les méthodes par leur fiabilité mesurée** (DCF, analystes, contrôle), quand il y aura assez de recul : pas avant fin mars 2027, et seulement si c'est statistiquement significatif.
-2. **Alertes hors du site** : il faudrait un endroit privé pour garder les tickers.
 
 **Plus tard, si je l'ouvre à d'autres** : le site lui-même tient la charge, car tous les calculs se font dans le navigateur. Ce qui bloque, c'est la source : Yahoo Finance limite les requêtes et n'est pas prévu pour une redistribution commerciale. Il faudrait une source de données sous licence, une base de données à la place des fichiers JSON, des comptes pour synchroniser les appareils, et un avis juridique avant de recommander des titres au public.
+
+## Alertes sur tes titres (Telegram)
+
+Chaque soir de semaine, `alerte_portefeuille.py` t'écrit **seulement s'il se passe quelque chose** : séance inhabituelle (avec la part du marché et la part propre au titre), résultats dans 3 jours ou moins, scission ou fusion. Le vendredi s'ajoutent les baisses de cible des analystes et les titres devenus surévalués.
+
+Pour l'activer : **Settings → Secrets and variables → Actions → New repository secret**, nom `PORTEFEUILLE`, valeur = tes tickers Yahoo séparés par des virgules (`XXX.TO, YYY.NE, ZZZ`), sans quantité ni montant. Puis **Actions → Alertes du portefeuille → Run workflow** : tu reçois toujours un message de test. Quand tu achètes ou vends, mets le secret à jour. GitHub ne le réaffiche jamais : il faut recoller toute la liste.
 
 ## Le relevé du soir (Radar des baisses)
 

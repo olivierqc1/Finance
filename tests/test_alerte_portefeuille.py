@@ -1,0 +1,91 @@
+"""Alertes du portefeuille : titres inventés, aucun appel réseau."""
+import sys
+from datetime import date
+from types import SimpleNamespace
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import alerte_portefeuille as ap
+
+OPT = SimpleNamespace(z=2.5, min=2, fort=5, jours_resultats=3)
+VIDE = {"actus": {}, "calendrier": {}, "evenements": {}, "memoire": {}}
+
+
+def cours(dernier, marche_dernier=0.0, n=260, fin="2026-12-30"):
+    idx = pd.bdate_range(end=fin, periods=n)
+    rng = np.random.default_rng(1)
+    m = rng.normal(0, 0.008, n)
+    t = 1.5 * m + rng.normal(0, 0.004, n)
+    m[-1], t[-1] = marche_dernier, dernier
+    return pd.DataFrame({"ZZZ.TO": 100 * np.cumprod(1 + t), ap.MARCHE: 30 * np.cumprod(1 + m)}, index=idx)
+
+
+def test_lire_tickers():
+    assert ap.lire_tickers("aaa.to, BBB\nccc;AAA.TO  ETH-USD ETHH.TO") == ["AAA.TO", "BBB", "CCC"]
+    assert ap.lire_tickers("") == []
+
+
+def test_seance_separe_marche_et_titre():
+    p = cours(-0.06, -0.02)
+    t = ap.alerte_seance(p["ZZZ.TO"], p[ap.MARCHE], date(2026, 12, 30))
+    assert "−6,0 %" in t and "Marché : −3," in t and "propre au titre : −" in t
+    assert ap.alerte_seance(p["ZZZ.TO"], None, date(2026, 12, 31)) is None       # jour férié : pas de répétition
+    p = cours(0.01)
+    assert ap.alerte_seance(p["ZZZ.TO"], p[ap.MARCHE], date(2026, 12, 30)) is None
+
+
+def test_resultats_une_seule_fois():
+    soirs = [d.date() for d in pd.bdate_range("2027-01-01", "2027-01-15")]
+    for res in ("2027-01-11", "2027-01-13", "2027-01-15"):
+        assert sum(ap.alerte_resultats(res, j) is not None for j in soirs) == 1
+    assert ap.alerte_resultats(None, soirs[0]) is None
+
+
+def test_evenement_recent():
+    e = {"type": "scission", "date": "2026-12-29", "titre": "A <b> & B"}
+    assert "&lt;b&gt;" in ap.alerte_evenement(e, date(2026, 12, 30))
+    assert ap.alerte_evenement(e, date(2027, 1, 5)) is None
+
+
+def test_evaluation():
+    m = {"champs": ["prix", "pot", "analystes"], "t": {"ZZZ": [[100, 5, 20], [100, -12, 10]], "YYY": [[100, None, None]]}}
+    a = ap.alertes_evaluation(m, "ZZZ")
+    assert len(a) == 2 and "−8,3 %" in a[0] and "−12,0 %" in a[1]
+    assert ap.alertes_evaluation(m, "YYY") == [] and ap.alertes_evaluation({}, "ZZZ") == []
+
+
+def test_analyse_et_message():
+    al, absents = ap.analyser(["ZZZ.TO", "ABSENT"], cours(-0.08), VIDE, date(2026, 12, 30), OPT)
+    assert list(al) == ["ZZZ.TO"] and absents == ["ABSENT"]
+    assert "ZZZ.TO" in ap.message(al, absents, date(2026, 12, 30), 2)
+    assert "Rien d'inhabituel" in ap.message({}, [], date(2026, 12, 30), 2)
+
+
+@pytest.mark.parametrize("panne", [False, True])
+def test_journal_public_sans_ticker(monkeypatch, capfd, tmp_path, panne):
+    """Les journaux d'Actions sont publics : aucun ticker dans la sortie, même en cas d'échec."""
+    import radar
+    import yahoo
+
+    def telecharger(tickers, **_):
+        print("Failed download:", tickers)
+        print("Failed download:", tickers, file=sys.stderr)
+        if panne:
+            raise RuntimeError(f"échec {tickers}")
+        return {"Close": cours(-0.08)}
+
+    envoyes = []
+    monkeypatch.setattr(yahoo, "telecharger_robuste", telecharger)
+    monkeypatch.setattr(radar, "envoyer_telegram", envoyes.append)
+    monkeypatch.setenv("PORTEFEUILLE", "ZZZ.TO")
+    monkeypatch.setattr(sys, "argv", ["x", "--donnees", str(tmp_path), "--toujours"])
+    if panne:
+        with pytest.raises(SystemExit):
+            ap.main()
+    else:
+        ap.main()
+    sortie = capfd.readouterr()
+    assert "ZZZ" not in sortie.out + sortie.err
+    assert len(envoyes) == 1 and ("ZZZ.TO" in envoyes[0]) is not panne
