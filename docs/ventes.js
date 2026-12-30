@@ -14,14 +14,14 @@ const VENTES = (() => {
       titres.forEach((x, i) => { if (!x.dest || vendu[i] > 0 || w[i] + pas > x.plaf + 1e-9 || (choisis.size >= 2 && !choisis.has(i))) return; const z = [...w]; z[i] += pas; const q = score(z, V - (k + 1) * pas); if (!m || q > m.q) m = { i, q }; });
       if (!m) return null; w[m.i] += pas; choisis.add(m.i); }
     return w; }
-  // Achats de l'ensemble : tous les trios possibles, par dixièmes. D'abord ceux qui baissent le risque ET ne baissent pas le rendement ;
+  // Achats de l'ensemble : tous les trios possibles, par dixièmes. D'abord ceux qui baissent nettement le risque (0,5 pt) ET montent le rendement (0,2 pt), puis ceux qui ne le baissent pas ;
   // parmi eux, le meilleur Sharpe. Un titre de plus seulement s'il apporte vraiment. À défaut, meilleur Sharpe sans plus de risque.
   function melanger(titres, w0, vendu, { S, mu, rf, q0, perte }) {
     const V = somme(vendu), b = w0.map((v, i) => v - vendu[i]), Sb = S.map(l => somme(l.map((v, j) => v * b[j]))), vb = somme(b.map((v, i) => v * Sb[i])), rb = somme(b.map((v, i) => v * mu[i]));
     const D = titres.map((_, i) => i).filter(i => titres[i].dest && !(vendu[i] > 0)), act0 = somme(titres.map((x, i) => x.fnb ? 0 : w0[i])), actb = somme(titres.map((x, i) => x.fnb ? 0 : b[i])), actMax = Math.max(0.30, act0);
     let m = null; const essaye = l => { let act = actb; for (const [i, a] of l) { if (b[i] + a > titres[i].plaf + 1e-9) return; if (!titres[i].fnb) act += a; } if (act > actMax + 1e-9) return;
       let v = vb, r = rb; for (const [i, a] of l) { r += a * mu[i]; v += 2 * a * Sb[i]; for (const [j, c] of l) v += a * c * S[i][j]; }
-      const s = Math.sqrt(v), rn = r - perte, ok = s < q0.s - 1e-6 && rn >= q0.r - 1e-6 ? 1 : 0, sh = (rn - rf) / s - 0.002 * l.length; if (s > q0.s + 1e-9) return; if (!m || ok > m.ok || (ok === m.ok && sh > m.sh)) m = { ok, sh, l }; };
+      const s = Math.sqrt(v), rn = r - perte, ok = s <= q0.s - 0.005 && rn >= q0.r + 0.002 ? 2 : s < q0.s - 1e-6 && rn >= q0.r - 1e-6 ? 1 : 0, sh = (rn - rf) / s - 0.002 * l.length; if (s > q0.s + 1e-9) return; if (!m || ok > m.ok || (ok === m.ok && sh > m.sh)) m = { ok, sh, l }; };
     for (let x = 0; x < D.length; x++) { essaye([[D[x], V]]); for (let y = x + 1; y < D.length; y++) { for (let k = 1; k < 10; k++) essaye([[D[x], V * k / 10], [D[y], V * (10 - k) / 10]]);
       for (let z = y + 1; z < D.length; z++) for (let k = 2; k < 9; k += 2) for (let h = 2; k + h < 10; h += 2) essaye([[D[x], V * k / 10], [D[y], V * h / 10], [D[z], V * (10 - k - h) / 10]]); } }
     if (!m) return null; const w = [...b]; m.l.forEach(([i, a]) => { w[i] += a; }); return w; }

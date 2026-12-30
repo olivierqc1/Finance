@@ -45,7 +45,7 @@ function ventesHtml(lien) {
       ${perte.length ? `<p>${t('ve_i_31', { l: perte.join(', ') })}</p>` : ''}${d ? `<p><b>${t(d.passe ? 've_i_apres' : 've_i_limite', { d: fd(d.jour), a: d.an })}</b></p>` : ''}`;
   return titre + `<p class="mut" style="margin:0 0 8px;font-size:14px">${t('ve_intro')}</p>${cartes}
     <div style="border:1px solid var(--line);border-radius:10px;padding:12px;margin:4px 0"><b>${t('ve_ou')}</b><ul style="margin:4px 0;padding-inline-start:1.2em">${ou}</ul>
-      <p style="margin:8px 0 0"><b>${t('ve_effet', { s0: pc(p.q0.s), s1: pc(p.q.s), r0: pc(p.q0.r), r1: pc(p.q.r) })}</b><br><span class="mut" style="font-size:13px">${t('sm_decomp', { r: pc(p.q.r), f: pc(S.rf), p: pc(p.q.r - S.rf) })}</span>${p.dsh < 0.02 ? ` ${t(p.q0.s - p.q.s < 0.005 ? 've_minime' : 've_prudent')}` : ''}</p>
+      <p style="margin:8px 0 0"><b>${t('ve_effet', { s0: pc(p.q0.s), s1: pc(p.q.s), r0: pc(p.q0.r), r1: pc(p.q.r) })}</b><br><span class="mut" style="font-size:13px">${t('sm_decomp', { r: pc(p.q.r), f: pc(S.rf), p: pc(p.q.r - S.rf) })}</span> ${t(p.q0.s - p.q.s >= 0.005 && p.q.r - p.q0.r >= 0.002 ? 've_deux' : p.q0.s - p.q.s < 0.005 && p.dsh < 0.02 ? 've_minime' : p.q.r >= p.q0.r - 5e-4 ? 've_pareil' : 've_prudent')}</p>
       ${front ? `<p style="margin:8px 0 0">${t(front.a < 0.002 ? 've_front_ok' : 've_front', { a: nb(front.a * 100, 1), z: nb(front.z * 100, 1) })}${front.gauche ? ' ' + t('ve_gauche') : ''}</p>${front.svg}` : ''}</div>
     <h4 style="margin:12px 0 0;font-size:15px">${t('ve_impot')}</h4><div style="font-size:14px">${impot}<p class="mut" style="font-size:13px">${t('ve_i_note')}</p></div>${garde}`;
 }
