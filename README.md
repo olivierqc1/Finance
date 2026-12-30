@@ -26,7 +26,7 @@ Trois principes :
 |---|---|
 | **Accueil** | Les 5 étapes ci-dessus, en langage simple |
 | **Portefeuille** | Saisir ses titres et son argent disponible, par compte |
-| **Économétrie** | Trois plans prêts à essayer (fonds larges, actions ★, les deux), le simulateur, les risques détaillés, le calcul DCF. « Toutes les analyses (expert) » ouvre le reste |
+| **Économétrie** | L'optimiseur sur mesure (nombre de fonds et d'actions, risques à baisser, part à changer), trois plans prêts, le simulateur, les risques détaillés, le calcul DCF. « Toutes les analyses (expert) » ouvre le reste |
 | **Marché, Radar, Valorisation, Nouvelles…** | Le contexte, mis à jour chaque soir de semaine |
 
 Définitions :

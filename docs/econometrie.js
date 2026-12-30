@@ -292,8 +292,8 @@ function optFacteurs(S, mu, B, L, lam, cap, w0) {
 }
 // Répartition par échanges de tranches : max μ'w − λ w'Σw − Σ_k p_k |b_k·w| − coût × ventes, avec lo ≤ w ≤ hi, Σw = somme et
 // des plafonds par groupe. dep : poids avant achats (ses ventes sont comptées). Tranches de `pas` : pas de lignes minuscules.
-function optParts({ S, mu, lo, hi, dep, somme = 1, pas, lam, buts = [], groupes = [], cout = 0 }) {
-  const n = mu.length, w = [...(cout ? dep : lo)], gr = groupes.map(g => pd(g.b, w)), e = 1e-9;
+function optParts({ S, mu, lo, hi, dep, somme = 1, pas, lam, buts = [], groupes = [], cout = 0, debut = null }) {
+  const n = mu.length, w = [...(debut || (cout ? dep : lo))], gr = groupes.map(g => pd(g.b, w)), e = 1e-9;
   const place = (j, d) => w[j] + d <= hi[j] + e && groupes.every((g, k) => !g.b[j] || gr[k] + d <= g.max + e);
   let reste = somme - w.reduce((a, b) => a + b, 0);
   while (reste > 1e-7) {                                  // départ admissible : tranches sur les titres qui ont le plus de place
@@ -1153,7 +1153,7 @@ function rapprocher(Sall, muAll, wa, rf, marche) {
 // Le point « Moi » = la composition actuelle. Chaque option cochée reçoit une part ; le reste de l'argent est réparti comme
 // aujourd'hui : w = (1 − Σm) w0 + m. Tant que Σm ≤ liquidités, il n'y a donc rien à vendre.
 // Plans : Canada ou CDR seulement (l'argent d'une vente reste chez le même courtier), jamais l'or
-const PLAN_FNB = ['XEQT.TO', 'XEF.TO', 'XEE.TO', 'ZLB.TO', 'ZLU.TO', 'ZAG.TO', 'XBB.TO', 'XSB.TO'], planOk = tk => (aCanada(tk) || !!cdr(tk)) && achetable(tk) && !EVT[tk] && VU.get(tk)?.mat?.[0] !== 'GLD';
+const PLAN_LARGE = ['XEQT.TO', 'XEF.TO', 'XEC.TO', 'ZLB.TO', 'ZLU.TO', 'ZAG.TO', 'XBB.TO', 'XSB.TO'], PLAN_FNB = [...PLAN_LARGE, 'XIC.TO', 'VDY.TO', 'XUS.TO', 'VA.TO', 'XMU.TO', 'VGG.TO', 'XQLT.TO', 'XVLU.TO', 'XMTM.TO', 'XCS.TO', 'XHY.TO', 'ZTM.NE', 'ZTL.NE'], planOk = tk => !/^(CGL|KILO|MNT|SVR|XGD|ZGD|ZJG|HEP|PHYS|TGLD|ZGLD)\b/.test(tk) && (aCanada(tk) || !!cdr(tk)) && achetable(tk) && !EVT[tk] && VU.get(tk)?.mat?.[0] !== 'GLD';
 let SIM = null, SIM_AV = null, PRESQUE = [], LV = { baisse: [], monte: [] };
 const simEtat = () => { const c = opt.compte || 'tous'; if (!opt.sim || opt.sim.c !== c) opt.sim = { c, m: {}, but: 'sharpe', auto: true, autres: [], ordre: [] }; return opt.sim; };
 function simPrep(X, wa, M, fs, rf, rfs, esp, ok, base) {
@@ -1178,7 +1178,7 @@ function simPrep(X, wa, M, fs, rf, rfs, esp, ok, base) {
   for (const x of utiles) { const k = idx.get(x.tk).s; if ((sect[k] = (sect[k] || 0) + 1) > 2) continue; met('utile', x.tk, { rates: x.m }); if (O.filter(o => o.g === 'utile').length === 8) break; }
   [...choix.filter((_, i) => !(wa[i] > 0)), ...E.autres].forEach(tk => met('autre', tk));
   // Réserve des plans prêts (g: 'plan', invisible tant qu'elle n'est pas choisie) : fonds larges du Canada et ★ cotées au Canada ou en CDR
-  { PLAN_FNB.forEach(tk => met('plan', tk)); const vus = {};
+  { PLAN_FNB.forEach(tk => met('plan', tk)); REC_COUV.forEach(({ opp }) => opp.forEach(y => { if (planOk(y.tk) && (fnb(y.tk) || sousEvalG(VU.get(y.tk)))) met('plan', y.tk, fnb(y.tk) ? {} : { et: true }); })); const vus = {};
     classer(CANDS.filter(c => planOk(c.tk) && !fnb(c.tk) && sousEvalG(VU.get(c.tk)))).filter(x => x.d > 0).forEach(x => { const k = idx.get(x.tk).s; if ((vus[k] = (vus[k] || 0) + 1) <= 2) met('plan', x.tk, { et: true }); }); }
   const auto = new Set([...IDEES_GRAPHE.map(d => d.tk), ...O.filter(o => o.g === 'risque' || o.g === 'rend').map(o => o.tk)]);
   const U = []; choix.forEach((tk, i) => { if (wa[i] > 0) U.push({ tk, r: X[i], a: wa[i], tenu: true }); });
@@ -1247,14 +1247,36 @@ function simPlans() {
   // à vendre : un titre détenu non ★, la moitié au plus
   const poids = src => a => simPoids(Object.fromEntries(a.map((v, i) => [U[i].tk, v]).filter(x => x[1] > 0)), src), src = !E.vendre ? [{ src: '', budget: cash / T1, poids: poids('') }]
     : U.map((u, i) => ({ u, i })).filter(({ u, i }) => u.tenu && dep[i] > 0.02 && !(!u.fnb && et(u.tk))).map(({ u, i }) => ({ src: u.tk, budget: Math.min(0.40, cash / T1 + dep[i] / 2), poids: poids(u.tk) }));
-  const cands = U.map((u, i) => ({ i, u })).filter(({ u }) => !u.tenu && O.some(o => o.tk === u.tk && o.g !== 'autre') && (u.fnb || et(u.tk)) && planOk(u.tk)).map(({ i, u }) => ({ i, et: !u.fnb, fnb: u.fnb, sect: idx.get(u.tk)?.s, plaf: simPlaf(u) }));
+  const cands = U.map((u, i) => ({ i, u })).filter(({ u }) => !u.tenu && O.some(o => o.tk === u.tk && o.g !== 'autre') && (u.fnb ? PLAN_LARGE.includes(u.tk) || O.some(o => o.tk === u.tk && o.g !== 'plan') : et(u.tk)) && planOk(u.tk)).map(({ i, u }) => ({ i, et: !u.fnb, fnb: u.fnb, sect: idx.get(u.tk)?.s, plaf: simPlaf(u) }));
   return PLANS.choisir(src, { cands, point: w => ECO.point(S, mu, w), rf, act, actMax: Math.max(0.30, dep.reduce((s, v, i) => s + v * act[i], 0)), q0: ECO.point(S, mu, w0) });
+}
+// Optimiseur sur mesure : x fonds + y actions, facteurs à baisser (docs/plans.js, composer). Réglages : E.nf, E.na (null = l'app choisit), E.fac, E.maxv
+const facsChoisis = () => { const E = simEtat(); return (E.fac || REC_COUV.map(c => c.x.k)).filter(k => SIM.cles.includes(k)); };
+function simComposer() {
+  const E = simEtat(), { U, S, mu, B, cles, w0, T0, T1, rf, O, cash } = SIM, q0 = ECO.point(S, mu, w0), dep = w0.map(v => v * T0 / T1), et = tk => sousEvalG(VU.get(tk)), coche = new Set(E.ordre), ks = facsChoisis(), mv = E.maxv || 0.4;
+  const cle = JSON.stringify([E.nf, E.na, ks, mv, E.but, E.actions, E.vendre, E.ordre, (opt.objectifs || {})[opt.compte || 'tous'], regles().max]); if (SIM.CO?.cle === cle) return SIM.CO;
+  const vmax = { prudent: 0.10, equilibre: 0.16 }[(opt.objectifs || {})[opt.compte || 'tous']], tout = mv > 0.5;
+  const neuf = U.map((u, i) => i).filter(i => { const u = U[i]; return !u.tenu && (coche.has(u.tk) || (planOk(u.tk) && O.some(o => o.tk === u.tk && o.g !== 'autre') && (u.fnb || et(u.tk) || (E.actions && O.some(o => o.tk === u.tk && ['utile', 'action'].includes(o.g)))))); });
+  const r = PLANS.composer({ S, mu, rf, dep, lo: dep.map((v, i) => !E.vendre ? v : tout ? 0 : v / 2), hi: U.map((u, i) => !u.tenu ? simPlaf(u) : u.fnb ? 1 : et(u.tk) ? Math.max(dep[i], regles().max) : dep[i]), fnb: U.map(u => !!u.fnb), secteur: U.map(u => idx.get(u.tk)?.s), neuf, c: cash / T1, change: E.vendre ? mv : 0, nf: E.nf ?? null, na: E.na ?? null,
+    facs: ks.map(k => { const j = cles.indexOf(k); return { b: B[j], b0: Math.abs(simBeta(j, w0)) }; }).filter(f => f.b0 > 0.02), but: E.but, vmax, actMax: Math.max(0.30, dep.reduce((s, v, i) => s + (U[i].fnb ? 0 : v), 0), Math.min(0.6, (E.na || 0) * regles().max)), q0, point: w => ECO.point(S, mu, w), optParts: ECO.optParts });
+  return SIM.CO = { cle, p: r?.q || q0, r, vmax, hors: !!vmax && r?.q.s > vmax + 1e-4 };
+}
+function composerHtml() {
+  const E = simEtat(), { cles, w0 } = SIM, ks = facsChoisis(), seg = (k, l, v) => `<div class="seg" style="margin:0 0 8px">${l.map(([x, n]) => `<button data-co="${k}:${x}" aria-pressed="${v === x}" style="min-width:44px">${n}</button>`).join('')}</div>`, tit = x => `<b style="display:block;margin:8px 0 4px;font-size:14px">${x}</b>`, nbs = v => [['auto', t('co_auto')], ...[0, 1, 2, 3, 4, 5].map(n => [String(n), n])];
+  return `<div id="e-co" style="margin:8px 0 12px;padding:12px;border:2px solid var(--or);border-radius:12px"><h3 style="margin:0 0 2px;font-size:16px">${t('co_titre')}</h3><p class="mut" style="font-size:13px;margin:0">${t('co_intro')}</p>
+    ${tit(t('co_nf'))}${seg('nf', nbs(), E.nf == null ? 'auto' : String(E.nf))}${tit(t('co_na'))}${seg('na', nbs(), E.na == null ? 'auto' : String(E.na))}
+    ${tit(t('co_fac'))}<div class="seg" style="margin:0 0 4px">${cles.map((k, j) => `<button data-co="fac:${k}" aria-pressed="${ks.includes(k)}">${ks.includes(k) ? '✓ ' : ''}${t('f_' + k)} ${nb(simBeta(j, w0), 2)}</button>`).join('')}</div><p class="mut" style="font-size:12px;margin:0">${t('co_fac_d')}</p>
+    ${tit(t('co_but'))}<div class="seg" style="margin:0 0 8px">${['sharpe', 'risque', 'rendement'].map(b => `<button data-but="${b}" aria-pressed="${E.but === b}">${t('sm_b_' + b)}</button>`).join('')}</div>
+    ${E.vendre ? tit(t('co_max')) + seg('maxv', [['0.2', '20 %'], ['0.4', '40 %'], ['0.8', '80 %']], String(E.maxv || 0.4)) + `<p class="mut" style="font-size:12px;margin:-4px 0 0">${t((E.maxv || 0.4) > 0.5 ? 'co_max_t' : 'co_max_d')}</p>` : ''}
+    <details style="margin-top:6px"><summary style="cursor:pointer;min-height:36px">${t('co_plus')}</summary><label class="chk" style="display:flex;margin:4px 0"><input type="checkbox" id="e-sim-b" ${E.actions ? 'checked' : ''}> ${t('sm_actions')}</label>
+      <label class="chk" style="display:block;margin:6px 0">${t('ob_label', { c: t('cpt_' + (opt.compte || 'tous')) })} <select id="e-objectif">${['', 'prudent', 'equilibre', 'croissance'].map(o => `<option value="${o}" ${((opt.objectifs || {})[opt.compte || 'tous'] || '') === o ? 'selected' : ''}>${t('ob_' + (o || 'aucun'))}</option>`).join('')}</select></label><p class="mut" style="font-size:13px;margin:4px 0 0">${t('sm_garde', { m: pc(regles().max, 0) })}</p></details>
+    <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="e-sim-o" style="width:auto;flex:1 1 auto">${t('sm_optimiser')}</button>${E.res || E.ordre.length ? `<button class="btn sec" id="e-sim-r" style="width:auto;flex:0 0 auto">${t('sm_effacer')}</button>` : ''}</div></div>`;
 }
 function plansHtml(q0, arg) {
   const E = simEtat(), { U, S, T1 } = SIM, L = SIM.PL = simPlans(), gros = w => { const p = PLANS.partsRisque(S, w), i = p.indexOf(Math.max(...p)); return [U[i].tk.replace(/\.(TO|NE|V)$/, ''), p[i]]; }, g0 = gros(q0.w);
   const pris = p => !E.res && E.ordre.length === p.achats.length && p.achats.every(x => Math.abs((E.m[U[x.i].tk] || 0) - x.v) < 1e-6);
-  return `<h3 style="margin:10px 0 4px;font-size:16px">${t('pn_titre')}</h3>${L.length ? `<div style="display:grid;gap:8px;margin-bottom:10px">${L.map((p, j) => { const g = gros(p.q.w), on = pris(p);
-    return `<button class="btn sec" data-plan="${j}" aria-pressed="${on}" style="width:100%;text-align:left;font-weight:400;line-height:1.4;padding:10px 12px;${on ? 'border:2px solid var(--or)' : ''}"><b style="display:block;font-size:15px">${on ? '✓ ' : ''}${t('pn_' + p.k)}</b><span style="display:block;font-size:14px">${p.achats.map(x => `${esc(U[x.i].tk.replace(/\.(TO|NE|V)$/, ''))}${U[x.i].fnb ? '' : ' ★'} ${arg(x.v * T1)}`).join(' · ')}</span>${p.src ? `<span style="display:block;font-size:14px">${t('pn_vendre', { m: arg((p.achats.reduce((s, x) => s + x.v, 0) - SIM.cash / T1) * T1), t: esc(p.src.replace(/\.(TO|NE|V)$/, '')) })}</span>` : ''}<span style="display:block;font-size:13px">${t('sm_l_risque')} ${pc(q0.s)} → <b>${pc(p.q.s)}</b> · ${t('sm_rend_c')} ${pc(q0.r)} → <b>${pc(p.q.r)}</b></span><span class="mut" style="display:block;font-size:13px">${t('pn_gros', { a: esc(g0[0]), p: pc(g0[1], 0), b: esc(g[0]), q: pc(g[1], 0) })}</span></button>`; }).join('')}</div>${L.some(p => p.src) ? `<p class="mut" style="font-size:13px;margin:0 0 8px">${t('pn_impot')}</p>` : ''}${L.some(p => p.k !== 'divers') ? '' : `<p class="mut" style="font-size:13px">${t('pn_sans')}</p>`}` : `<p class="mut">${t('pn_rien')}</p>`}`;
+  return `<details id="e-pn" ${E.pn ? 'open' : ''} style="margin:0 0 8px"><summary style="cursor:pointer;min-height:40px;font-weight:700">${t('pn_titre')}</summary>${L.length ? `<div style="display:grid;gap:8px;margin-bottom:10px">${L.map((p, j) => { const g = gros(p.q.w), on = pris(p);
+    return `<button class="btn sec" data-plan="${j}" aria-pressed="${on}" style="width:100%;text-align:left;font-weight:400;line-height:1.4;padding:10px 12px;${on ? 'border:2px solid var(--or)' : ''}"><b style="display:block;font-size:15px">${on ? '✓ ' : ''}${t('pn_' + p.k)}</b><span style="display:block;font-size:14px">${p.achats.map(x => `${esc(U[x.i].tk.replace(/\.(TO|NE|V)$/, ''))}${U[x.i].fnb ? '' : ' ★'} ${arg(x.v * T1)}`).join(' · ')}</span>${p.src ? `<span style="display:block;font-size:14px">${t('pn_vendre', { m: arg((p.achats.reduce((s, x) => s + x.v, 0) - SIM.cash / T1) * T1), t: esc(p.src.replace(/\.(TO|NE|V)$/, '')) })}</span>` : ''}<span style="display:block;font-size:13px">${t('sm_l_risque')} ${pc(q0.s)} → <b>${pc(p.q.s)}</b> · ${t('sm_rend_c')} ${pc(q0.r)} → <b>${pc(p.q.r)}</b></span><span class="mut" style="display:block;font-size:13px">${t('pn_gros', { a: esc(g0[0]), p: pc(g0[1], 0), b: esc(g[0]), q: pc(g[1], 0) })}</span></button>`; }).join('')}</div>${L.some(p => p.src) ? `<p class="mut" style="font-size:13px;margin:0 0 8px">${t('pn_impot')}</p>` : ''}${L.some(p => p.k !== 'divers') ? '' : `<p class="mut" style="font-size:13px">${t('pn_sans')}</p>`}` : `<p class="mut">${t('pn_rien')}</p>`}</details>`;
 }
 function simGraphe(q0, etapes, fin, pts, nomFin) {
   const W = 360, H = 290, g = 46, d = 14, h = 16, b = 38, opts = SIM.O.filter(o => o.g !== 'plan' || simEtat().m[o.tk]), tous = [q0, ...etapes, fin, ...opts.map(o => o.q)].filter(Boolean);
@@ -1297,11 +1319,12 @@ function simGraphe(q0, etapes, fin, pts, nomFin) {
 function simRendu() {
   const z = $('#e-sim-c'); if (!z) return;
   if (!SIM) { z.innerHTML = `<p class="mut">${t('sm_vide')}</p>`; return; }
-  const E = simEtat(), { U, S, mu, w0, T0, T1, cash, rf, base, O, cles } = SIM, q0 = ECO.point(S, mu, w0), nom = tk => idx.get(tk)?.n || '';
+  const E = simEtat(), { U, S, mu, B, w0, T0, T1, cash, rf, base, O, cles } = SIM, q0 = ECO.point(S, mu, w0), nom = tk => idx.get(tk)?.n || '';
   const opti = simOptimiser(), pts = opti?.pts || [];
   // étapes : une option après l'autre, dans l'ordre où elles ont été cochées
   let etapes = [], fin; const m = {};
-  if (E.res && opti) { fin = opti.p; } else { for (const tk of E.ordre) { m[tk] = E.m[tk]; etapes.push(ECO.point(S, mu, simPoids(m))); } fin = etapes.at(-1) || q0; }
+  const co = E.res ? simComposer() : null, ks = facsChoisis();
+  if (co) { fin = co.p; } else { for (const tk of E.ordre) { m[tk] = E.m[tk]; etapes.push(ECO.point(S, mu, simPoids(m))); } fin = etapes.at(-1) || q0; }
   const F0 = !E.res && E.ordre.length ? simFin(m) : null, actif = E.res || E.ordre.length > 0, w = fin.w, som = E.ordre.reduce((s, tk) => s + E.m[tk], 0), arg = v => nb(Math.abs(v), 0) + ' ' + base;
   const cours = tk => enBase(P.cours[tk], idx.get(tk).d, base).filter(x => x != null).at(-1), parts = (tk, v) => cours(tk) && !cdr(tk) ? ` <span class="mut">· ${t('pl_parts', { n: nb(v / cours(tk), 1) })}</span>` : '';
   // l'action proposée se touche : son nom dans la phrase et un bouton juste sous le graphique
@@ -1321,9 +1344,9 @@ function simRendu() {
   let ordres = '';
   if (E.res) { const d = U.map((u, i) => ({ u, v: w[i] * T1 - w0[i] * T0, a: w0[i] * T0 / T1, z: w[i] })).filter(x => Math.abs(x.v) > Math.max(1, T1 * 0.002)).sort((a, b) => b.v - a.v), non = E.ordre.filter(tk => { const i = U.findIndex(u => u.tk === tk); return w[i] < 1e-6; });
     const ach = d.reduce((s, x) => s + Math.max(0, x.v), 0), ven = d.reduce((s, x) => s - Math.min(0, x.v), 0);
-    ordres = `<h3 style="margin:14px 0 4px;font-size:15px">${t('sm_faire')}</h3><p style="margin:0 0 8px">${t(ven > 1 ? 'sm_bilan_v' : 'sm_bilan', { a: arg(ach), v: arg(ven), c: arg(cash) })}</p>${d.map(({ u, v, a, z }) => { const o = O.find(x => x.tk === u.tk); return `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${t(v > 0 ? 'sm_acheter' : 'sm_vendre')} ${esc(u.tk)}${o?.et ? ' ★' : o?.raison ? ' ≈' : ''}</b><span><b class="${v > 0 ? 'pos' : 'neg'}">${arg(v)}</b>${parts(u.tk, Math.abs(v))}</span></div><div style="font-size:14px"><b>${t('sm_part', { a: pc(a), z: pc(z) })}</b></div><div class="mut" style="font-size:13px">${esc(nom(u.tk))}${pastilleCdr(u.tk)}${u.tenu && v > 0 ? ' · ' + t('pl_deja') : ''}${o?.raison ? ' · ' + t('pq_' + o.raison) : ''}</div>${u.fnb ? `<div>${lienModele(u.tk)}</div>` : resumeAction(VU.get(u.tk))}${btnJournal(u.tk, Math.abs(v), base, v > 0 ? 'achat' : 'vente')}</div>`; }).join('') || `<p class="mut">${t('sm_rien')}</p>`}
+    ordres = `<h3 style="margin:14px 0 4px;font-size:15px">${t('sm_faire')}</h3><p style="margin:0 0 8px">${t(ven > 1 ? 'sm_bilan_v' : 'sm_bilan', { a: arg(ach), v: arg(ven), c: arg(cash) })}</p>${d.map(({ u, v, a, z }) => { const o = O.find(x => x.tk === u.tk); return `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${t(v > 0 ? 'sm_acheter' : 'sm_vendre')} ${esc(u.tk)}${o?.et ? ' ★' : o?.raison ? ' ≈' : ''}</b><span><b class="${v > 0 ? 'pos' : 'neg'}">${arg(v)}</b>${parts(u.tk, Math.abs(v))}</span></div><div style="font-size:14px"><b>${t('sm_part', { a: pc(a), z: pc(z) })}</b></div><div class="mut" style="font-size:13px">${esc(nom(u.tk))}${pastilleCdr(u.tk)}${u.tenu && v > 0 ? ' · ' + t('pl_deja') : ''}${o?.raison ? ' · ' + t('pq_' + o.raison) : ''}</div>${(l => l.length ? `<div style="font-size:13px">${t(v > 0 ? 'co_aide' : 'co_aide_v', { l: l.map(k => t('f_' + k)).join(', ') })}</div>` : '')(ks.filter(k => { const j = cles.indexOf(k), b0 = simBeta(j, w0), bu = B[j][U.indexOf(u)]; return Math.abs(b0) > 0.02 && (v > 0 ? bu / b0 < 0.6 : bu / b0 > 1.2); }).slice(0, 4))}${u.fnb ? `<div>${lienModele(u.tk)}</div>` : resumeAction(VU.get(u.tk))}${btnJournal(u.tk, Math.abs(v), base, v > 0 ? 'achat' : 'vente')}</div>`; }).join('') || `<p class="mut">${t('sm_rien')}</p>`}
       ${(l => l.length ? `<p class="mut" style="border-top:1px solid var(--line);padding-top:8px;margin:0">${t('sm_inchange', { l: l.join(', ') })}</p>` : '')(U.map((u, i) => ({ u, z: w[i], v: w[i] * T1 - w0[i] * T0 })).filter(x => x.z > 0.001 && !d.some(y => y.u === x.u)).sort((x, y) => y.z - x.z).map(x => `${esc(x.u.tk)} ${pc(x.z)}`))}
-      ${non.length ? `<p class="mut">${t('sm_non', { l: non.map(esc).join(', ') })}</p>` : ''}${opti.hors ? `<p class="alerte">${t('ob_hors', { v: pc(opti.vmax, 0), s: pc(fin.s) })}</p>` : ''}`; }
+      ${non.length ? `<p class="mut">${t('sm_non', { l: non.map(esc).join(', ') })}</p>` : ''}${co.hors ? `<p class="alerte">${t('ob_hors', { v: pc(co.vmax, 0), s: pc(fin.s) })}</p>` : ''}`; }
   else if (E.ordre.length) { const reste = cash - som * T1;
     ordres = `<h3 style="margin:14px 0 4px;font-size:15px">${t('sm_doses')}</h3>${E.ordre.map(tk => { const o = O.find(x => x.tk === tk), u = U.find(x => x.tk === tk), mx = Math.min(simPlaf(u), simPart()), v = E.m[tk] * T1;
       return `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(tk)}${o.et ? ' ★' : o.raison ? ' ≈' : ''}</b><span><b>${arg(v)}</b> <span class="mut">(${pc(E.m[tk])})</span>${parts(tk, v)}</span></div>
@@ -1333,9 +1356,9 @@ function simRendu() {
         <label class="chk" style="display:block;margin-top:6px">${t('sm_source')} <select id="e-sim-src"><option value="">${t('sm_source_auto')}</option>${U.filter(u => u.tenu && !E.m[u.tk]).map(u => `<option ${u.tk === E.source ? 'selected' : ''}>${esc(u.tk)}</option>`).join('')}</select></label></div>` : ''}`; }
   z.innerHTML = `<p style="margin:0 0 8px"><b>${cash > 0 ? t('sm_cash', { m: arg(cash) }) : t('sm_sans_cash')}</b><br><span class="mut" style="font-size:13px">${t('sm_marche_sh', { a: nb((q0.r - rf) / q0.s, 2), m: nb((SIM.marche.r - rf) / SIM.marche.s, 2) })}<br>${t('sm_decomp', { r: pc(q0.r), f: pc(rf), p: pc(q0.r - rf) })}</span></p>
     ${cash > 0 ? `<div class="seg" style="margin:0 0 4px"><button data-vente="0" aria-pressed="${!E.vendre}">${t('sm_mode_cash', { m: arg(cash) })}</button><button data-vente="1" aria-pressed="${E.vendre}">${t('sm_mode_vente')}</button></div><p class="mut" style="font-size:13px;margin:0 0 6px">${t(E.vendre ? 'sm_mode_vente_d' : 'sm_mode_cash_d')}</p>` : ''}
-    ${plansHtml(q0, arg)}
+    ${composerHtml()}${plansHtml(q0, arg)}
     <div id="e-sim-fixe" style="position:sticky;top:0;z-index:3;background:var(--bg);padding:4px 0 8px;border-bottom:1px solid var(--line)">${simGraphe(q0, etapes, fin, pts, E.res ? t('sm_opt') : E.ordre.length === 1 ? t('sm_avec', { t: esc(court(E.ordre[0])) }) : t('sm_simu'))}
-      <p style="margin:4px 0 0;text-align:center;font-size:13px;min-height:2.9em">${actif ? `<b>${t('sm_l_risque')} ${pc(q0.s)} → ${pc(fin.s)} · ${t('sm_rend_c')} ${pc(q0.r)} → ${pc(fin.r)}</b>${E.ordre.length && !E.res ? `<br>${t('sm_achat', { l: E.ordre.map(tk => `${arg(E.m[tk] * T1)} ${t('sm_de')} ${voir(tk)}`).join(' + ') })}${F0?.ventes.length ? ' ' + t('sm_et_vente', { l: F0.ventes.map(x => `${arg(x.v * T1)} ${t('sm_de')} ${voir(U[x.i].tk)}`).join(' + ') }) : ''}` : ''}<br>${E.res ? t('sm_optdef_' + E.but) + (E.but === 'sharpe' && sh1 - sh0 < 0.02 ? `. <b>${t('sm_minime')}</b>` : '') : verdict}` : `<b>${t('sm_debut')}</b>`}</p>${boutons}</div>
+      <p style="margin:4px 0 0;text-align:center;font-size:13px;min-height:2.9em">${actif ? `<b>${t('sm_l_risque')} ${pc(q0.s)} → ${pc(fin.s)} · ${t('sm_rend_c')} ${pc(q0.r)} → ${pc(fin.r)}</b>${E.ordre.length && !E.res ? `<br>${t('sm_achat', { l: E.ordre.map(tk => `${arg(E.m[tk] * T1)} ${t('sm_de')} ${voir(tk)}`).join(' + ') })}${F0?.ventes.length ? ' ' + t('sm_et_vente', { l: F0.ventes.map(x => `${arg(x.v * T1)} ${t('sm_de')} ${voir(U[x.i].tk)}`).join(' + ') }) : ''}` : ''}<br>${E.res ? (ks.length ? `<b>${ks.map(k => { const j = cles.indexOf(k); return `${t('f_' + k)} ${nb(simBeta(j, w0), 2)} → ${nb(simBeta(j, w), 2)}`; }).join(' · ')}</b><br>` : '') + (co.r && co.r.facs.some(x => x > 0.55) ? `<span class="mut">${t(E.vendre && (E.maxv || 0.4) < 0.8 ? 'co_loin' : 'co_loin2')}</span><br>` : '') + t('sm_optdef_' + E.but) + (E.but === 'sharpe' && sh1 - sh0 < 0.02 ? `. <b>${t('sm_minime')}</b>` : '') : verdict}` : `<b>${t('sm_debut')}</b>`}</p>${boutons}</div>
     <p class="mut" style="font-size:12px;text-align:center;margin:8px 0 0"><span style="color:var(--sky);font-weight:700">━</span> ${t('sm_courbe')} · ┄ ${t('sm_meme')}<br>● ${t('sm_pt_act')} · ◆ ${t('sm_pt_fnb')} · ${t('sm_pt', { d: pc(SIM.dose, 0) })}</p>
     ${E.res ? `<div id="e-sim-res">${ordres}${tab}</div>` : ''}
     ${groupe('risque', '← ' + t('sm_g_risque'), t('sm_aucun_risque'))}
@@ -1346,14 +1369,6 @@ function simRendu() {
     ${groupe('autre', '+ ' + t('sm_g_autre'), ' ')}
     <form id="e-sim-f" style="display:flex;gap:8px;margin-top:8px"><input type="text" id="e-sim-t" list="e-liste" placeholder="${t('sm_ajout')}" autocomplete="off" style="flex:1 1 auto;width:auto;min-width:0;font:inherit;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit"><button class="btn sec" type="submit" aria-label="${t('sm_ajout')}" style="flex:0 0 52px;padding:0">+</button></form><div id="e-sim-msg" class="mut"></div>
     ${E.res ? '' : ordres}
-    <div style="margin-top:16px;padding:12px;border:2px solid var(--or);border-radius:12px"><h3 style="margin:0 0 6px;font-size:16px">${t('sm_o_titre')}</h3>
-      <div class="seg" style="margin-bottom:8px">${['sharpe', 'risque', 'rendement'].map(b => `<button data-but="${b}" aria-pressed="${E.but === b}">${t('sm_b_' + b)}</button>`).join('')}</div>
-      <p class="mut" style="font-size:13px;margin:0 0 6px">${t('sm_bd_' + E.but)}</p>
-      <label class="chk" style="display:flex;margin:4px 0"><input type="checkbox" id="e-sim-a" ${E.auto === false ? '' : 'checked'}> ${t('sm_auto')}</label>
-      <label class="chk" style="display:flex;margin:4px 0"><input type="checkbox" id="e-sim-b" ${E.actions ? 'checked' : ''}> ${t('sm_actions')}</label>
-      <label class="chk" style="display:block;margin:6px 0">${t('ob_label', { c: t('cpt_' + (opt.compte || 'tous')) })} <select id="e-objectif">${['', 'prudent', 'equilibre', 'croissance'].map(o => `<option value="${o}" ${((opt.objectifs || {})[opt.compte || 'tous'] || '') === o ? 'selected' : ''}>${t('ob_' + (o || 'aucun'))}</option>`).join('')}</select></label>
-      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn" id="e-sim-o" style="width:auto;flex:1 1 auto">${t(E.vendre ? 'sm_recalibrer' : 'sm_optimiser')}</button>${actif ? `<button class="btn sec" id="e-sim-r" style="width:auto;flex:0 0 auto">${t('sm_effacer')}</button>` : ''}</div>
-      <p class="mut" style="font-size:13px;margin:8px 0 0">${t('sm_garde', { m: pc(regles().max, 0) })}</p></div>
     ${actif && !E.res ? tab : ''}
     <p class="alerte">${t('sm_note')}</p>`;
 }
@@ -1373,7 +1388,7 @@ window.SIMU = {
     const pts = simOptimiser({ vendre: true, ordre: [], auto: true, actions: false, but: 'sharpe', sansObjectif: true })?.pts || [], a = pts.filter(q => q.s <= q0.s + 5e-4), b = pts.filter(q => q.r >= q0.r - 5e-5);
     return { compte: opt.compte || 'tous', signature: window.lignesCompte(opt.compte || 'tous').map(l => l.t + ':' + l.q).sort().join(' '), comptes, base, T0, cash, rf, q0, lignes, beta: simBeta(0, w0), r2: ECO.mco(rp, SIM.M).r2, facteurs: cles.map((k, j) => ({ k, b: simBeta(j, w0), r: fac[j].slice(-4).reduce((x, v) => x * (1 + v), 1) - 1 })),
       vol: { court: ECO.ecart(rp.slice(-13)) * an, long: ECO.ecart(rp) * an }, front: { dr: Math.max(0, ...a.map(q => q.r - q0.r)), ds: Math.max(0, ...b.map(q => q0.s - q.s)) },
-      options: O.map(o => ({ ...o, nom: idx.get(o.tk)?.n, action: !U.find(u => u.tk === o.tk).fnb, resume: U.find(u => u.tk === o.tk).fnb ? '' : resumeAction(VU.get(o.tk)), m: o.dose * T1 })), valo: VU, resultats: CAL_ECO, evenements: EVT }; },
+      options: O.filter(o => o.g !== 'plan').map(o => ({ ...o, nom: idx.get(o.tk)?.n, action: !U.find(u => u.tk === o.tk).fnb, resume: U.find(u => u.tk === o.tk).fnb ? '' : resumeAction(VU.get(o.tk)), m: o.dose * T1 })), valo: VU, resultats: CAL_ECO, evenements: EVT }; },
   // Ventes proposées sur l'accueil : positions par compte (prix de revient compris) + calcul pur dans docs/ventes.js
   garder(tk, oui) { opt.gardes = (opt.gardes || []).filter(x => x !== tk); if (oui) opt.gardes.push(tk); sauver(); document.dispatchEvent(new Event('simu')); },
   ventes() { if (!SIM) return null; const { U, S, mu, w0, T0, rf } = SIM, c0 = opt.compte || 'tous', q0 = ECO.point(S, mu, w0), Sw = S.map(r => r.reduce((a, v, j) => a + v * w0[j], 0));
@@ -1416,15 +1431,16 @@ $('#e-res').addEventListener('click', e => { const q = s => e.target.closest(s);
   if (b = q('[data-plan]')) { simMaj(E => { const p = SIM.PL?.[+b.dataset.plan]; if (!p) return; E.res = null; E.source = p.src; E.ordre = p.achats.map(x => SIM.U[x.i].tk); E.m = Object.fromEntries(p.achats.map(x => [SIM.U[x.i].tk, x.v])); }); document.getElementById('sm-svg')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
   else if (b = q('[data-sim]')) simMaj(() => simBascule(b.dataset.sim));
   else if (b = q('[data-vente]')) simMaj(E => { E.choixV = b.dataset.vente === '1'; const l = E.ordre, r = E.res; E.m = {}; E.ordre = []; simEffets(); l.filter(tk => SIM.O.some(o => o.tk === tk)).forEach(simBascule); E.res = r; document.dispatchEvent(new Event('simu')); });
-  else if (b = q('[data-but]')) simMaj(E => { E.but = b.dataset.but; });
+  else if (b = q('[data-co]')) simMaj(E => { const [k, v] = b.dataset.co.split(':'); if (k === 'fac') { const l = facsChoisis(); E.fac = l.includes(v) ? l.filter(x => x !== v) : [...l, v]; } else E[k] = v === 'auto' ? null : +v; E.res = null; });
+  else if (b = q('#e-pn > summary')) { simEtat().pn = !b.parentElement.open; sauver(); }
+  else if (b = q('[data-but]')) simMaj(E => { E.but = b.dataset.but; E.res = null; });
   else if (q('#e-sim-r')) simMaj(E => { E.m = {}; E.ordre = []; E.res = null; E.source = ''; });
-  else if (q('#e-sim-o')) { simMaj(E => { E.res = true; }); const r = document.getElementById('e-sim-res'), f = document.getElementById('e-sim-fixe'); if (r && f) scrollTo({ top: r.getBoundingClientRect().top + scrollY - f.offsetHeight - 12, behavior: 'smooth' }); } });
+  else if (b = q('#e-sim-o')) { b.textContent = t('co_calcul'); b.disabled = true; setTimeout(() => { simMaj(E => { E.res = true; }); const r = document.getElementById('e-sim-res'), f = document.getElementById('e-sim-fixe'); if (r && f) scrollTo({ top: r.getBoundingClientRect().top + scrollY - f.offsetHeight - 12, behavior: 'smooth' }); }, 40); } });
 $('#e-res').addEventListener('change', e => { const x = e.target;
   if (x.dataset.dose) simMaj(E => { const tk = x.dataset.dose, v = +x.value; if (!(v > 0)) { delete E.m[tk]; E.ordre = E.ordre.filter(y => y !== tk); return; }
     E.m[tk] = v; const autres = E.ordre.filter(y => y !== tk), so = autres.reduce((s, y) => s + E.m[y], 0), place = Math.max(0, simPart() - v);
     if (so > place) { autres.forEach(y => { E.m[y] *= place / so; }); E.ordre = E.ordre.filter(y => { if (E.m[y] > 1e-6) return true; delete E.m[y]; return false; }); } });
   else if (x.id === 'e-sim-src') simMaj(E => { E.source = x.value; });
-  else if (x.id === 'e-sim-a') simMaj(E => { E.auto = x.checked; });
   else if (x.id === 'e-sim-b') simMaj(E => { E.actions = x.checked; }); });
 $('#e-res').addEventListener('submit', e => { if (e.target.id !== 'e-sim-f') return; e.preventDefault(); const tk = $('#e-sim-t').value.split(' — ')[0].trim().toUpperCase(); if (!tk) return;
   const E = simEtat(); if (!P.cours[tk]) { $('#e-sim-msg').innerHTML = esc(t('inconnu')) + ' ' + t('ajout_extra', { t: esc(tk), lien: window.lienAjout ? window.lienAjout(tk) : '#' }); return; }
