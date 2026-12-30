@@ -632,7 +632,7 @@ const ecarte = tk => (opt.ecartes || []).includes(tk);
 const aCanada = tk => /\.(TO|V|NE|CN)$/.test(tk), aNewYork = tk => !/\.[A-Z]+$/.test(tk), cdr = tk => aNewYork(tk) ? CDR_CAD[tk] : null;
 // Mes règles, par compte (panneau de l'accueil) : bourses permises, part maximale d'une action
 // « Tous les comptes » : l'Europe n'est permise que s'il a vraiment un compte non enregistré
-const regles = () => { const c = opt.compte || 'tous', enr = ['celiapp', 'celi', 'reer'].includes(c) || (c === 'tous' && !window.lignesCompte('nonreg').length && !window.liquidites('nonreg').length); return { ca: true, ny: !!opt.us, eu: !enr, max: 0.10, ...((opt.regles || {})[c] || {}) }; };
+const regles = () => { const c = opt.compte || 'tous', enr = ['celiapp', 'celi', 'reer'].includes(c) || (c === 'tous' && !window.lignesCompte('nonreg').length && !window.liquidites('nonreg').length); return { ca: true, ny: !!opt.us, eu: !enr, max: 0.10, impot: 40, ...((opt.regles || {})[c] || {}) }; };
 const achetable = tk => { const r = regles(); return aCanada(tk) ? r.ca : aNewYork(tk) ? r.ny || (r.ca && !!cdr(tk)) : r.eu; };
 // Un CDR est couvert contre le change : pour un investisseur, il se comporte comme un titre en CAD qui fait le rendement
 // local de l'action. Sinon on lui prête à tort une exposition au dollar US. (Titre détenu : seulement s'il l'a marqué « CDR » dans le portefeuille.)
@@ -1351,11 +1351,17 @@ window.SIMU = {
   ventes() { if (!SIM) return null; const { U, S, mu, w0, T0, rf } = SIM, c0 = opt.compte || 'tous', q0 = ECO.point(S, mu, w0), Sw = S.map(r => r.reduce((a, v, j) => a + v * w0[j], 0));
     const brutes = ['celiapp', 'celi', 'reer', 'nonreg'].filter(c => c0 === 'tous' || c === c0).flatMap(c => window.PORTEF.lignes(c).filter(l => !window.estExclu(l)).map(l => ({ ...l, c }))), qt = {}; brutes.forEach(l => { qt[l.t] = (qt[l.t] || 0) + l.q; });
     const lots = brutes.filter(l => U.some(u => u.tenu && u.tk === l.t)).map(l => { const i = U.findIndex(u => u.tk === l.t), px = P.cours[l.t].filter(x => x != null).at(-1); return { t: l.t, c: l.c, v: w0[i] * T0 * l.q / qt[l.t], g: l.pr > 0 ? 1 - l.pr / px : null }; });
-    // Rachat : FNB cotés au Canada seulement (comptes canadiens, équilibre), jamais l'or ni un FNB déjà trop lourd en risque
+    // Rachat : FNB cotés au Canada, et actions ★ du Canada ou en CDR (comptes canadiens). Jamais l'or, ni un FNB déjà trop lourd en risque
     const cad = tk => /\.(TO|NE|V|CN)$/.test(tk), or = /^(CGL|KILO|MNT|SVR|XGD|ZGD|ZJG|HEP|PHYS|TGLD|ZGLD)\b/, dest = new Set(SIM.O.filter(o => o.g !== 'autre').map(o => o.tk));
     const titres = U.map((u, i) => { const v = VU.get(u.tk) || {}; return { t: u.tk, w: w0[i], fnb: u.fnb, tenu: u.tenu, risque: w0[i] * Sw[i] / (q0.s * q0.s), et: !u.fnb && sousEvalG(VU.get(u.tk)), evt: !!EVT[u.tk], decote: v.decote, pot: v.pot, analystes: v.analystes, an_n: v.an_n,
-      plaf: u.tenu && u.fnb ? 1 : simPlaf(u), dest: u.fnb && cad(u.tk) && !or.test(u.tk) && (u.tenu ? w0[i] * Sw[i] / (q0.s * q0.s) < 1.5 * w0[i] : dest.has(u.tk)) }; });
-    return { plan: VENTES.plan({ titres, lots, T: T0, rf, max: regles().max, gardes: opt.gardes || [], point: w => ECO.point(S, mu, w) }), gardes: opt.gardes || [] }; },
+      plaf: u.tenu && u.fnb ? 1 : simPlaf(u), dest: (cad(u.tk) || (!u.fnb && !!cdr(u.tk))) && !or.test(u.tk) && v.mat?.[0] !== 'GLD' && (u.fnb || (sousEvalG(VU.get(u.tk)) && !EVT[u.tk])) && (u.tenu && !u.fnb || (u.tenu ? w0[i] * Sw[i] / (q0.s * q0.s) < 1.5 * w0[i] : dest.has(u.tk))) }; });
+    const plan = VENTES.plan({ titres, lots, T: T0, rf, max: regles().max, taux: regles().impot / 100, gardes: opt.gardes || [], S, mu, point: w => ECO.point(S, mu, w) }); let front = null;
+    if (plan) { // distance à la frontière (risque en trop, à rendement égal), et frontière de ses seuls titres actuels : les nouveaux titres la poussent-ils vers la gauche ?
+      const pts = simOptimiser({ vendre: true, ordre: [], auto: true, actions: false, but: 'sharpe', sansObjectif: true })?.pts || [], loin = q => { const l = pts.filter(p => p.r >= q.r - 5e-5).map(p => p.s); return l.length ? Math.max(0, q.s - Math.min(...l)) : 0; };
+      const h = U.map((_, i) => i).filter(i => U[i].tenu), F = h.length > 1 ? ECO.frontiere(h.map(i => h.map(j => S[i][j])), h.map(i => mu[i]), rf, false, 40) : null, l = F ? F.pts.filter(p => p.r >= plan.q.r - 1e-5).map(p => p.s) : [];
+      const av = SIM_AV; SIM_AV = null; const svg = simGraphe(q0, [], plan.q, pts, t('ve_apres')).replaceAll('sm-', 've-').replace(/data-pt="[^"]*"/g, ''); SIM_AV = av;
+      front = { a: loin(q0), z: loin(plan.q), gauche: !l.length || plan.q.s < Math.min(...l) - 0.001, svg }; }
+    return { plan, front, taux: regles().impot, gardes: opt.gardes || [] }; },
   devise: tk => idx?.get(tk) ? deviseA(tk) : null,
   valeur: tk => { const v = VU.get(tk); return v ? { pot: potRobuste(v), et: sousEvalG(v) } : null; },
   // Sections de la page d'un titre : évaluation, puis moment et mouvements récents
