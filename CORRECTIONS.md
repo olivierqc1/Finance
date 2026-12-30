@@ -9,6 +9,7 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 **Trisura avait une ★ et l'optimiseur la proposait, 8 semaines après une chute de 30 %**
 - Pourquoi : la faillite de DryStone, liée à un réassureur de Trisura, n'est pas encore dans les comptes ; tous les modèles la voyaient donc bon marché. Coût du capital faible aussi (7,4 %) : à 9,5 %, le potentiel passe de +46 % à +9 %.
+- Première correction incomplète : sans ★, Trisura restait proposée comme « presque ★ » (vu par Olivier). `choc` est maintenant exclu dans `proposable()`.
 - Correction : `choc()` dans `actus.py`, pas de ★ après une chute de 20 % ou plus en une séance depuis moins de 120 jours.
 
 **« Pas de DCF pour une banque » (remarqué par Olivier)**

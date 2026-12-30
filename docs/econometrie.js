@@ -621,7 +621,7 @@ const potPrudent = v => { if (!v) return null; const l = voixL(v).map(([k]) => v
   return l.length ? Math.min(...l) : null; };
 // Potentiel utilisé dans TOUS les rendements attendus : un potentiel positif est ramené au potentiel prudent (0 au moins) ;
 // un potentiel négatif est gardé tel quel.
-const potCalcul = v => { const p = potRobuste(v); if (p == null || p <= 0) return p; if (voix(v) < 2) return 0;   // une seule méthode (souvent les analystes) : pas de bonus de rendement
+const potCalcul = v => { const p = potRobuste(v); if (p == null || p <= 0) return p; if (v.choc || voix(v) < 2) return 0;   // une seule méthode (souvent les analystes) : pas de bonus de rendement
   return Math.max(0, Math.min(p, potPrudent(v))); };
 // Titre refusé par Olivier (bouton « Écarter ») : retiré de toutes les idées et de tous les calculs
 if (!opt.ecartes) opt.ecartes = ['CRM'];   // refusé par Olivier (22 déc. 2026) ; « remettre » le fait revenir
@@ -647,7 +647,7 @@ const sousEvalG = v => !!v && manques(v).length === 0;
 // ni en pleine scission ou fusion. Appliquée à TOUTES les listes (idées, couvertures, équivalents, β visé, gauche de la frontière).
 const estAct = f => f.s !== 'FNB' && f.c === 'Actions';
 const proposable = f => { if (!estAct(f) || !VU.size) return true; const v = VU.get(f.t);
-  return !!v && !EVT[f.t] && !v.rates?.includes('evt') && v.decote != null && v.decote <= 0 && voix(v) >= 2 && potRobuste(v) >= 0; };
+  return !!v && !v.choc && !EVT[f.t] && !v.rates?.some(x => ['evt', 'pe', 'douteux'].includes(x))   /* choc, fusion, données douteuses : jamais proposé, même en ○ */ && v.decote != null && v.decote <= 0 && voix(v) >= 2 && potRobuste(v) >= 0; };
 // Qui sont les analystes : note moyenne (1 = achat fort, 5 = vente), nombre, fourchette des cibles, cabinets
 const noteTxt = n => t('nt_' + (n <= 1.5 ? 1 : n <= 2.5 ? 2 : n <= 3.5 ? 3 : n <= 4.5 ? 4 : 5));
 const quiAnalystes = (v, court) => { if (!v || v.an_n == null) return ''; const f = x => x == null ? '—' : (x > 0 ? '+' : '') + nb(x, 0) + ' %';
@@ -745,7 +745,7 @@ function pistes(X, w, ok, base, total, M, rf) {
   // Presque ★ : un seul test raté, affiché avec la raison
   const evalues = P.titres.filter(f => estAct(f) && VU.get(f.t) && !choix.includes(f.t) && !ecarte(f.t) && achetable(f.t));
   const presque = evalues.map(f => { const v = VU.get(f.t), m = manques(v); return { tk: f.t, v, m }; })
-    .filter(x => x.m.length === 1 && !['cher', 'evt', 'voix', 'pe', 'sans_dcf'].includes(x.m[0]) && potRobuste(x.v) >= 10).sort((a, b) => potPrudent(b.v) - potPrudent(a.v)).slice(0, 5);
+    .filter(x => x.m.length === 1 && !['cher', 'evt', 'choc', 'voix', 'pe', 'sans_dcf'].includes(x.m[0]) && potRobuste(x.v) >= 10).sort((a, b) => potPrudent(b.v) - potPrudent(a.v)).slice(0, 5);
   COMPTE = { n: evalues.length, k: evalues.filter(f => sousEvalG(VU.get(f.t))).length }; PRESQUE = presque;
   const L = ECO.diversifier(rp, cands), estFnb = tk => { const f = idx.get(tk); return f.s === 'FNB' || f.c !== 'Actions'; };
   // Courbe rouge : idées ★ sous-évaluées (rendement) + 3 meilleurs FNB diversifiants ◆ (risque, partie gauche du graphe ;
@@ -1311,7 +1311,7 @@ function simGraphe(q0, etapes, fin, pts, nomFin) {
     let e = ''; for (const [dx, dy, an] of [[8, 4, 'start'], [-8, 4, 'end'], [0, -9, 'middle'], [0, 17, 'middle']]) { const ex = x + dx + (an === 'start' ? lg / 2 : an === 'end' ? -lg / 2 : 0), ey = y + dy - 4;
       if (ex - lg / 2 < g + 2 || ex + lg / 2 > W - d - 2 || ey < h + 22 || ey > H - b - 6 || pris.some(([px, py, pl]) => Math.abs(px - ex) < (pl + lg) / 2 + 1 && Math.abs(py - ey) < 11)) continue;
       pris.push([ex, ey, lg]); e = `<text x="${x + dx}" y="${y + dy}" text-anchor="${an}" style="font-size:11px;font-weight:600;fill:${c}">${esc(nom)}</text>`; break; }
-    return `<g data-sim="${esc(o.tk)}" role="button" aria-label="${esc(o.tk)}" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="13" fill="transparent"/>${u.fnb ? `<rect x="${x - 4}" y="${y - 4}" width="8" height="8" transform="rotate(45 ${x} ${y})" fill="${on ? 'var(--or)' : 'var(--bg)'}" stroke="${c}" stroke-width="2"/>` : `<circle cx="${x}" cy="${y}" r="5" fill="${on ? 'var(--or)' : c}" stroke="var(--bg)" stroke-width="1"/>`}${e}</g>`; }).join('');
+    return `<g data-sim="${esc(o.tk)}" role="button" aria-label="${esc(o.tk)}" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="13" fill="transparent"/>${u.fnb ? `<rect x="${x - 4}" y="${y - 4}" width="8" height="8" transform="rotate(45 ${x} ${y})" fill="${on ? 'var(--or)' : 'var(--bg)'}" stroke="${c}" stroke-width="2"/>` : `${o.et || on ? `<circle cx="${x}" cy="${y}" r="5" fill="${on ? 'var(--or)' : c}" stroke="var(--bg)" stroke-width="1"/>` : `<circle cx="${x}" cy="${y}" r="4" fill="var(--bg)" stroke="${c}" stroke-width="1.6"/>`}`}${e}</g>`; }).join('');
   return `<svg id="sm-svg" viewBox="0 0 ${W} ${H}" style="width:100%;max-width:min(560px,52vh);display:block;margin:0 auto" role="img" aria-label="${t('sm_titre')}">
     <clipPath id="sm-clip"><rect x="${g}" y="${h}" width="${W - g - d}" height="${H - b - h}"/></clipPath>
     <g clip-path="url(#sm-clip)"><rect x="${g}" y="${h}" width="${cx - g}" height="${cy - h}" fill="var(--up)" opacity=".12"/><rect x="${cx}" y="${cy}" width="${W - d - cx}" height="${H - b - cy}" fill="var(--rouge)" opacity=".08"/></g>
@@ -1370,7 +1370,7 @@ function simRendu() {
     ${composerHtml()}${plansHtml(q0, arg)}
     <div id="e-sim-fixe" style="position:sticky;top:0;z-index:3;background:var(--bg);padding:4px 0 8px;border-bottom:1px solid var(--line)">${simGraphe(q0, etapes, fin, pts, E.res ? t('sm_opt') : E.ordre.length === 1 ? t('sm_avec', { t: esc(court(E.ordre[0])) }) : t('sm_simu'))}
       <p style="margin:4px 0 0;text-align:center;font-size:13px;min-height:2.9em">${actif ? `<b>${t('sm_l_risque')} ${pc(q0.s)} → ${pc(fin.s)} · ${t('sm_rend_c')} ${pc(q0.r)} → ${pc(fin.r)}</b>${E.ordre.length && !E.res ? `<br>${t('sm_achat', { l: E.ordre.map(tk => `${arg(E.m[tk] * T1)} ${t('sm_de')} ${voir(tk)}`).join(' + ') })}${F0?.ventes.length ? ' ' + t('sm_et_vente', { l: F0.ventes.map(x => `${arg(x.v * T1)} ${t('sm_de')} ${voir(U[x.i].tk)}`).join(' + ') }) : ''}` : ''}<br>${E.res ? (ks.length ? `<b>${ks.map(k => { const j = cles.indexOf(k); return `${t('f_' + k)} ${nb(simBeta(j, w0), 2)} → ${nb(simBeta(j, w), 2)}`; }).join(' · ')}</b><br>` : '') + (() => { const g = z => { const p = PLANS.partsRisque(S, z), i = p.indexOf(Math.max(...p)); return [court(U[i].tk), p[i]]; }, [a1, p1] = g(w0), [b1, q1] = g(w); return t('co_gros', { a: esc(a1), p: pc(p1, 0), b: esc(b1), q: pc(q1, 0) }) + '<br>'; })() + (co.r && co.r.facs.some(x => x > 0.55) ? `<span class="mut">${t(E.vendre && (E.maxv || 0.4) < 0.8 ? 'co_loin' : 'co_loin2')}</span><br>` : '') + t('sm_optdef_' + E.but) + (E.but === 'sharpe' && sh1 - sh0 < 0.02 ? `. <b>${t('sm_minime')}</b>` : '') : verdict}` : `<b>${t('sm_debut')}</b>`}</p>${boutons}</div>
-    <p class="mut" style="font-size:12px;text-align:center;margin:8px 0 0"><span style="color:var(--sky);font-weight:700">━</span> ${t('sm_courbe')} · ┄ ${t('sm_meme')}<br>● ${t('sm_pt_act')} · ◆ ${t('sm_pt_fnb')} · ${t('sm_pt', { d: pc(SIM.dose, 0) })}</p>
+    <p class="mut" style="font-size:12px;text-align:center;margin:8px 0 0"><span style="color:var(--sky);font-weight:700">━</span> ${t('sm_courbe')} · ┄ ${t('sm_meme')}<br>● ${t('sm_pt_act')} · ○ ${t('sm_pt_non')} · ◆ ${t('sm_pt_fnb')} · ${t('sm_pt', { d: pc(SIM.dose, 0) })}</p>
     ${E.res ? `<div id="e-sim-res">${ordres}${tab}</div>` : ''}
     ${groupe('risque', '← ' + t('sm_g_risque'), t('sm_aucun_risque'))}
     ${groupe('action', '★ ' + t('sm_g_action'), t('sm_aucune_action'), O.some(o => o.et) ? '' : `<p class="mut" style="font-size:13px;margin:0 0 6px">${t('sm_presque')}</p>`)}
