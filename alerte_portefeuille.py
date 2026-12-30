@@ -27,6 +27,7 @@ import logging
 import os
 import re
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -69,9 +70,21 @@ def lire_epingle(chat: dict) -> list[str]:
     return lire_tickers(lignes[1]) if lignes[0].startswith(ENTETE) and len(lignes) > 1 else []
 
 
+def reessayer(f, pauses=(5, 20, 60)):
+    """Coupure réseau passagère entre GitHub et Telegram : on insiste avant d'abandonner."""
+    for pause in pauses:
+        try:
+            return f()
+        except (requests.ConnectionError, requests.Timeout):
+            print(f"Telegram injoignable, nouvel essai dans {pause} s")
+            time.sleep(pause)
+    return f()
+
+
 def telegram(methode: str, **params):
-    r = requests.post(f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/{methode}", json=params, timeout=30)
-    if not r.ok:
+    r = reessayer(lambda: requests.post(f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/{methode}", json=params, timeout=30))
+    if not r.ok:                            # le code seulement : la description pourrait citer un message
+        print(f"Telegram refuse {methode} ({r.status_code})")
         raise RuntimeError("Telegram")
     return r.json()["result"]
 
@@ -232,9 +245,11 @@ def silence():
 
 def envoyer(texte: str):
     from radar import envoyer_telegram
-    with silence() as s:
-        envoyer_telegram(texte)
-    if s.getvalue():                        # la fonction n'écrit que si l'envoi a échoué
+    def essai():
+        with silence() as s:
+            envoyer_telegram(texte)
+        return s
+    if reessayer(essai).getvalue():                        # la fonction n'écrit que si l'envoi a échoué
         raise RuntimeError("envoi Telegram")
 
 

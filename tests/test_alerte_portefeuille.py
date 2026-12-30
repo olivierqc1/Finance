@@ -128,3 +128,21 @@ def test_synchroniser(monkeypatch):
     assert ap.synchroniser() == ["AAA.TO", "BBB", "CCC"] and "sendMessage" not in appels
     etat["recus"] = [recu(4, 7, "- BBB")]
     assert ap.synchroniser() == ["AAA.TO", "CCC"] and "unpinChatMessage" in appels
+
+
+def test_reessayer(monkeypatch):
+    import requests
+    monkeypatch.setattr(ap.time, "sleep", lambda s: None)
+    essais = []
+
+    def f(echecs):
+        essais.append(1)
+        if len(essais) <= echecs:
+            raise requests.ConnectionError("https://api.telegram.org/botSECRET")
+        return "ok"
+
+    assert ap.reessayer(lambda: f(2)) == "ok" and len(essais) == 3
+    essais.clear()
+    with pytest.raises(requests.ConnectionError):
+        ap.reessayer(lambda: f(99))
+    assert len(essais) == 4
