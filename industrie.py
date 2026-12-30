@@ -8,7 +8,7 @@ appliquer(titres, brut) (appelé par valorisation.py, sans requête supplémenta
       banques et assureurs : P/E et P/B attendu pour leur ROE (régression ln P/B = a_marché + b × ROE) ;
       foncières : cours / flux d'exploitation (l'amortissement des immeubles fausse le P/E) ;
       logiciels : P/E et VE/ventes attendu pour leur règle des 40 ;
-      mines et marchés financiers : P/E médian du même métier (une mine d'or ne vaut pas le P/E d'un chimiste, ni un courtier celui de Visa).
+      mines et marchés financiers : P/E médian de la même industrie (producteurs d'or entre eux, sans les sociétés de redevances).
 Le rang est un avertissement ou un point fort dans le commentaire (verdict.py), jamais un test ★.
 """
 
@@ -18,6 +18,9 @@ import numpy as np
 import pandas as pd
 
 MIN_PAIRS = 8
+# Sociétés de redevances : classées « Gold » par Yahoo, mais elles financent des mines sans en exploiter (P/E ≈ 30). Jamais comparées aux producteurs.
+REDEVANCES = {"WPM.TO", "WPM", "FNV.TO", "FNV", "RGLD", "OR.TO", "OR", "TFPM.TO", "TFPM"}
+IND_REDEVANCES = "Gold - Royalties"
 # code : +1 = plus haut vaut mieux, -1 = plus bas vaut mieux
 SENS = {"roe": 1, "roa": 1, "croissance": 1, "marge_op": 1, "marge_brute": 1, "marge_ebitda": 1, "regle40": 1, "rdt_fcf": 1, "conversion": 1,
         "cfo_dette": 1, "pcfo": -1, "vcfo": -1, "dette_ebitda": -1, "div_cfo": -1, "ve_ebitda": -1}
@@ -64,7 +67,7 @@ def indicateurs(brut: pd.DataFrame) -> pd.DataFrame:
     i["div_cfo"] = 100 * div(c("rdt_div") / 100 * cap, c("cfo"))
     i["pb"] = c("p_b").where(meme & (b["devise"] != "GBp"))        # Londres : cours en pence, comptes en livres
     i["f"] = [famille(x, s) for x, s in zip(b["industrie"], b["groupe"])]
-    i["ind"] = b["industrie"].fillna("")
+    i["ind"] = b["industrie"].fillna("").where(~b.index.isin(REDEVANCES), IND_REDEVANCES)
     i["marche"] = ["US" if "." not in t else "CA" if t.endswith(".TO") else "EU" for t in b.index]
     return i
 
@@ -118,10 +121,10 @@ def appliquer(titres: list[dict], brut: pd.DataFrame) -> None:
             mult = ("vv", x["ve_ventes"], vv[v["t"]])
         elif x["f"] == "fonciere" and x["pcfo"] > 0 and x["marche"] in med_pcfo.index and med_pcfo.loc[x["marche"], "count"] >= MIN_PAIRS:
             mult, pe = ("pcfo", x["pcfo"], med_pcfo.loc[x["marche"], "median"]), None
-        elif x["f"] in ("mines", "marches") and pe is not None:
+        elif x["f"] in ("mines", "marches") and x["ind"] != IND_REDEVANCES and pe is not None:
             autres = i.index != v["t"]
-            # « Gold » de Yahoo contient les sociétés de redevances (Franco-Nevada, Wheaton : P/E ≈ 30) : pour les mines, toute la famille
-            for g in ((i["ind"] == x["ind"]) & (x["ind"] != "") & (x["f"] != "mines"), i["f"] == x["f"]):
+            # l'or se compare à l'or (producteurs seulement), l'acier à l'acier ; toute la famille si moins de 5 pairs
+            for g in ((i["ind"] == x["ind"]) & (x["ind"] != ""), (i["f"] == x["f"]) & (i["ind"] != IND_REDEVANCES)):
                 s = pes[g & autres].dropna()
                 if len(s) >= 5:
                     mult, pe = ("pe", v["pe"], s.median()), None

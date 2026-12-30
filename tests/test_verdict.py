@@ -35,3 +35,16 @@ def test_commentaires():
     a = commenter(titre(analystes=5.0, corr_s=0.7, ctrl={"pot": -5.0, "pot_recent": 40.0, "alertes": ["instable"]}))
     assert ["decote", 20] in a["pour"] and ["corr", 0.7] in a["pour"]
     assert {x[0] for x in a["contre"]} == {"ctrl", "instable", "tiedes"}
+
+
+def test_haut_de_cycle_part_de_la_moyenne():
+    import verdict
+    v = {"t": "MINE", "cyclique": True, "fcfe": 44.0, "comp": 40.0, "analystes": 80.0, "decote": -40.0, "pe": 8.0, "calc": {"fcf": 170},
+         "ctrl": {"flux": 100, "pot": -14.0, "pot_recent": 54.0, "alertes": []}}
+    for _ in range(2):                                     # deux passages : même résultat
+        verdict.ajouter(v, {})
+        assert v["fcfe"] == -14.0 and v["fcfe_haut"] == 44.0 and v["cycle"] == 70 and v["rates"]
+        assert ["haut_cycle", 70.0] in [[x[0], float(x[1])] for x in v["avis"]["contre"] if len(x) > 1]
+    v["ctrl"]["flux"] = 160                                # cycle normal : le DCF d'origine revient
+    verdict.ajouter(v, {})
+    assert v["fcfe"] == 44.0 and "cycle" not in v and "fcfe_haut" not in v

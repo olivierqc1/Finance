@@ -14,6 +14,7 @@ L'instabilité du bêta et l'α passé négatif sont des avertissements, pas des
 import numpy as np
 
 SEUIL = 10
+HAUT_CYCLE = 1.4      # cash-flow de départ / moyenne de 3 ans : au-delà, une cyclique est au sommet de son cycle
 # Scissions et fusions confirmées par la presse, au cas où la recherche automatique échoue (actus.py). À retirer une fois terminées.
 EVT_CONNUS = {"CVS": "2026-11-04 : séparation annoncée des pharmacies et de l'assurance (Reuters)", "WSP.TO": "2026 : offre d'achat sur Arcadis"}
 METHODES = ("fcfe", "comp", "ddm", "analystes")
@@ -27,6 +28,20 @@ def methodes(v: dict, evt: bool = False) -> dict[str, float]:
     if evt:
         m["ddm"] = None
     return {k: x for k, x in m.items() if x is not None and x <= 150}
+
+
+def normaliser_cycle(v: dict) -> None:
+    """Garde-fou : une cyclique (or, pétrole, acier) au sommet de son cycle est évaluée sur son cash-flow moyen de 3 ans
+    (scénario `pot` du contrôle), pas sur l'année record. L'ancien résultat reste dans `fcfe_haut`. Peut être rappelé sans effet cumulé."""
+    if "fcfe_haut" in v:
+        v["fcfe"] = v.pop("fcfe_haut")
+    v.pop("cycle", None)
+    c, k = v.get("ctrl"), v.get("calc")
+    if not (v.get("cyclique") and c and k and k.get("fcf") and v.get("fcfe") is not None and c.get("flux")):
+        return
+    ratio = k["fcf"] / c["flux"] if c["flux"] > 0 else 9.99
+    if ratio > HAUT_CYCLE and c["pot"] < v["fcfe"]:
+        v["fcfe_haut"], v["fcfe"], v["cycle"] = v["fcfe"], c["pot"], round((min(ratio, 9.99) - 1) * 100)
 
 
 def rates(v: dict, evt: bool = False) -> list[str]:
@@ -70,6 +85,8 @@ def commenter(v: dict, evt: bool = False) -> dict[str, list]:
     # limites propres au métier : dites en premier, car aucun modèle ne les voit
     if v.get("cyclique"):
         a(contre, "cyclique")
+    if v.get("cycle"):
+        a(contre, "haut_cycle", v["cycle"])
     if v.get("brevets"):
         a(contre, "brevets")
     if v.get("decote") is not None:
@@ -121,6 +138,7 @@ def commenter(v: dict, evt: bool = False) -> dict[str, list]:
 
 def ajouter(v: dict, evenements: dict) -> None:
     evt = v["t"] in evenements or v["t"] in EVT_CONNUS
+    normaliser_cycle(v)
     m = methodes(v, evt)
     v["pot"] = round(float(np.median(list(m.values()))), 1) if m else None
     v["rates"] = rates(v, evt)

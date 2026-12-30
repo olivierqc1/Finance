@@ -35,7 +35,7 @@ RUMEUR = re.compile(r"\b(may|might|could|considers?|considering|weighs?|weighing
 # Un mot-clé ne suffit pas (« AI financing win » n'est pas une crainte de l'IA) : le titre doit aussi parler d'une baisse
 BAISSE = re.compile(r"\b(falls?|fell|falling|drops?|dropp\w+|plung\w+|sinks?|sank|slump\w*|tumbl\w+|crash\w*|plummet\w*|slid\w*|declin\w+|down|lower|worst|loses?|miss(es|ed)?|cuts?|weak\w*|"
                     r"hammered|sell[- ]?off|sells? off|disappoint\w*|warn\w*|downgrade\w*|probe|lawsuit|baisse|chute|recule|cae|caen|desploma)\b", re.I)
-VERSION = 3                             # à augmenter quand les règles changent : les fiches gardées sont alors refaites
+VERSION = 4                             # à augmenter quand les règles changent : les fiches gardées sont alors refaites
 
 
 def pire_seance(c: pd.Series, jours: int = 190) -> tuple[pd.Timestamp, float] | None:
@@ -83,6 +83,12 @@ def fiche(tk: str, nom: str, c: pd.Series, connue: str | None, aujourdhui: str) 
         nommes = [a for a in arts if re.search(rf"\b{re.escape(court.split()[0])}", a["titre"], re.I)]
         negatifs = [a for a in nommes if BAISSE.search(a["titre"])]
         code, ex = cause({"articles": negatifs, "resultats": any(abs((d.normalize() - p[0]).days) <= 1 for d in passees)})
+        if code in ("inconnue", "resultats"):              # garde-fou : une forte chute sans vraie cause est recherchée une deuxième fois
+            arts2 = google_news(f'"{court}" (guidance OR outlook OR forecast OR lawsuit OR investigation)', p[0])
+            neg2 = [a for a in arts2 if re.search(rf"\b{re.escape(court.split()[0])}", a["titre"], re.I) and BAISSE.search(a["titre"])]
+            code2, ex2 = cause({"articles": neg2, "resultats": False})
+            if code2 != "inconnue" and (code == "inconnue" or code2 == "previsions"):
+                code, ex = code2, ex2
         ex = ex or (nommes[0] if nommes else None)
         x.update({"jour": p[0].date().isoformat(), "chute": round(p[1] * 100, 1), "cause": code})
         if ex:

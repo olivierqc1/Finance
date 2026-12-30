@@ -57,3 +57,13 @@ def test_mine_comparee_aux_mines():
     t = [{"t": f"OR{k}", "pe": 8.0 if k == 0 else 10.0, "pe_sect": 16.0, "comp": 100.0} for k in range(n)]
     appliquer(t, b)
     assert t[0]["comp"] == 25.0 and t[0]["indus"]["mult"] == ["pe", 8.0, 10.0]
+
+
+def test_or_compare_a_l_or_sans_les_redevances():
+    noms = ["K.TO", "ABX.TO", "AEM.TO", "NEM", "AGI.TO", "LUG.TO", "FNV.TO", "WPM.TO"]
+    pe = [8.0, 9.0, 10.0, 10.0, 11.0, 12.0, 30.0, 28.0]
+    b = pd.DataFrame({"ticker": noms + ["ACIER"], "industrie": ["Gold"] * 8 + ["Steel"], "groupe": "Matériaux", "devise": "CAD", "devise_fin": "USD", "cap": 100.0})
+    t = [{"t": n, "pe": p, "pe_sect": 13.0, "comp": 5.0} for n, p in zip(noms + ["ACIER"], pe + [40.0])]
+    appliquer(t, b)
+    assert t[0]["indus"]["mult"] == ["pe", 8.0, 10.0] and t[0]["comp"] == 25.0
+    assert "mult" not in t[6]["indus"] and t[6]["comp"] == 5.0

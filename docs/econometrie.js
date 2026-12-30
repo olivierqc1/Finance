@@ -700,6 +700,7 @@ function calculHtml(tk) {
     + (av.pour.length + av.contre.length ? `<ul style="margin:8px 0;padding:0;list-style:none">${uL('pos', av.pour)}${uL('neg', av.contre)}</ul>` : '')
     + actuTxt(v.t) + quiAnalystes(v) + (v.corr_s != null ? `<p style="font-size:14px;margin:6px 0 0">${secteurTxt(v)}</p>` : '') + indusHtml(v, tab);
   if (!k) return tete + haut + `<p class="mut">${t(v.fin ? 'cd_banque' : 'cd_bientot')}</p></div>`;
+  const dcfApp = v.fcfe_haut ?? v.fcfe;   // le pas à pas montre le calcul d'origine ; le tableau du haut, la version normalisée sur le cycle
   const md = x => nb(x / 1e9, 2) + ' ' + t('cd_md') + ' ' + esc(k.dev), net = k.fcf - (k.sbc || 0), adj = Math.max(0.8, 0.67 * k.beta + 0.33), brut = k.rf + adj * k.prime;
   const p = ECO.projection(net, v.g0 / 100, v.ke / 100, k.gt / 100);
   return tete + haut + `<details class="aide" style="margin-top:14px"><summary>${t('cd_pas')}</summary>` + H('1. ' + t('cd_flux'))
@@ -708,10 +709,10 @@ function calculHtml(tk) {
       <p class="mut" style="margin:4px 0 0">${t('cd_ke_src')} ${k.dev === 'CAD' ? A('https://www.banqueducanada.ca/taux/taux-dinteret/obligations-canadiennes/', t('cd_s_rf_ca')) : k.dev === 'EUR' ? A('https://www.ecb.europa.eu/stats/financial_markets_and_interest_rates/euro_area_yield_curves/html/index.en.html', t('cd_s_rf_eu')) : A('https://finance.yahoo.com/quote/%5ETNX/', t('cd_s_rf'))} · ${A(y + 'key-statistics/', t('cd_s_b'))} · ${A('https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/implpr.html', t('cd_s_p'))}</p>`
     + H('3. ' + t('cd_proj')) + `<p style="margin:0 0 4px">${t('cd_proj_txt', { g: nb(v.g0, 1), gt: nb(k.gt, 1) })}</p>`
     + (net > 0 ? tab([t('cd_an'), t('cd_g'), t('cd_f'), t('cd_va')], p.l.map(r => [r.i, nb(r.g * 100, 1) + ' %', nb(r.f / 1e9, 2), nb(r.a / 1e9, 2)]))
-      + H('4. ' + t('cd_res')) + `<p style="margin:0">${t('cd_res_txt', { a: md(p.va), vt: md(p.vta), q: nb(p.vta / p.total * 100, 0), tot: md(p.total), cap: md(k.cap), pot: sg0(v.fcfe) })}</p>` : `<p>${t('cd_negatif')}</p>`)
-    + H('5. ' + t('ct_titre')) + (c ? `<p style="margin:0 0 4px"><b class="${CT_S[niveauCtrl(c)][1]}">${CT_S[niveauCtrl(c)][0]} ${t('ct_' + niveauCtrl(c), { p: sg0(c.pot), r: sg0(c.pot_recent ?? c.pot), a: sg0(v.fcfe) })}</b> ${A(c.url, t('ct_lien_' + c.src))}</p>`
+      + H('4. ' + t('cd_res')) + `<p style="margin:0">${t('cd_res_txt', { a: md(p.va), vt: md(p.vta), q: nb(p.vta / p.total * 100, 0), tot: md(p.total), cap: md(k.cap), pot: sg0(dcfApp) })}</p>` : `<p>${t('cd_negatif')}</p>`)
+    + H('5. ' + t('ct_titre')) + (c ? `<p style="margin:0 0 4px"><b class="${CT_S[niveauCtrl(c)][1]}">${CT_S[niveauCtrl(c)][0]} ${t('ct_' + niveauCtrl(c), { p: sg0(c.pot), r: sg0(c.pot_recent ?? c.pot), a: sg0(dcfApp) })}</b> ${A(c.url, t('ct_lien_' + c.src))}</p>`
       + tab([t('ct_ex'), t('ct_cfo'), t('ct_capex'), t('ct_sbc'), t('ct_libre')], [...(c.ttm ? [{ ...c.ttm, l: t('ct_12m') }] : []), ...c.ans].map(a => [a.l || a.a.slice(0, 4), nb(a.cfo / 1e9, 2), '−' + nb(a.capex / 1e9, 2), '−' + nb(a.sbc / 1e9, 2), `<b>${nb((a.cfo - a.capex - a.sbc) / 1e9, 2)}</b>`]))
-      + tab(['', t('ct_app'), t('ct_ctrl')], [[t('ct_l_flux'), md(net), md(c.flux_recent ?? c.flux)], [t('ct_l_moy'), '—', md(c.flux)], ['β', nb(k.beta, 2), c.beta == null ? '—' : nb(c.beta, 2)], ['Ke', nb(v.ke, 1) + ' %', nb(c.ke, 1) + ' %'], [t('cd_g'), nb(v.g0, 1) + ' %', nb(c.g, 1) + ' %'], [`<b>${t('ct_l_pot')}</b>`, `<b>${sg0(v.fcfe)}</b>`, `<b>${sg0(c.pot_recent ?? c.pot)}</b>`], [t('ct_l_potm'), '—', sg0(c.pot)]])
+      + tab(['', t('ct_app'), t('ct_ctrl')], [[t('ct_l_flux'), md(net), md(c.flux_recent ?? c.flux)], [t('ct_l_moy'), '—', md(c.flux)], ['β', nb(k.beta, 2), c.beta == null ? '—' : nb(c.beta, 2)], ['Ke', nb(v.ke, 1) + ' %', nb(c.ke, 1) + ' %'], [t('cd_g'), nb(v.g0, 1) + ' %', nb(c.g, 1) + ' %'], [`<b>${t('ct_l_pot')}</b>`, `<b>${sg0(dcfApp)}</b>`, `<b>${sg0(c.pot_recent ?? c.pot)}</b>`], [t('ct_l_potm'), '—', sg0(c.pot)]])
       + (c.alertes.length ? `<ul style="margin:6px 0 0;padding-inline-start:1.2em">${c.alertes.map(x => `<li>${t('ct_a_' + x)}</li>`).join('')}</ul>` : `<p class="pos" style="margin:6px 0 0">${t('ct_a_rien')}</p>`) : `<p class="mut" style="margin:0">${t(v.base === 'evenement' ? 'ct_evt' : 'ct_absent')}</p>`)
     + `<p class="alerte">${t('cd_note')}</p></details></div>`;
 }

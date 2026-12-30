@@ -19,7 +19,9 @@ TITRES_CANADA = {
         "WCP.TO": "Whitecap", "CCO.TO": "Cameco"},
     "Matériaux": {
         "AEM.TO": "Agnico Eagle", "ABX.TO": "Barrick", "WPM.TO": "Wheaton", "FNV.TO": "Franco-Nevada", "K.TO": "Kinross",
-        "NTR.TO": "Nutrien", "TECK-B.TO": "Teck", "FM.TO": "First Quantum", "CCL-B.TO": "CCL Industries", "WFG.TO": "West Fraser"},
+        "NTR.TO": "Nutrien", "TECK-B.TO": "Teck", "FM.TO": "First Quantum", "CCL-B.TO": "CCL Industries", "WFG.TO": "West Fraser",
+        # autres producteurs d'or : sans eux, trop peu de vrais comparables pour Kinross, Barrick ou Agnico
+        "AGI.TO": "Alamos Gold", "LUG.TO": "Lundin Gold", "EQX.TO": "Equinox Gold", "IMG.TO": "IAMGOLD", "BTO.TO": "B2Gold", "EDV.TO": "Endeavour Mining"},
     "Industrie": {
         "CNR.TO": "Canadien National", "CP.TO": "Canadien Pacifique KC", "WCN.TO": "Waste Connections", "TRI.TO": "Thomson Reuters",
         "WSP.TO": "WSP", "STN.TO": "Stantec", "TFII.TO": "TFI International", "TIH.TO": "Toromont", "CAE.TO": "CAE",

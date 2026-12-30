@@ -42,6 +42,18 @@ Définitions :
 - Une page par titre : évaluation, indicateurs de son métier, raison de la baisse, prochains résultats, régression.
 - Pour chaque action : DCF, comparables, dividendes et analystes côte à côte, corrélation avec son secteur, note des analystes, points pour et contre. Le tout est archivé chaque semaine.
 
+## Garde-fous de l'évaluation
+
+Pour éviter qu'une action paraisse sous-évaluée à tort, l'app applique ces règles toute seule :
+
+- **Comparer ce qui se compare** : une mine d'or avec d'autres producteurs d'or, pas avec tous les métaux ni avec les sociétés de redevances.
+- **Pas d'année record** : si une entreprise cyclique gagne beaucoup plus que d'habitude, le DCF part de sa moyenne de 3 ans.
+- **Taux prudent** : pour une cyclique, le DCF de contrôle garde le coût du capital le plus élevé.
+- **Deux DCF** : pas de ★ si le contrôle ne confirme pas.
+- **Chercher la mauvaise nouvelle** : après une forte chute, l'app cherche deux fois la cause (prévisions réduites, procès…) et dit quand elle ne la trouve pas.
+
+Limite : ces règles réduisent les erreurs, elles ne les éliminent pas. Un potentiel de plus de 30 % se vérifie toujours avant d'acheter.
+
 ## Où vivent les données
 
 | Quoi | Où | Pourquoi |

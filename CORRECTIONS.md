@@ -12,7 +12,8 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 - Ce qui était faux : (1) le contrôle « indépendant » utilisait un β de 0,8 contre les actions mondiales, donc un coût de 7,6 % ; le risque propre à l'or n'y est pas. À 9,7 %, le flux moyen sur 3 ans donne −15 %, pas +22 %. (2) Les comparables prenaient le P/E de tout le secteur Matériaux (13,3) ; les mines et métaux sont autour de 11, donc environ +40 % et non +70 %. (3) Le cash-flow de départ (2,5 G$ US) est un haut de cycle : le T3 2026 ajusté donne 1,6 G$ par an.
 - Correction : `controler()` garde le coût du capital le plus élevé pour les secteurs cycliques ; `industrie.py` compare mines et marchés financiers à leur propre métier (Goldman contre d'autres courtiers, pas contre Visa).
 - Première version de la correction fausse : le groupe « Gold » de Yahoo inclut Franco-Nevada et Wheaton (P/E ≈ 30), ce qui donnait +100 % à Kinross. Repéré en relisant le résultat ; groupe = toutes les mines et métaux.
-- Non corrigé : l'app n'avait pas trouvé la cause de la baisse du 24 septembre (prévisions de production réduites), car aucun titre de presse gardé ne la nommait.
+- Puis, à la demande d'Olivier : comparer l'or à l'or, pas à tous les métaux. Redevances exclues (`REDEVANCES`), six producteurs d'or ajoutés à `univers_canada.py` pour avoir assez de pairs.
+- Garde-fous codés : `normaliser_cycle()` (DCF sur la moyenne de 3 ans au sommet du cycle) et deuxième recherche de la cause d'une chute (`actus.py`), car la baisse du 24 septembre (prévisions de production réduites) n'avait pas été expliquée.
 
 **Un titre détenu plus cher que son secteur ne déclenchait rien**
 - Pourquoi : la règle « jamais plus cher que son secteur » filtrait seulement les achats. Pour un titre détenu, l'app regardait le potentiel médian (≤ −10 %), qu'une cible d'analystes très optimiste suffit à faire remonter.
