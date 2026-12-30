@@ -39,9 +39,9 @@ def normaliser_cycle(v: dict) -> None:
     c, k = v.get("ctrl"), v.get("calc")
     if not (v.get("cyclique") and c and k and k.get("fcf") and v.get("fcfe") is not None and c.get("flux")):
         return
-    ratio = k["fcf"] / c["flux"] if c["flux"] > 0 else 9.99
+    ratio = k["fcf"] / c["flux"] if c["flux"] > 0 else 4.0
     if ratio > HAUT_CYCLE and c["pot"] < v["fcfe"]:
-        v["fcfe_haut"], v["fcfe"], v["cycle"] = v["fcfe"], c["pot"], round((min(ratio, 9.99) - 1) * 100)
+        v["fcfe_haut"], v["fcfe"], v["cycle"] = v["fcfe"], c["pot"], round((min(ratio, 4.0) - 1) * 100)
 
 
 def rates(v: dict, evt: bool = False) -> list[str]:
@@ -56,7 +56,7 @@ def rates(v: dict, evt: bool = False) -> list[str]:
     if not v.get("fin"):
         if v.get("fcfe") is None:
             r.append("sans_dcf")
-        elif v["fcfe"] > 150:
+        elif v.get("fcfe_haut", v["fcfe"]) > 150:      # un garde-fou ne doit jamais donner une ★ (APA, MPC)
             r.append("douteux")
     if len(m) < 2:
         r.append("voix")

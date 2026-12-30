@@ -56,7 +56,8 @@ Vérifie chaque réponse et chaque changement contre cette liste. Quand il donne
 3. **Taux prudent** : un β faible contre le marché ne veut pas dire peu de risque (or, pétrole). Garder le coût du capital le plus élevé des deux calculs (`controler()`).
 4. **Chercher la nouvelle qui explique la baisse** : prévisions réduites, procès, enquête. `actus.py` cherche deux fois. Si la cause reste inconnue après une chute de plus de 10 %, le dire et la chercher avant de parler de sous-évaluation.
 5. **Dans une réponse à Olivier** : avant de citer un potentiel de plus de 30 %, refaire le DCF à la main, vérifier P/E, cash-flow et cible des analystes avec une source extérieure, et donner la fourchette avec le scénario le plus bas, pas seulement la médiane.
-6. **Relire le résultat après toute correction** : la première correction de Kinross donnait +100 %. Une correction n'est finie qu'après avoir relu les chiffres produits.
+6. **Un garde-fou retire des ★, il n'en donne jamais** (APA et MPC en avaient gagné une).
+7. **Relire le résultat après toute correction** : la première correction de Kinross donnait +100 %. Une correction n'est finie qu'après avoir relu les chiffres produits.
 
 ## Comment travailler avec Olivier
 - **Réponds en français**, court. Livre le résultat et dis en une ou deux phrases ce qui a changé. Pas de récapitulatif des étapes, pas de blabla.

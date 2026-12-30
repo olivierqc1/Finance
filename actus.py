@@ -109,7 +109,7 @@ def main():
     cal = {x["ticker"]: x["date"] for x in lire("calendrier.json", {}).get("resultats", [])}
     auj = dt.date.today()
     recent = lambda x: x.get("v") == VERSION and ("chute" not in x or "art" in x) and (auj - dt.date.fromisoformat(x["maj"])).days < 5 and (not x.get("res") or x["res"] >= auj.isoformat())
-    voulus = [v["t"] for v in D["titres"] if v.get("rates") is not None and len(v["rates"]) <= 1 or v["t"] in anc and (recent(anc[v["t"]]) or anc[v["t"]].get("evt"))]
+    voulus = [v["t"] for v in D["titres"] if v.get("rates") is not None and (len(v["rates"]) <= 1 or v["t"].endswith(".TO") and (v.get("pot") or 0) >= 10) or v["t"] in anc and (recent(anc[v["t"]]) or anc[v["t"]].get("evt"))]
     faits = {t: anc[t] for t in voulus if t in anc and recent(anc[t])}
     reste = [t for t in voulus if t not in faits]
     if reste:

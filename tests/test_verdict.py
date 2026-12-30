@@ -48,3 +48,11 @@ def test_haut_de_cycle_part_de_la_moyenne():
     v["ctrl"]["flux"] = 160                                # cycle normal : le DCF d'origine revient
     verdict.ajouter(v, {})
     assert v["fcfe"] == 44.0 and "cycle" not in v and "fcfe_haut" not in v
+
+
+def test_garde_fou_ne_donne_jamais_une_etoile():
+    import verdict
+    v = {"t": "PETROLE", "cyclique": True, "fcfe": 195.0, "comp": 40.0, "analystes": 30.0, "decote": -40.0, "pe": 8.0, "calc": {"fcf": 200},
+         "ctrl": {"flux": 100, "pot": 15.0, "pot_recent": 60.0, "alertes": []}}
+    verdict.ajouter(v, {})
+    assert v["fcfe"] == 15.0 and "douteux" in v["rates"]
