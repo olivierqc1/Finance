@@ -5,6 +5,12 @@ Claude : lis ce fichier avant de modifier la valorisation, l'économétrie ou le
 
 Format : date · ce qui était faux · pourquoi · correction · où dans le code.
 
+## 2026-12-30
+
+**Un titre détenu plus cher que son secteur ne déclenchait rien**
+- Pourquoi : la règle « jamais plus cher que son secteur » filtrait seulement les achats. Pour un titre détenu, l'app regardait le potentiel médian (≤ −10 %), qu'une cible d'analystes très optimiste suffit à faire remonter.
+- Correction : alerte `revoir` (`docs/alertes.js`) sur l'accueil, avec l'effet chiffré d'en vendre la moitié et l'avis contraire des analystes.
+
 ## 2026-12-24
 
 **Une saisie de positions passait pour un changement de risque**

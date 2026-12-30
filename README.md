@@ -54,7 +54,7 @@ Définitions :
 
 ## Feuille de route
 
-**Fait** : accueil guidé, frontière nommée, phrases chiffrées, alertes sur les titres détenus (site et Telegram), mémoire par titre, référence mondiale, « Mes règles » par compte (bourses, maximum par action, objectif, taux sans risque).
+**Fait** : titres détenus à revoir (trop chers et trop risqués pour leur poids), accueil guidé, frontière nommée, phrases chiffrées, alertes sur les titres détenus (site et Telegram), mémoire par titre, référence mondiale, « Mes règles » par compte (bourses, maximum par action, objectif, taux sans risque).
 
 **Ensuite**
 1. **Pondérer les méthodes par leur fiabilité mesurée** (DCF, analystes, contrôle), quand il y aura assez de recul : pas avant fin mars 2027, et seulement si c'est statistiquement significatif.

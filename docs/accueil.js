@@ -16,6 +16,7 @@ function vide() {
 }
 function alerteTxt(a) {
   const p = a.p, f = { cours: () => ({ r: sg(p.r), imp: sg(p.imp) }), resultats: () => ({ j: p.j, d: fd(p.d) }), evenement: () => ({ type: t('ac_evt_' + p.type), d: fd(p.d) }), poids: () => ({ w: pc(p.w, 0), m: pc(p.m, 0) }), cher: () => ({ p: nb(p.p, 0) }),
+    revoir: () => ({ d: nb(p.d, 0), w: pc(p.w), w1: pc(p.w / 2), ri: pc(p.ri, 0), m: nb(p.m, 0) + ' ' + S.base, s0: pc(p.s0), s1: pc(p.s), r0: pc(p.r0), r1: pc(p.r), an: p.an == null || !p.n ? '' : t('al_revoir_an', { n: p.n, m: sg(p.an / 100, 0), f: p.bas == null || p.haut == null ? '' : t('al_revoir_f', { b: sg(p.bas / 100, 0), h: sg(p.haut / 100, 0) }) }) }),
     cible: () => ({ r: sg(p.r, 0) }), plus_cher: () => ({ d: nb(p.d, 0) }), moins_cher: () => ({ d: nb(Math.abs(p.d), 0) }), facteur: () => ({ f: t('f_' + p.f), r: sg(p.r), b: nb(p.b, 2), imp: sg(p.imp) }), agite: () => ({ a: pc(p.a), z: pc(p.z) }),
     risque: () => ({ a: pc(p.a), z: pc(p.z), d: fd(p.d) }), derive: () => ({ a: pc(p.a, 0), z: pc(p.z, 0), d: fd(p.d) }) }[a.k];
   return t('al_' + a.k, f ? f() : {});
@@ -52,7 +53,7 @@ function rendu() {
   // 3. changements
   const AL = ALERTES.calculer({ lignes: S.lignes, valo: S.valo, memoire: MEMO, resultats: S.resultats, evenements: S.evenements, aujourdhui: new Date().toISOString().slice(0, 10), facteurs: S.facteurs, risque: ex.s, repere: rep, vol: S.vol, max: window.SIMU.regles().max });
   const ic = ['●', '●', '○'], cl = ['--rouge', '--or', '--mut'];
-  const h3 = (AL.length ? AL.slice(0, 8).map(a => `<div style="border-top:1px solid var(--line);padding:10px 0;display:flex;gap:10px"><span style="color:var(${cl[a.niv]})" aria-label="${t('ac_niv' + a.niv)}">${ic[a.niv]}</span><div>${a.tk ? `<b>${esc(a.tk)}</b> ` : ''}${alerteTxt(a)}</div></div>`).join('') : `<p style="margin-top:0">${t('ac_rien')}</p>`)
+  const h3 = (AL.length ? AL.slice(0, 8).map(a => `<div style="border-top:1px solid var(--line);padding:10px 0;display:flex;gap:10px"><span style="color:var(${cl[a.niv]})" aria-label="${t('ac_niv' + a.niv)}">${ic[a.niv]}</span><div>${a.tk ? `<b>${esc(a.tk)}</b> ` : ''}${alerteTxt(a)}${a.k === 'revoir' ? `<div style="margin-top:4px">${lien(a.tk, t('gr_lien') + ' →')}</div>` : ''}</div></div>`).join('') : `<p style="margin-top:0">${t('ac_rien')}</p>`)
     + `<p class="mut" style="margin:8px 0 0;font-size:13px">${t('ac_repere', { d: fd(rep.d) })} <button class="lien" data-ac="repere" style="font-size:13px">${t('ac_repere_btn')}</button>${MEMO && MEMO.dates.length < 2 ? ' ' + t('ac_memo_debut') : ''}</p>`;
   // 4. idées : la meilleure action, puis la meilleure baisse de risque, puis la suivante ; une phrase chiffrée chacune
   const O = S.options.filter(o => o.g !== 'autre'), act = O.filter(o => o.action).sort((a, b) => !!b.et - !!a.et || b.dsh - a.dsh), ris = O.filter(o => o.ds < -0.002).sort((a, b) => (b.dr - b.ds * 0.3) - (a.dr - a.ds * 0.3));

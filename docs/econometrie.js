@@ -1340,7 +1340,8 @@ $('#e-res').addEventListener('click', e => { if (e.target.id === 'e-expert') { o
 // Ce que l'accueil lit : mêmes chiffres que le simulateur
 window.SIMU = {
   lire() { if (!SIM) return null; const { U, S, mu, w0, T0, T1, cash, rf, base, O, cles, fac } = SIM, q0 = ECO.point(S, mu, w0), Sw = S.map(r => r.reduce((a, v, j) => a + v * w0[j], 0));
-    const lignes = U.map((u, i) => ({ t: u.tk, w: u.a, risque: w0[i] * Sw[i] / (q0.s * q0.s), cours: P.cours[u.tk], action: !u.fnb, tenu: u.tenu, vol: Math.sqrt(S[i][i]), b: u.bm })).filter(l => l.tenu);
+    const lignes = U.map((u, i) => ({ t: u.tk, w: u.a, risque: w0[i] * Sw[i] / (q0.s * q0.s), cours: P.cours[u.tk], action: !u.fnb, tenu: u.tenu, vol: Math.sqrt(S[i][i]), b: u.bm,
+      moitie: u.tenu && !u.fnb && w0[i] < 0.99 ? (q => ({ s: q.s, r: q.r, s0: q0.s, r0: q0.r, m: w0[i] / 2 * T0, dsh: (q.r - rf) / q.s - (q0.r - rf) / q0.s }))(ECO.point(S, mu, w0.map((v, j) => j === i ? v / 2 : v * (1 - w0[i] / 2) / (1 - w0[i])))) : null })).filter(l => l.tenu);
     const rp = U[0].r.map((_, k) => U.reduce((a, u, i) => a + w0[i] * u.r[k], 0)), an = Math.sqrt(52), comptes = ['celiapp', 'celi', 'reer', 'nonreg'].filter(c => window.lignesCompte(c).length);
     const pts = simOptimiser({ vendre: true, ordre: [], auto: true, actions: false, but: 'sharpe', sansObjectif: true })?.pts || [], a = pts.filter(q => q.s <= q0.s + 5e-4), b = pts.filter(q => q.r >= q0.r - 5e-5);
     return { compte: opt.compte || 'tous', signature: window.lignesCompte(opt.compte || 'tous').map(l => l.t + ':' + l.q).sort().join(' '), comptes, base, T0, cash, rf, q0, lignes, beta: simBeta(0, w0), r2: ECO.mco(rp, SIM.M).r2, facteurs: cles.map((k, j) => ({ k, b: simBeta(j, w0), r: fac[j].slice(-4).reduce((x, v) => x * (1 + v), 1) - 1 })),
