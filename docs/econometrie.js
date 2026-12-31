@@ -621,7 +621,7 @@ const potPrudent = v => { if (!v) return null; const l = voixL(v).map(([k]) => v
   return l.length ? Math.min(...l) : null; };
 // Potentiel utilisé dans TOUS les rendements attendus : un potentiel positif est ramené au potentiel prudent (0 au moins) ;
 // un potentiel négatif est gardé tel quel.
-const potCalcul = v => { const p = potRobuste(v); if (p == null || p <= 0) return p; if (v.choc || voix(v) < 2) return 0;   // une seule méthode (souvent les analystes) : pas de bonus de rendement
+const potCalcul = v => { const p = potRobuste(v); if (p == null || p <= 0) return p; if (v.choc || sansValeur(v) || voix(v) < 2) return 0;   // une seule méthode (souvent les analystes) : pas de bonus de rendement
   return Math.max(0, Math.min(p, potPrudent(v))); };
 // Titre refusé par Olivier (bouton « Écarter ») : retiré de toutes les idées et de tous les calculs
 if (!opt.ecartes) opt.ecartes = ['CRM'];   // refusé par Olivier (22 déc. 2026) ; « remettre » le fait revenir
@@ -646,8 +646,10 @@ const sousEvalG = v => !!v && manques(v).length === 0;
 // Règle d'Olivier : ne jamais proposer une action plus chère que son secteur, ni jugée sur une seule méthode, ni surévaluée,
 // ni en pleine scission ou fusion. Appliquée à TOUTES les listes (idées, couvertures, équivalents, β visé, gauche de la frontière).
 const estAct = f => f.s !== 'FNB' && f.c === 'Actions';
+// Ni DCF ni dividende pour l'évaluer (Baytex) : seulement des multiples et l'avis des analystes, trop peu pour la proposer
+const sansValeur = v => !!v.rates?.includes('sans_dcf') && v.ddm == null;
 const proposable = f => { if (!estAct(f) || !VU.size) return true; const v = VU.get(f.t);
-  return !!v && !v.choc && !EVT[f.t] && !v.rates?.some(x => ['evt', 'pe', 'douteux'].includes(x))   /* choc, fusion, données douteuses : jamais proposé, même en ○ */ && v.decote != null && v.decote <= 0 && voix(v) >= 2 && potRobuste(v) >= 0; };
+  return !!v && !v.choc && !EVT[f.t] && !v.rates?.some(x => ['evt', 'pe', 'douteux'].includes(x))   /* choc, fusion, données douteuses : jamais proposé, même en ○ */ && !sansValeur(v) && v.decote != null && v.decote <= 0 && voix(v) >= 2 && potRobuste(v) >= 0; };
 // Qui sont les analystes : note moyenne (1 = achat fort, 5 = vente), nombre, fourchette des cibles, cabinets
 const noteTxt = n => t('nt_' + (n <= 1.5 ? 1 : n <= 2.5 ? 2 : n <= 3.5 ? 3 : n <= 4.5 ? 4 : 5));
 const quiAnalystes = (v, court) => { if (!v || v.an_n == null) return ''; const f = x => x == null ? '—' : (x > 0 ? '+' : '') + nb(x, 0) + ' %';
@@ -1194,11 +1196,11 @@ function simPrep(X, wa, M, fs, rf, rfs, esp, ok, base) {
   const U = []; choix.forEach((tk, i) => { if (wa[i] > 0) U.push({ tk, r: X[i], a: wa[i], tenu: true }); });
   [...new Set([...O.map(o => o.tk), ...auto])].forEach(tk => { if (U.some(u => u.tk === tk)) return; const r = serie(tk); if (r) U.push({ tk, r, a: 0, tenu: false }); });
   const facs = [M.map(v => v - rfs), ...fs.map(f => f.v)], noms = ['marche', ...fs.map(f => f.k)];
-  U.forEach(u => { u.fnb = fnb(u.tk); u.mu = esp(u.r, u.tk); u.auto = auto.has(u.tk); u.bm = ECO.mco(u.r, M).b; u.reg = ECO.mcoMulti(u.r.map(v => v - rfs), facs); });
+  U.forEach(u => { u.fnb = fnb(u.tk); u.mu = esp(u.r, u.tk); u.auto = auto.has(u.tk); u.vol = ECO.ecart(u.r) * an; u.bm = ECO.mco(u.r, M).b; u.reg = ECO.mcoMulti(u.r.map(v => v - rfs), facs); });
   const S = ECO.covariance(U.map(u => u.r), false).S.map(r => r.map(v => v * 52));
   const cles = [...new Set(['marche', ...REC_COUV.map(c => c.x.k)])], B = cles.map(k => U.map(u => k === 'marche' ? u.bm : u.reg ? u.reg.b[noms.indexOf(k) + 1] : 0));
   const T0 = wa.total, w0 = U.map(u => u.a);
-  SIM = { U, S, mu: U.map(u => u.mu), B, cles, w0, T0, cash, T1: T0 + cash, rf, base, O: O.filter(o => U.some(u => u.tk === o.tk)), marche: { s: ECO.ecart(M) * an, r: esp(M, null) }, fac: cles.map(k => k === 'marche' ? M : fs.find(f => f.k === k).v), serie, dates, M, fs, rfs };
+  SIM = { U, S, mu: U.map(u => u.mu), B, cles, w0, T0, cash, T1: T0 + cash, rf, base, noms, BT: noms.map((k, j) => U.map(u => u.reg ? u.reg.b[j + 1] : 0)), O: O.filter(o => U.some(u => u.tk === o.tk)), marche: { s: ECO.ecart(M) * an, r: esp(M, null) }, fac: cles.map(k => k === 'marche' ? M : fs.find(f => f.k === k).v), serie, dates, M, fs, rfs };
   // effet de chaque option seule, à la même dose que sur le graphique
   SIM.O0 = SIM.O; simEffets();
 }
@@ -1213,6 +1215,7 @@ function simEffets() {
   Object.keys(E.m).forEach(tk => { if (!SIM.O.some(o => o.tk === tk)) delete E.m[tk]; }); E.ordre = E.ordre.filter(tk => E.m[tk] > 0);
   const rang = { risque: 0, action: 1, utile: 2, rend: 3, autre: 4, plan: 5 }; SIM.O.sort((a, b) => rang[a.g] - rang[b.g] || b.dsh - a.dsh);
   Object.keys(E.m).forEach(tk => { if (!SIM.O.some(o => o.tk === tk)) delete E.m[tk]; }); E.ordre = (E.ordre || []).filter(tk => E.m[tk] > 0);
+  if (E.dv !== 2) simDoser();   // anciens montants égaux gardés dans le téléphone
   const so = E.ordre.reduce((s, tk) => s + E.m[tk], 0), mx = simPart(); if (so > mx + 1e-9) E.ordre.forEach(tk => { E.m[tk] *= mx / so; });   // jamais plus que l'argent disponible
 }
 const simBeta = (k, w) => ECO.point(SIM.S, SIM.B[k], w).r;
@@ -1224,7 +1227,23 @@ const simPoids = (m, source) => simFin(m, source).w;
 function simPart() { return simEtat().vendre ? 0.40 : SIM.cash / SIM.T1; }                 // part maximale du total pour les options
 function simBascule(tk) { const E = simEtat(); E.res = null;
   if (E.m[tk]) { delete E.m[tk]; E.ordre = E.ordre.filter(x => x !== tk); } else { E.ordre = [...(E.ordre || []), tk]; E.m[tk] = 1; }
-  const n = E.ordre.length; E.ordre.forEach(x => { E.m[x] = Math.min(simPlaf(SIM.U.find(u => u.tk === x)), E.vendre ? Math.min(0.10, 0.40 / n) : simPart() / n); }); }
+  simDoser(); }
+// Montants calculés pour les titres cochés (PLANS.doses) ; un curseur bougé à la main garde le montant choisi jusqu'au prochain titre coché
+const simBase = () => { const { U, S, mu, w0, rf, BT } = SIM; return { n: U.length, rf, B: BT, q0: ECO.point(S, mu, w0), point: w => ECO.point(S, mu, w), poids: a => simPoids(Object.fromEntries(a.map((v, i) => [U[i].tk, v]).filter(x => x[1] > 0))) }; };
+const simTitre = tk => { const i = SIM.U.findIndex(u => u.tk === tk), u = SIM.U[i]; return { i, fnb: !!u.fnb, sect: idx.get(tk)?.s, vol: u.vol, plaf: simPlaf(u) }; };
+function simDoser() { const E = simEtat(); E.dv = 2; if (!E.ordre.length) return; const a = PLANS.doses({ ...simBase(), titres: E.ordre.map(simTitre), budget: simPart() }); E.ordre.forEach((tk, k) => { E.m[tk] = a[k]; }); }
+// Ce que chaque titre coché ajoute vraiment, et un meilleur remplaçant pour celui qui n'ajoute presque rien
+function simApports() { const E = simEtat(), { U, O } = SIM; if (E.ordre.length < 2) return [];
+  const b = simBase(), titres = E.ordre.map(simTitre), a = E.ordre.map(tk => E.m[tk]), L = PLANS.apports({ ...b, titres, a }), note = PLANS.noteDe(b), cor = (x, y) => SIM.S[x][y] / Math.sqrt(SIM.S[x][x] * SIM.S[y][y]);
+  const out = E.ordre.map((tk, k) => { const j = titres.map((c, l) => l).filter(l => l !== k).reduce((m, l) => cor(titres[k].i, titres[l].i) > cor(titres[k].i, titres[m].i) ? l : m, k ? 0 : 1); return { tk, k, ...L[k], pair: E.ordre[j], cor: cor(titres[k].i, titres[j].i) }; });
+  const vides = out.filter(x => x.role === 'rien'); if (!vides.length) return out; const pire = vides.reduce((m, x) => x.gain < m.gain ? x : m);
+  const pris = new Set(titres.filter((c, l) => l !== pire.k && !c.fnb).map(c => c.sect)), z = Array(U.length).fill(0); titres.forEach((c, l) => { if (l !== pire.k) z[c.i] = a[l]; }); const v0 = note(pire.plein); let m = null;
+  O.forEach(o => { if (E.m[o.tk] || o.g === 'autre' || !planOk(o.tk)) return; const c = simTitre(o.tk); if (!c.fnb && (!o.et || pris.has(c.sect))) return; const w = [...z]; w[c.i] = Math.min(a[pire.k], PLANS.plafond(c)); const q = b.point(b.poids(w)), v = note(q); if (q.s <= pire.plein.s + 5e-4 && q.r >= pire.plein.r - 5e-4 && v > (m ? m.v : v0 + 0.01)) m = { tk: o.tk, v, q, d: w[c.i] }; });
+  pire.par = m; return out; }
+// Facteurs du portefeuille avant et après : ceux qui montent et deviennent significatifs, ceux qui baissent
+function simFacteurs(w) { const { U, w0, M, fs, rfs, noms } = SIM, reg = p => ECO.mcoMulti(M.map((_, k) => U.reduce((s, u, i) => s + p[i] * u.r[k], 0) - rfs), [M.map(v => v - rfs), ...fs.map(f => f.v)]), a = reg(w0), z = reg(w); if (!a || !z) return { plus: [], moins: [] };
+  const l = noms.map((k, j) => ({ k, a: a.b[j + 1], z: z.b[j + 1], ta: Math.abs(a.t[j + 1]), tz: Math.abs(z.t[j + 1]) }));
+  return { plus: l.filter(x => x.tz > 1.96 && Math.abs(x.z) > Math.abs(x.a) + 0.05), moins: l.filter(x => x.ta > 1.96 && Math.abs(x.z) < Math.abs(x.a) - 0.05).sort((x, y) => Math.abs(y.a) - Math.abs(y.z) - Math.abs(x.a) + Math.abs(x.z)) }; }
 // Optimisation : portefeuilles atteignables pour plusieurs niveaux de prudence λ, puis choix selon le but
 function simOptimiser(sur) {
   const E = { ...simEtat(), ...sur }, { U, S, mu, B, cles, w0, T0, T1, rf, O } = SIM, c = SIM.cash / T1, vendre = !!E.vendre;
@@ -1365,13 +1384,21 @@ function simRendu() {
       <p class="mut" style="font-size:13px;margin:4px 0">${reste > 1 ? t('sm_reste', { m: arg(reste) }) : cash > 0 ? t('sm_tout') : ''}</p>
       ${F0.ventes.length ? `<div style="border-top:1px solid var(--line);padding:8px 0"><b>${t('sm_a_vendre')}</b>${F0.ventes.map(({ i, v }) => `<div style="display:flex;justify-content:space-between;gap:8px"><span>${t('sm_vendre')} <b>${esc(U[i].tk)}</b></span><span><b class="neg">${arg(v * T1)}</b>${parts(U[i].tk, v * T1)}</span></div><div style="font-size:14px">${t('sm_part', { a: pc(w0[i] * T0 / T1), z: pc(F0.w[i]) })}</div>`).join('')}
         <label class="chk" style="display:block;margin-top:6px">${t('sm_source')} <select id="e-sim-src"><option value="">${t('sm_source_auto')}</option>${U.filter(u => u.tenu && !E.m[u.tk]).map(u => `<option ${u.tk === E.source ? 'selected' : ''}>${esc(u.tk)}</option>`).join('')}</select></label></div>` : ''}`; }
+  // « Est-ce que ça diversifie vraiment ? » : la vente seule, l'apport de chaque titre, les facteurs
+  let analyse = '';
+  if (F0) { const liq = w0.map(v => v * T0 / T1); F0.ventes.forEach(({ i, v }) => { liq[i] -= v; }); const l0 = ECO.point(S, mu, liq), ls = l0.s, lr = l0.r + rf * Math.max(0, 1 - liq.reduce((s, v) => s + v, 0)), vt = F0.ventes.map(x => esc(court(U[x.i].tk))).join(', '), A = simApports(), Fx = simFacteurs(w), fl = l => l.map(x => `${t('f_' + x.k)} ${nb(x.a, 2)} → ${nb(x.z, 2)}`).join(' · '), dir = (a, b) => `${pc(a)} → <b>${pc(b)}</b>`;
+    analyse = `<div id="e-sim-an" style="margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px"><h3 style="margin:0 0 6px;font-size:16px">${t('an2_titre')}</h3>
+      ${F0.ventes.length ? `<p style="margin:0 0 8px">${t('an2_vente', { v: vt, r: dir(q0.s, ls) })} ${t(fin.s > ls + 0.002 ? 'an2_achat_p' : fin.s < ls - 0.002 ? 'an2_achat_m' : 'an2_achat_0', { r: dir(ls, fin.s), m: dir(lr, fin.r) })}</p>` : ''}
+      ${A.map(x => `<div style="border-top:1px solid var(--line);padding:8px 0"><b>${esc(court(x.tk))}</b> : ${t('an2_' + x.role)} <span class="mut" style="font-size:13px">${t('an2_sans', { a: pc(x.sans.s), b: pc(x.plein.s), c: pc(x.sans.r), d: pc(x.plein.r) })}${x.cor >= 0.5 ? ' ' + t('an2_cor', { t: esc(court(x.pair)), c: nb(x.cor, 2) }) : ''}</span>${x.par ? `<br><button class="btn sec" data-remp="${esc(x.tk)}|${esc(x.par.tk)}|${x.par.d}" style="width:auto;min-height:44px;padding:4px 12px;margin-top:6px;font-size:14px">${t('an2_remp', { a: esc(court(x.tk)), b: esc(court(x.par.tk)) })}</button> <span class="mut" style="font-size:13px">${t('an2_remp_d', { r: `${pc(fin.s)} → ${pc(x.par.q.s)}`, m: `${pc(fin.r)} → ${pc(x.par.q.r)}` })}</span>` : ''}</div>`).join('')}
+      ${Fx.plus.length ? `<p class="alerte" style="margin:8px 0 0">${t('an2_plus', { l: fl(Fx.plus) })}</p>` : `<p style="margin:8px 0 0">${t('an2_plus0')}</p>`}${Fx.moins.length ? `<p style="margin:6px 0 0">${t('an2_moins', { l: fl(Fx.moins.slice(0, 4)) })}</p>` : ''}
+      <p class="mut" style="font-size:13px;margin:8px 0 0">${t('an2_doses', { m: pc(regles().max, 0) })}</p></div>`; }
   z.innerHTML = `<p style="margin:0 0 8px"><b>${cash > 0 ? t('sm_cash', { m: arg(cash) }) : t('sm_sans_cash')}</b><br><span class="mut" style="font-size:13px">${t('sm_marche_sh', { a: nb((q0.r - rf) / q0.s, 2), m: nb((SIM.marche.r - rf) / SIM.marche.s, 2) })}<br>${t('sm_decomp', { r: pc(q0.r), f: pc(rf), p: pc(q0.r - rf) })}</span></p>
     ${cash > 0 ? `<div class="seg" style="margin:0 0 4px"><button data-vente="0" aria-pressed="${!E.vendre}">${t('sm_mode_cash', { m: arg(cash) })}</button><button data-vente="1" aria-pressed="${E.vendre}">${t('sm_mode_vente')}</button></div><p class="mut" style="font-size:13px;margin:0 0 6px">${t(E.vendre ? 'sm_mode_vente_d' : 'sm_mode_cash_d')}</p>` : ''}
     ${composerHtml()}${plansHtml(q0, arg)}
     <div id="e-sim-fixe" style="position:sticky;top:0;z-index:3;background:var(--bg);padding:4px 0 8px;border-bottom:1px solid var(--line)">${simGraphe(q0, etapes, fin, pts, E.res ? t('sm_opt') : E.ordre.length === 1 ? t('sm_avec', { t: esc(court(E.ordre[0])) }) : t('sm_simu'))}
       <p style="margin:4px 0 0;text-align:center;font-size:13px;min-height:2.9em">${actif ? `<b>${t('sm_l_risque')} ${pc(q0.s)} → ${pc(fin.s)} · ${t('sm_rend_c')} ${pc(q0.r)} → ${pc(fin.r)}</b>${E.ordre.length && !E.res ? `<br>${t('sm_achat', { l: E.ordre.map(tk => `${arg(E.m[tk] * T1)} ${t('sm_de')} ${voir(tk)}`).join(' + ') })}${F0?.ventes.length ? ' ' + t('sm_et_vente', { l: F0.ventes.map(x => `${arg(x.v * T1)} ${t('sm_de')} ${voir(U[x.i].tk)}`).join(' + ') }) : ''}` : ''}<br>${E.res ? (ks.length ? `<b>${ks.map(k => { const j = cles.indexOf(k); return `${t('f_' + k)} ${nb(simBeta(j, w0), 2)} → ${nb(simBeta(j, w), 2)}`; }).join(' · ')}</b><br>` : '') + (() => { const g = z => { const p = PLANS.partsRisque(S, z), i = p.indexOf(Math.max(...p)); return [court(U[i].tk), p[i]]; }, [a1, p1] = g(w0), [b1, q1] = g(w); return t('co_gros', { a: esc(a1), p: pc(p1, 0), b: esc(b1), q: pc(q1, 0) }) + '<br>'; })() + (co.r && co.r.facs.some(x => x > 0.55) ? `<span class="mut">${t(E.vendre && (E.maxv || 0.4) < 0.8 ? 'co_loin' : 'co_loin2')}</span><br>` : '') + t('sm_optdef_' + E.but) + (E.but === 'sharpe' && sh1 - sh0 < 0.02 ? `. <b>${t('sm_minime')}</b>` : '') : verdict}` : `<b>${t('sm_debut')}</b>`}</p>${boutons}</div>
     <p class="mut" style="font-size:12px;text-align:center;margin:8px 0 0"><span style="color:var(--sky);font-weight:700">━</span> ${t('sm_courbe')} · ┄ ${t('sm_meme')}<br>● ${t('sm_pt_act')} · ○ ${t('sm_pt_non')} · ◆ ${t('sm_pt_fnb')} · ${t('sm_pt', { d: pc(SIM.dose, 0) })}</p>
-    ${E.res ? `<div id="e-sim-res">${ordres}${tab}</div>` : ''}
+    ${E.res ? `<div id="e-sim-res">${ordres}${tab}</div>` : analyse}
     ${groupe('risque', '← ' + t('sm_g_risque'), t('sm_aucun_risque'))}
     ${groupe('action', '★ ' + t('sm_g_action'), t('sm_aucune_action'), O.some(o => o.et) ? '' : `<p class="mut" style="font-size:13px;margin:0 0 6px">${t('sm_presque')}</p>`)}
     ${(l => l.length ? `<details style="margin-top:8px"><summary style="cursor:pointer;min-height:36px"><b>${t('sm_pourquoi', { n: l.length })}</b></summary>${l.map(o => `<div style="border-top:1px solid var(--line);padding:8px 0"><b>${esc(o.tk)}${o.et ? ' ★' : ' ≈'}</b> <span class="mut">${esc(nom(o.tk))}</span>${resumeAction(VU.get(o.tk))}${btnEcarter(o.tk)}</div>`).join('')}</details>` : '')(O.filter(o => o.g === 'action'))}
@@ -1439,6 +1466,7 @@ window.SIMU = {
 // Simulateur : seul son panneau est redessiné (réponse immédiate)
 const simMaj = f => { f(simEtat()); sauver(); simRendu(); };
 $('#e-res').addEventListener('click', e => { const q = s => e.target.closest(s); let b;
+  if (b = q('[data-remp]')) { const [x, y, d] = b.dataset.remp.split('|'); simMaj(E => { delete E.m[x]; E.ordre = E.ordre.map(k => k === x ? y : k); E.m[y] = +d; }); return; }   // même montant : le résultat est celui annoncé
   if (b = q('[data-plan]')) { simMaj(E => { const p = SIM.PL?.[+b.dataset.plan]; if (!p) return; E.res = null; E.source = p.src; E.ordre = p.achats.map(x => SIM.U[x.i].tk); E.m = Object.fromEntries(p.achats.map(x => [SIM.U[x.i].tk, x.v])); }); document.getElementById('sm-svg')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
   else if (b = q('[data-sim]')) simMaj(() => simBascule(b.dataset.sim));
   else if (b = q('[data-vente]')) simMaj(E => { E.choixV = b.dataset.vente === '1'; const l = E.ordre, r = E.res; E.m = {}; E.ordre = []; simEffets(); l.filter(tk => SIM.O.some(o => o.tk === tk)).forEach(simBascule); E.res = r; document.dispatchEvent(new Event('simu')); });

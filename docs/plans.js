@@ -81,6 +81,26 @@ const PLANS = (() => {
     if (vendre && ids.length) { const w = [...cur.q.w], gros = ids.reduce((a, b) => w[b] > w[a] ? b : a), sd = som(dep); for (const i of tenus) { const e = w[i] - dep[i] / sd; if (Math.abs(e) > 1e-9 && Math.abs(e) < 0.01 && c < 1e-9 && w[gros] + e <= hi[gros] + 1e-9 && w[gros] + e > 0) { w[gros] += e; w[i] = dep[i] / sd; } } cur.q = point(w); }
     return { q: cur.q, note: note(cur.q), fonds: ids.filter(i => fnb[i]), actions: ids.filter(i => !fnb[i]), facs: facs.map(f => beta(f, cur.q.w)), conc: conc(cur.q.w) };
   }
-  return { proposer, choisir, composer, partsRisque };
+  // Montants des titres cochés à la main. Deux idées : un titre agité reçoit moins (plafond × min(1, 25 % ÷ sa volatilité)) et les actions d'un
+  // même secteur se partagent UNE place (Σ montant ÷ plafond ≤ 1). Le reste est choisi par la note : Sharpe, moins toute exposition
+  // à un facteur qui grandit. Chaque titre coché garde au moins `mini`, pour rester visible ; apports() dit s'il sert à quelque chose.
+  const VREF = 0.25, plafond = c => c.fnb ? c.plaf : c.plaf * Math.min(1, VREF / Math.max(c.vol, 1e-9));
+  const noteDe = ({ rf, q0, B = [] }) => { const b0 = B.map(b => Math.abs(som(b.map((v, i) => v * q0.w[i])))), sh0 = (q0.r - rf) / q0.s, d = Math.max(0.1, Math.abs(sh0));
+    return q => ((q.r - rf) / q.s - sh0) / d - 0.3 * som(B.map((b, k) => Math.max(0, Math.abs(som(b.map((v, i) => v * q.w[i]))) - b0[k] - 0.1))); };
+  function doses({ titres, budget, poids, point, n, ...o }) {
+    if (!titres.length || !(budget > 1e-9)) return [];
+    const note = noteDe(o), cap = titres.map(plafond), mini = Math.min(0.02, budget / titres.length * 0.4), pas = Math.min(0.01, budget / 20), N = titres.length;
+    const ok = a => som(a) <= budget + 1e-9 && a.every((v, k) => v >= Math.min(mini, cap[k]) - 1e-9 && v <= Math.max(cap[k], mini) + 1e-9) && titres.every((c, k) => c.fnb || som(titres.map((d, j) => !d.fnb && d.sect === c.sect ? a[j] / cap[j] : 0)) <= 1 + 1e-9 || a[k] <= mini + 1e-9);
+    const val = a => { const z = Array(n).fill(0); titres.forEach((c, k) => { z[c.i] = a[k]; }); const w = poids(z); return w ? note(point(w)) : -Infinity; };
+    let a = cap.map(c => Math.min(mini, c)), v = val(a);
+    for (let t = 0; t < 300; t++) { let m = null; const voir = z => { if (!ok(z)) return; const x = val(z); if (x > (m ? m.x : v + 1e-7)) m = { z, x }; };
+      for (let k = 0; k < N; k++) { voir(a.map((y, j) => j === k ? Math.min(y + pas, cap[k]) : y)); voir(a.map((y, j) => j === k ? y - pas : y)); for (let l = 0; l < N; l++) if (l !== k) voir(a.map((y, j) => j === k ? y + pas : j === l ? y - pas : y)); }
+      if (!m) break; a = m.z; v = m.x; }
+    return a; }
+  // Ce que chaque titre coché apporte : le même argent réparti sur les autres. gain ≈ 0 = il répète ce que les autres font déjà.
+  function apports({ titres, a, poids, point, n, ...o }) { const note = noteDe(o), q = l => { const z = Array(n).fill(0); titres.forEach((c, k) => { z[c.i] = l[k]; }); return point(poids(z)); }, plein = q(a), vp = note(plein);
+    return titres.map((c, k) => { const s = som(a) - a[k]; if (!(s > 1e-9)) return null; const sans = q(a.map((v, j) => j === k ? 0 : v * som(a) / s)); const ds = sans.s - plein.s, dr = plein.r - sans.r;
+      return { sans, plein, gain: vp - note(sans), role: ds >= 0.003 ? 'div' : dr >= 0.002 ? 'rend' : 'rien' }; }); }
+  return { proposer, choisir, composer, partsRisque, doses, apports, plafond, noteDe };
 })();
 if (typeof module !== 'undefined') module.exports = PLANS;

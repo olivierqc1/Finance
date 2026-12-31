@@ -5,6 +5,16 @@ Claude : lis ce fichier avant de modifier la valorisation, l'économétrie ou le
 
 Format : date · ce qui était faux · pourquoi · correction · où dans le code.
 
+## 2026-12-31
+
+**Le simulateur mettait le même montant dans chaque titre coché (remarqué par Olivier)**
+- Ce qui était faux : 10 % du portefeuille par titre, par défaut, présenté comme un résultat. Deux pétrolières recevaient deux places entières. Rien ne disait qu'un achat répétait un autre, ni qu'un facteur augmentait. Surtout, toute la baisse du risque semblait venir des achats alors qu'elle venait de la vente.
+- Correction : `PLANS.doses()` (moins pour un titre agité, une place par secteur, pénalité si un facteur grandit), `PLANS.apports()` et `simFacteurs()`, bloc « Est-ce que ça diversifie vraiment ? » sous le graphique.
+
+**Baytex proposée sans DCF ni ★**
+- Pourquoi : elle entrait par la liste des couvertures, et son potentiel (comparables et analystes seulement) gonflait le rendement attendu. Elle a vendu Eagle Ford en décembre 2025 : ses comptes passés ne décrivent plus l'entreprise.
+- Correction : `sansValeur()` (`econometrie.js`) : ni DCF ni dividende = jamais proposée, potentiel compté à 0.
+
 ## 2026-12-30
 
 **Trisura avait une ★ et l'optimiseur la proposait, 8 semaines après une chute de 30 %**
