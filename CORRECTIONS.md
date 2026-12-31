@@ -7,6 +7,10 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-31
 
+**Les facteurs semblaient baisser grâce aux achats (remarqué par Olivier)**
+- Ce qui était trompeur : « Expositions qui baissent » mélangeait la vente et les achats. Presque tout venait de la vente du titre le plus risqué. Même problème sur chaque bouton (« risque −5,6 »).
+- Correction : vente et achats séparés partout (`simFacteurs()`, `o.seul`), et achats comparés au même argent dans XEQT.
+
 **Le simulateur mettait le même montant dans chaque titre coché (remarqué par Olivier)**
 - Ce qui était faux : 10 % du portefeuille par titre, par défaut, présenté comme un résultat. Deux pétrolières recevaient deux places entières. Rien ne disait qu'un achat répétait un autre, ni qu'un facteur augmentait. Surtout, toute la baisse du risque semblait venir des achats alors qu'elle venait de la vente.
 - Correction : `PLANS.doses()` (moins pour un titre agité, une place par secteur, pénalité si un facteur grandit), `PLANS.apports()` et `simFacteurs()`, bloc « Est-ce que ça diversifie vraiment ? » sous le graphique.

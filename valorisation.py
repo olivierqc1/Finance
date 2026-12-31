@@ -36,6 +36,7 @@ import requests
 import yfinance as yf
 
 from radar import univers_europe, univers_sp500
+from esg import profil
 from univers_canada import univers_canada
 import industrie
 import verdict
@@ -248,7 +249,7 @@ def ligne(tk: str, i: dict) -> dict:
          "cible": i.get("targetMeanPrice"), "cible_bas": i.get("targetLowPrice"), "cible_haut": i.get("targetHighPrice"),
          "n_analystes": i.get("numberOfAnalystOpinions"), "note_analystes": i.get("recommendationMean"), "recommandation": i.get("recommendationKey"),
          "devise": i.get("currency"), "secteur_yahoo": SECTEURS_YAHOO.get(i.get("sector"), i.get("sector")),
-         "nom_yahoo": i.get("shortName") or i.get("longName"), "industrie": i.get("industry") or "",
+         "nom_yahoo": i.get("shortName") or i.get("longName"), "industrie": i.get("industry") or "", "gouv": i.get("overallRisk"),
          "dette": i.get("totalDebt"), "tresorerie": i.get("totalCash"), "devise_fin": i.get("financialCurrency"),
          "distribution": i.get("payoutRatio"),
          "roe": _pct(i.get("returnOnEquity")), "rdt_div": rdt_div_prudent(i),
@@ -559,7 +560,7 @@ def valeur_rapide(tous: pd.DataFrame, med: pd.DataFrame, rf_usd: float, prime: f
         # potentiel = médiane DCF / comparables / DDM / cible des analystes (valeurs > 150 % écartées : presque toujours un exercice exceptionnel ou une donnée Yahoo fausse)
         comp = potentiel_comparables(d, m)
         pots = [v for v in (mod.get("fcfe"), comp, mod.get("ddm"), analystes) if v is not None and v <= 150]
-        out.append({"t": d["ticker"], "secteur": d["groupe"], "comparables": d.get("comparables") or d["groupe"], "fin": fin, "base": mod["base"],
+        out.append({"t": d["ticker"], "esg": profil(d.get("industrie"), d.get("gouv")), "secteur": d["groupe"], "comparables": d.get("comparables") or d["groupe"], "fin": fin, "base": mod["base"],
                     "decote": round(float(np.mean(ecarts)), 1) if ecarts else None,
                     "pe": d["pe_prevu"] if pd.notna(d["pe_prevu"]) else d["pe"],
                     "pe_sect": m.get("pe_prevu") if pd.notna(d["pe_prevu"]) else m.get("pe"),

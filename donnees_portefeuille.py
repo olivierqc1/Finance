@@ -53,6 +53,9 @@ FNB = [
     ("XMU.TO", "iShares MSCI Min Vol USA (CAD)", "Actions", "États-Unis"), ("VGG.TO", "Vanguard US Dividend Appreciation (CAD)", "Actions", "États-Unis"),
     ("XQLT.TO", "iShares MSCI USA Quality (CAD)", "Actions", "États-Unis"), ("XVLU.TO", "iShares MSCI USA Value (CAD)", "Actions", "États-Unis"),
     ("XMTM.TO", "iShares MSCI USA Momentum (CAD)", "Actions", "États-Unis"), ("VUN.TO", "Vanguard US Total Market (CAD)", "Actions", "États-Unis"),
+    # fonds ESG canadiens qui excluent les énergies fossiles (gamme « ESG Advanced ») : option ESG du simulateur (ESG_FNB, econometrie.js)
+    ("XCSR.TO", "iShares ESG Advanced Canada", "Actions", "Canada"), ("XUSR.TO", "iShares ESG Advanced USA (CAD)", "Actions", "États-Unis"),
+    ("XDSR.TO", "iShares ESG Advanced EAFE (CAD)", "Actions", "Monde hors US"), ("XSHG.TO", "iShares ESG Advanced obligations 1-5 ans", "Obligations", "Canada"),
     ("IWDA.AS", "iShares Core MSCI World (UCITS)", "Actions", "Monde"), ("VWCE.DE", "Vanguard FTSE All-World (UCITS)", "Actions", "Monde"),
     ("SXR8.DE", "iShares Core S&P 500 (UCITS)", "Actions", "États-Unis"), ("EUNL.DE", "iShares Core MSCI World (UCITS, Xetra)", "Actions", "Monde"),
     ("EXSA.DE", "iShares Stoxx Europe 600 (UCITS)", "Actions", "Europe"), ("MEUD.PA", "Amundi Stoxx Europe 600 (UCITS)", "Actions", "Europe"),

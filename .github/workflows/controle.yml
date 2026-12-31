@@ -37,8 +37,8 @@ jobs:
           git clone -q --depth 1 -b donnees "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" /tmp/d
           if [ "${{ inputs.valorisation }}" = "true" ]; then
             python valorisation.py --sortie /tmp/d/valo.json
-            # titres canadiens ajoutés à l'univers depuis le dernier relevé : leurs cours aussi
-            M=$(python -c "import json; from univers_canada import univers_canada; d={x['t'] for x in json.load(open('/tmp/d/prix.json'))['titres']}; print(','.join(t for t in univers_canada()['ticker'] if t not in d))")
+            # titres canadiens et fonds ajoutés à l'univers depuis le dernier relevé : leurs cours aussi
+            M=$(python -c "import json; from univers_canada import univers_canada; from donnees_portefeuille import FNB; d={x['t'] for x in json.load(open('/tmp/d/prix.json'))['titres']}; print(','.join(t for t in [*univers_canada()['ticker'], *[f[0] for f in FNB]] if t not in d))")
             if [ -n "$M" ]; then python donnees_portefeuille.py --ajouter "$M" --sortie /tmp/d/prix.json || echo "Ajout des cours impossible"; fi
           fi
           python verification.py --dossier /tmp/d

@@ -142,7 +142,7 @@ Où trouver le reste : consignes de travail pour Claude et détail technique dan
 - **L41. Rôle de chaque achat**, à argent égal placé sur les autres titres cochés : il *diversifie* si le risque serait plus haut d'au moins 0,3 point sans lui, il *ajoute du rendement* si le rendement serait plus bas d'au moins 0,2 point, sinon il *n'ajoute presque rien*. (`PLANS.apports()`)
 - **L42. Titres qui se ressemblent** : la corrélation est affichée à partir de 0,5.
 - **L43. Remplaçant** : proposé pour le titre le moins utile, au même montant ou moins, seulement s'il n'augmente pas le risque et ne baisse pas le rendement. Une ★ d'un autre secteur ou un fonds. (`simApports()`)
-- **L44. Facteurs avant → après** : expositions significatives qui montent à cause des achats, et celles qui baissent. (`simFacteurs()`)
+- **L44. Facteurs avant → après** : expositions significatives qui montent, et celles qui baissent (origine : L64). (`simFacteurs()`)
 - **L45. « Trouver le mieux diversifié »** : Sharpe moins une pénalité si le risque est concentré dans quelques actions. Un fonds large n'est pas pénalisé. Jusqu'à 80 % du portefeuille peut changer. (`PLANS.composer()`)
 - **L46. Optimiseur sur mesure** : nombre de fonds et d'actions, risques à baisser, but (diversification, équilibre, moins de risque, plus de rendement), part à changer (20, 40 ou 80 %). Seulement des ★, une action par secteur. Plusieurs départs, puis essai de chaque échange. (`PLANS.composer()`)
 - **L47. Trois plans prêts** : fonds larges, actions ★, moitié-moitié. Quatre titres au plus. Un plan qui n'améliore rien n'est pas affiché. (`PLANS.choisir()`)
@@ -169,6 +169,20 @@ Où trouver le reste : consignes de travail pour Claude et détail technique dan
 - **L62. Cours de la journée** posés sur le dernier point des séries hebdomadaires. (`cours.py`, `docs/direct.js`)
 - **L63. Régression complète par titre**, avec tests et rappels de cours, exportable. (`docs/modele.js`, `docs/rappels.js`, `docs/cours.js`)
 
+### Séparer la vente et les achats (`docs/econometrie.js`)
+
+- **L64. Facteurs, vente contre achats** : pour chaque facteur, la part du changement qui vient de la vente et celle qui vient des achats. L'app dit si les achats aident eux-mêmes (au moins 30 % du changement). (`simFacteurs()`)
+- **L65. Achats jugés sans la vente** : comparés au même argent placé dans XEQT. Mieux ou moins bien si le Sharpe change de plus de 0,01, sinon « presque pareil ».
+- **L66. Chaque option** montre l'effet de l'achat seul (contre le même argent gardé en liquide), puis l'effet avec la vente. (`simEffets()`)
+
+### Option ESG (`esg.py`, `esgRate()` dans `docs/econometrie.js`)
+
+- **L67. Environnement et social = activités exclues**, selon l'industrie Yahoo : pétrole, gaz et charbon ; tabac ; défense et aérospatiale ; jeux d'argent ; alcool. Chacune se décoche. Aucune note gratuite n'existe pour ces deux volets, et l'app n'en invente pas.
+- **L68. Gouvernance** : note de risque ISS publiée par Yahoo, de 1 (faible) à 10 (élevé). 9 et 10 sont refusés. Une note absente est signalée, pas refusée.
+- **L69. Fonds** : seulement ceux qui excluent les énergies fossiles (XCSR, XUSR, XDSR, XSHG) et les obligations d'État. Les fonds « ESG Aware » gardent des pétrolières, donc ils ne sont pas admis.
+- **L70. Portée** : l'option se règle par compte et filtre toutes les idées, les plans, l'optimiseur et les rachats. Activité inconnue = pas proposée. Les titres détenus qui ne passent pas sont listés, jamais vendus d'office et jamais renforcés.
+- **L71. L'ESG ne donne ni ne retire de ★** : c'est un choix de valeurs, pas une mesure de sous-évaluation.
+
 ### Les autres fichiers
 
 `donnees_portefeuille.py` (cours sur 10 ans), `fiches.py` et `docs/fiche.js` (fiche d'un titre), `marche.py` (indicateurs et nouvelles), `suivi.py` (liste de suivi), `bilan.py` (alerte si une étape échoue), `yahoo.py` (téléchargements), `docs/accueil.js` (accueil), `docs/app.js` (onglets), `docs/i18n.js` (textes français et espagnols). Le workflow **Contrôle des DCF** (`controle.yml`) refait l'évaluation sans attendre le soir.
@@ -177,6 +191,7 @@ Où trouver le reste : consignes de travail pour Claude et détail technique dan
 
 | Date | Avant | Maintenant | Pourquoi |
 |---|---|---|---|
+| 31 déc. 2026 | Baisse des facteurs affichée sans dire d'où elle vient | L64 à L66 | Elle venait presque toute de la vente |
 | 31 déc. 2026 | 10 % dans chaque titre coché | L36 à L38 | Montants égaux présentés comme un calcul |
 | 31 déc. 2026 | Titre sans DCF admis comme couverture | L21 | Baytex proposée sans évaluation solide |
 | 30 déc. 2026 | Choc récent : ★ retirée, mais titre encore proposé | L20 | Trisura revenait comme « presque ★ » |
