@@ -5,7 +5,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths: ["**.py", "docs/**", "requirements.txt"]
+    paths: ["**.py", "docs/**", "tests/**", "README.md", "requirements.txt"]
 
 jobs:
   tests:

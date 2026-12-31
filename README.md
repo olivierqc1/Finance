@@ -56,11 +56,145 @@ Pour éviter qu'une action paraisse sous-évaluée à tort, l'app applique ces r
 
 Limite : ces règles réduisent les erreurs, elles ne les éliminent pas. Un potentiel de plus de 30 % se vérifie toujours avant d'acheter.
 
+## Règle : toutes les logiques sont écrites ici, et rien n'est supprimé
+
+- **Chaque nouvelle logique** (calcul, seuil, filtre, garde-fou, choix de l'optimiseur) est ajoutée ci-dessous dans le même commit que le code, avec le numéro suivant et le fichier concerné.
+- **Une logique ne s'efface jamais.** Si elle change, on corrige sa ligne et on note l'ancienne version, la date et la raison dans « Logiques remplacées ».
+- **Un numéro ne se réutilise pas.**
+- `tests/test_readme.py` vérifie tout cela à chaque envoi : il échoue si un numéro manque, si un test ★ n'est pas décrit ou si un fichier de code n'est pas nommé.
+
+Où trouver le reste : consignes de travail pour Claude et détail technique dans [`CLAUDE.md`](CLAUDE.md), erreurs trouvées et leurs causes dans [`CORRECTIONS.md`](CORRECTIONS.md).
+
+## Toutes les logiques
+
+### Évaluer une action
+
+- **L1. Quatre méthodes** : DCF, comparables, dividendes (DDM) et analystes. Le potentiel central est leur **médiane**. Une valeur au-dessus de 150 % est écartée comme douteuse. (`valorisation.py`, `verdict.py`)
+- **L2. DCF sur 10 ans** : flux moyens des exercices disponibles (4 au plus), moins la rémunération en actions. La croissance de départ est celle des revenus (−5 à +15 %) et rejoint la croissance finale. (`modeles_valeur()`, `deduire_sbc()`)
+- **L3. Coût du capital** : taux à 10 ans de la devise + β ajusté × 4,4 %, entre 7 et 14 %. β ajusté = 0,67 β + 0,33, au moins 0,8. (`valorisation.py`)
+- **L4. Croissance finale** : 3,5 % au plus, et toujours au moins 1 point sous le taux à 10 ans. (`valorisation.py`)
+- **L5. Cycliques** : énergie et matériaux sans croissance au-dessus du long terme. Si le cash-flow dépasse de 40 % sa moyenne de 3 ans, le DCF part de cette moyenne. (`normaliser_cycle()`)
+- **L6. Comptes qui ne représentent plus l'entreprise** (scission, fusion, vente d'une division, prévisions plus de 25 % sous l'historique) : le DCF part des prévisions des analystes, ou du plus bas des deux flux. (`reevaluer()`)
+- **L7. DCF inversé** : quel cash-flow le cours actuel suppose-t-il ? S'il en faut plus que l'entreprise n'en produit, pas de ★. (`marge_inverse()`)
+- **L8. Contrôle indépendant** : le DCF est refait avec les comptes de la SEC ou les comptes annuels, un β calculé à part et deux flux (moyenne de 3 ans, 12 derniers mois). Chaque chiffre a sa source. (`verification.py`)
+- **L9. Comparables** : P/E prévu et valeur d'entreprise ÷ EBITDA médians, dette déduite, avec de vrais pairs (au moins 5, sinon la famille). L'or se compare à l'or, sans les sociétés de redevances. (`industrie.py`)
+- **L10. Métiers particuliers** : foncières sur le cours ÷ cash, logiciels sur les ventes et la règle des 40, banques et assureurs sur la valeur comptable et le ROE. (`industrie.py`)
+- **L11. Banques, courtiers et assureurs** : DCF sur les bénéfices qu'ils peuvent verser = (ROE − croissance) × fonds propres. La moitié de leur avantage disparaît en 10 ans. (`banque.py`)
+- **L12. Dividendes** : modèle utilisé seulement si le rendement est d'au moins 2 % et si la moitié des bénéfices est distribuée. Croissance limitée à ce que l'entreprise peut soutenir. (`valorisation.py`)
+- **L13. Analystes** : une voix parmi d'autres. L'app montre leur nombre, leur note, la fourchette des cibles et les cabinets. (`verdict.py`)
+- **L14. Mines d'or, réserves** : onces × marge par once, selon plusieurs prix de l'or, et prix de l'or que le cours suppose. (`docs/reserves.js`)
+- **L15. Mines d'or, face à l'or** : écart avec ce que l'or et les autres producteurs expliquent. Sans lien prouvé, le test « ne permet pas de conclure ». (`docs/or.js`)
+
+### Donner une étoile (`verdict.py`)
+
+- **L16. ★ = tous les tests réussis.** Un seul raté = ≈. Les autres titres utiles = ○. Tests, avec leur code :
+
+| Code | L'action rate le test si… |
+|---|---|
+| `evt` | scission ou fusion en cours, ou évaluation pas encore faite |
+| `cher` | elle est plus chère que son secteur |
+| `pe` | son P/E est sous 5 (bénéfice exceptionnel probable) |
+| `sans_dcf` | aucun DCF n'est possible |
+| `douteux` | son DCF dépasse 150 % |
+| `voix` | moins de deux méthodes sont disponibles |
+| `pot` | son potentiel médian est sous 10 % |
+| `contredit` | une méthode est sous −10 %, ou la moitié ou moins atteignent 10 % |
+| `ctrl_absent` | le contrôle indépendant n'a pas pu être fait |
+| `controle` | le contrôle donne moins de 10 % en moyenne, ou un scénario sous −10 % |
+| `inverse` | le cours suppose plus de cash-flow que l'entreprise n'en produit |
+| `choc` | elle a perdu 20 % ou plus en une séance depuis moins de 120 jours |
+| `suivi` | moins de 4 analystes la suivent |
+| `fonciere` | c'est une foncière et le dividende ou le cours ÷ cash ne confirme pas |
+
+- **L17. Un garde-fou retire des ★, il n'en donne jamais.** (`verdict.py`)
+- **L18. Avertissements, pas des refus** : β instable, rendement passé anormalement faible, sensibilité au pétrole ou à l'or, élan. (`commenter()`)
+- **L19. Cause des chutes** : deux recherches de nouvelles, puis « cause inconnue » si rien n'est trouvé. (`actus.py`, `synthese.py`)
+
+### Proposer ou non un titre (`docs/econometrie.js`)
+
+- **L20. Jamais proposé** : plus cher que son secteur, surévalué, jugé sur une seule méthode, en scission ou fusion, en choc récent, P/E sous 5 ou données douteuses. (`proposable()`)
+- **L21. Jamais proposé sans DCF ni dividende** (cas de Baytex) : les multiples et les analystes ne suffisent pas. (`sansValeur()`)
+- **L22. Jamais un titre qui augmente le risque** sans améliorer le rapport rendement ÷ risque. (`simEffets()`)
+- **L23. Où acheter** : Canada d'abord, puis CDR en CAD. New York évité à cause du change. Europe hors comptes canadiens. Réglable par compte dans « Mes règles ». (`achetable()`, `docs/cdr.js`)
+- **L24. Titres écartés** : ils ne reviennent pas. La crypto reste affichée, hors de tous les calculs.
+- **L25. Graphique** : ● plein = ★, ○ vide = au moins un test raté, ◆ = fonds, orange = choisi.
+
+### Mesurer le risque et le rendement (`docs/econometrie.js`)
+
+- **L26. Rendement attendu** = taux sans risque + β × 5 % + potentiel prudent ÷ 5 ans. Toujours montré avec sa décomposition.
+- **L27. Potentiel prudent** : la plus basse des méthodes et du contrôle. Il compte pour 0 avec une seule méthode, après un choc, ou sans DCF ni dividende. (`potCalcul()`)
+- **L28. Risque** : volatilité annuelle des rendements hebdomadaires, avec une covariance rétrécie (Ledoit-Wolf) pour limiter le bruit.
+- **L29. β** : toujours contre le marché mondial (XAW par défaut), jamais mélangé avec une corrélation.
+- **L30. Facteurs** : marché, taille, valeur, momentum, qualité, basse volatilité, taux, crédit, inflation, matières premières, énergie, dollar US, dollar canadien, international, émergents. Une exposition compte si |t| > 1,96 (erreurs de Newey-West).
+- **L31. CDR** : traité comme un titre en CAD, car il est couvert contre le change.
+- **L32. Pas de preuve, pas de conclusion** : un résultat non significatif est présenté comme tel. Les stratégies sont testées hors échantillon.
+
+### Simulateur et optimiseur (`docs/econometrie.js`, `docs/plans.js`)
+
+- **L33. Chaque titre est un point** qui montre l'effet de l'ajouter. On coche, le point orange bouge, et l'app dit le montant, le nombre de parts et la part du portefeuille avant → après.
+- **L34. Argent** : l'argent disponible seulement, ou avec ventes. Jamais plus que ce qu'il y a, et toujours le nom et le montant de ce qu'il faut vendre. (`ECO.financer()`)
+- **L35. Limites** : 10 % par nouvelle action, 20 % par nouveau fonds, 40 % de nouveautés dans le simulateur, 30 % d'actions en général. Une action détenue sans ★ n'est jamais renforcée.
+- **L36. Montants calculés, jamais égaux par défaut** : plafond × min(1, 25 % ÷ volatilité du titre). Un titre agité reçoit donc moins. (`PLANS.doses()`)
+- **L37. Une seule place par secteur** : deux pétrolières se partagent le plafond d'une seule action. (`PLANS.doses()`)
+- **L38. Pénalité de facteur** : un titre qui augmente une exposition reçoit moins. (`PLANS.noteDe()`)
+- **L39. Curseur** : un montant réglé à la main est gardé jusqu'au prochain titre coché.
+- **L40. « Est-ce que ça diversifie vraiment ? », la vente d'abord** : l'app sépare l'effet de la vente seule (argent gardé) de l'effet des achats.
+- **L41. Rôle de chaque achat**, à argent égal placé sur les autres titres cochés : il *diversifie* si le risque serait plus haut d'au moins 0,3 point sans lui, il *ajoute du rendement* si le rendement serait plus bas d'au moins 0,2 point, sinon il *n'ajoute presque rien*. (`PLANS.apports()`)
+- **L42. Titres qui se ressemblent** : la corrélation est affichée à partir de 0,5.
+- **L43. Remplaçant** : proposé pour le titre le moins utile, au même montant ou moins, seulement s'il n'augmente pas le risque et ne baisse pas le rendement. Une ★ d'un autre secteur ou un fonds. (`simApports()`)
+- **L44. Facteurs avant → après** : expositions significatives qui montent à cause des achats, et celles qui baissent. (`simFacteurs()`)
+- **L45. « Trouver le mieux diversifié »** : Sharpe moins une pénalité si le risque est concentré dans quelques actions. Un fonds large n'est pas pénalisé. Jusqu'à 80 % du portefeuille peut changer. (`PLANS.composer()`)
+- **L46. Optimiseur sur mesure** : nombre de fonds et d'actions, risques à baisser, but (diversification, équilibre, moins de risque, plus de rendement), part à changer (20, 40 ou 80 %). Seulement des ★, une action par secteur. Plusieurs départs, puis essai de chaque échange. (`PLANS.composer()`)
+- **L47. Trois plans prêts** : fonds larges, actions ★, moitié-moitié. Quatre titres au plus. Un plan qui n'améliore rien n'est pas affiché. (`PLANS.choisir()`)
+- **L48. Gain minime** : dit franchement.
+
+### Vendre (`docs/ventes.js`)
+
+- **L49. Vente proposée** seulement si le titre a un défaut (trop cher, surévalué, scission ou fusion, poids trop grand, part du risque d'au moins 1,5 fois son poids) **et** si vendre améliore le rapport rendement ÷ risque.
+- **L50. Quantité** : la moitié d'un titre au plus, tout s'il pèse moins de 2 %, quatre titres au plus.
+- **L51. Ordre des comptes** : pertes du compte non enregistré, puis CELI, REER et CELIAPP, et en dernier les gains imposables.
+- **L52. Impôt canadien** : seulement dans le compte non enregistré. Un gain y est compensé par un titre perdant. Moitié du gain imposable × taux marginal (40 % par défaut, réglable). Perte refusée si le titre est racheté à ± 30 jours.
+- **L53. Date limite fiscale** : une vente compte l'année de son règlement, un jour ouvrable plus tard. Cette limite ne concerne ni les achats, ni le CELI, le REER et le CELIAPP. Elle n'empêche pas de négocier.
+- **L54. Rachat** dans le même compte : d'abord ce qui baisse le risque et monte le rendement, puis ce qui baisse le risque sans perdre de rendement.
+
+### Suivre, alerter, vérifier
+
+- **L55. Baisses du jour** : chute isolée, groupe délaissé ou autre, par comparaison avec le secteur ou le pays. (`radar.py`, `univers_europe.py`, `univers_canada.py`)
+- **L56. Message du soir** : note sur 100 (valorisation, qualité, cause, technique, analystes, moins les signaux de piège). (`synthese.py`)
+- **L57. Alertes sur les titres détenus** : séance inhabituelle (part du marché et part propre), résultats proches, scission ou fusion, baisse des cibles, surévaluation. (`alerte_portefeuille.py`, `docs/alertes.js`, `docs/telegram.js`)
+- **L58. Baisse n'est pas occasion** : sur 10 ans, avoir beaucoup baissé n'est pas un signal significatif. L'app ne le présente jamais comme une raison d'acheter. (`signaux.py`, `backtest.py`)
+- **L59. Mémoire** : une évaluation par semaine, jamais réécrite, comparée ensuite à la réalité. Une méthode n'est dite fiable que si |t| > 2. (`memoire.py`)
+- **L60. Journal des décisions** : chaque achat ou vente comparé à XEQT. Aucune conclusion avant 10 décisions et un an en moyenne. (`docs/journal.js`)
+- **L61. Vie privée** : positions dans le navigateur, captures lues dans le téléphone. Seuls les tickers partent vers le bot, si tu les envoies. (`docs/capture.js`, `docs/portefeuille.js`)
+- **L62. Cours de la journée** posés sur le dernier point des séries hebdomadaires. (`cours.py`, `docs/direct.js`)
+- **L63. Régression complète par titre**, avec tests et rappels de cours, exportable. (`docs/modele.js`, `docs/rappels.js`, `docs/cours.js`)
+
+### Les autres fichiers
+
+`donnees_portefeuille.py` (cours sur 10 ans), `fiches.py` et `docs/fiche.js` (fiche d'un titre), `marche.py` (indicateurs et nouvelles), `suivi.py` (liste de suivi), `bilan.py` (alerte si une étape échoue), `yahoo.py` (téléchargements), `docs/accueil.js` (accueil), `docs/app.js` (onglets), `docs/i18n.js` (textes français et espagnols). Le workflow **Contrôle des DCF** (`controle.yml`) refait l'évaluation sans attendre le soir.
+
+## Logiques remplacées
+
+| Date | Avant | Maintenant | Pourquoi |
+|---|---|---|---|
+| 31 déc. 2026 | 10 % dans chaque titre coché | L36 à L38 | Montants égaux présentés comme un calcul |
+| 31 déc. 2026 | Titre sans DCF admis comme couverture | L21 | Baytex proposée sans évaluation solide |
+| 30 déc. 2026 | Choc récent : ★ retirée, mais titre encore proposé | L20 | Trisura revenait comme « presque ★ » |
+| 30 déc. 2026 | Banques et assureurs sans DCF | L11 | Elles ont des bénéfices à évaluer |
+| 30 déc. 2026 | 95 grandes actions canadiennes | Tout le S&P/TSX composé | Univers trop petit |
+| 30 déc. 2026 | Mines comparées à tous les métaux | L9 | L'or ne se compare qu'à l'or |
+| 30 déc. 2026 | « Prix normal » sans lien prouvé avec l'or | L15 | Conclusion sans preuve |
+| 30 déc. 2026 | Alerte « à revoir » sans dire quoi faire | L49 à L54 | Il fallait dire quoi vendre, où et combien |
+| 30 déc. 2026 | Tickers du bot dans un secret GitHub | L57 | À refaire à la main à chaque achat |
+| 23 déc. 2026 | « Proposition », « Placer tes liquidités », « Tes trois leviers » | Un seul simulateur (L33 à L48) | Réponses contradictoires |
+| 23 déc. 2026 | β instable et DCF inversé sous 20 % = refus de la ★ | L7 et L18 | Presque toute action sous-évaluée a baissé |
+| 22 déc. 2026 | « Rejoindre la frontière » | Retiré | Poids sans garde-fous |
+
 ## Où vivent les données
 
 | Quoi | Où | Pourquoi |
 |---|---|---|
-| Évaluation du jour de ~800 actions | `valeur_univers.json` (branche `donnees`) | Lue par le site |
+| Évaluation du jour de ~900 actions | `valeur_univers.json` (branche `donnees`) | Lue par le site |
 | **Mémoire par titre** : une évaluation par semaine | `historique/predictions/AAAA-Sxx.csv` (branche `main`) | Jamais écrasée : sert à vérifier les prédictions |
 | Ce qui a changé et fiabilité des méthodes | `memoire.json` (branche `donnees`) | Alertes de l'accueil |
 | Cours hebdomadaires sur 10 ans | `prix.json` (branche `donnees`) | Risques, β, frontière |

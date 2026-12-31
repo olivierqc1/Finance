@@ -47,6 +47,7 @@ Vérifie chaque réponse et chaque changement contre cette liste. Quand il donne
 1. Tester avec un portefeuille simulé ET relire la sortie comme lui : chaque titre affiché respecte-t-il les règles ci-dessus ?
 2. Noter toute erreur dans `CORRECTIONS.md`, avec la cause.
 3. Mettre à jour `CLAUDE.md` (règles, fonctionnement), `README.md` (ce que l'app fait) et `CORRECTIONS.md` à chaque changement visible.
+5. **Toute logique va dans le `README.md`** (« Toutes les logiques », numéro L suivant), dans le même commit que le code. Ne jamais en supprimer une : corriger sa ligne et ajouter l'ancienne version à « Logiques remplacées » avec la date et la raison. Ne jamais retirer une explication du README, de `CLAUDE.md` ou de `CORRECTIONS.md` en réécrivant. `tests/test_readme.py` le vérifie ; augmenter `DERNIERE` à chaque ajout, ne jamais la baisser.
 4. Le dépôt est public : jamais ses positions, ses montants ni son argent disponible.
 
 ## Garde-fous de l'évaluation (à appliquer à chaque analyse d'action, dans l'app comme dans une réponse)
