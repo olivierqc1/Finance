@@ -183,6 +183,12 @@ Où trouver le reste : consignes de travail pour Claude et détail technique dan
 - **L70. Portée** : l'option se règle par compte et filtre toutes les idées, les plans, l'optimiseur et les rachats. Activité inconnue = pas proposée. Les titres détenus qui ne passent pas sont listés, jamais vendus d'office et jamais renforcés.
 - **L71. L'ESG ne donne ni ne retire de ★** : c'est un choix de valeurs, pas une mesure de sous-évaluation.
 
+### Lisibilité du simulateur (`docs/econometrie.js`)
+
+- **L72. En haut de l'écran, une petite barre seulement** : mini-graphique, risque et rendement avant → après, bouton ↑ pour revoir le grand graphique. Le grand graphique, le texte et les boutons défilent avec la page. (`simMini()`)
+- **L73. Résultat optimisé** : le graphique ne montre que les titres à acheter. En essai libre, il montre toutes les options.
+- **L74. « Évaluer »** : seulement pour les actions. Un fonds n'a pas de DCF.
+
 ### Les autres fichiers
 
 `donnees_portefeuille.py` (cours sur 10 ans), `fiches.py` et `docs/fiche.js` (fiche d'un titre), `marche.py` (indicateurs et nouvelles), `suivi.py` (liste de suivi), `bilan.py` (alerte si une étape échoue), `yahoo.py` (téléchargements), `docs/accueil.js` (accueil), `docs/app.js` (onglets), `docs/i18n.js` (textes français et espagnols). Le workflow **Contrôle des DCF** (`controle.yml`) refait l'évaluation sans attendre le soir.
@@ -191,6 +197,7 @@ Où trouver le reste : consignes de travail pour Claude et détail technique dan
 
 | Date | Avant | Maintenant | Pourquoi |
 |---|---|---|---|
+| 31 déc. 2026 | Grand graphique, texte et boutons collés en haut de l'écran | L72 | Ils cachaient presque toute la page sur téléphone |
 | 31 déc. 2026 | Baisse des facteurs affichée sans dire d'où elle vient | L64 à L66 | Elle venait presque toute de la vente |
 | 31 déc. 2026 | 10 % dans chaque titre coché | L36 à L38 | Montants égaux présentés comme un calcul |
 | 31 déc. 2026 | Titre sans DCF admis comme couverture | L21 | Baytex proposée sans évaluation solide |

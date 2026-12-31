@@ -5,7 +5,7 @@ from pathlib import Path
 
 RACINE = Path(__file__).parent.parent
 README = (RACINE / "README.md").read_text(encoding="utf-8")
-DERNIERE = 71      # numéro de la dernière logique : à augmenter à chaque ajout, jamais à baisser
+DERNIERE = 74      # numéro de la dernière logique : à augmenter à chaque ajout, jamais à baisser
 
 
 def test_aucune_logique_supprimee():
