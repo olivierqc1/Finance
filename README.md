@@ -115,7 +115,7 @@ Où trouver le reste : consignes de travail pour Claude et détail technique dan
 - **L20. Jamais proposé** : plus cher que son secteur, surévalué, jugé sur une seule méthode, en scission ou fusion, en choc récent, P/E sous 5 ou données douteuses. (`proposable()`)
 - **L21. Jamais proposé sans DCF ni dividende** (cas de Baytex) : les multiples et les analystes ne suffisent pas. (`sansValeur()`)
 - **L22. Jamais un titre qui augmente le risque** sans améliorer le rapport rendement ÷ risque. (`simEffets()`)
-- **L23. Où acheter** : Canada d'abord, puis CDR en CAD. New York évité à cause du change. Europe hors comptes canadiens. Réglable par compte dans « Mes règles ». (`achetable()`, `docs/cdr.js`)
+- **L23. Où acheter** : Canada d'abord, puis CDR en CAD. New York évité à cause du change (sauf avec des dollars déjà en main : L78). Europe hors comptes canadiens. Réglable par compte dans « Mes règles ». (`achetable()`, `docs/cdr.js`)
 - **L24. Titres écartés** : ils ne reviennent pas. La crypto reste affichée, hors de tous les calculs.
 - **L25. Graphique** : ● plein = ★, ○ vide = au moins un test raté, ◆ = fonds, orange = choisi.
 
@@ -189,6 +189,19 @@ Où trouver le reste : consignes de travail pour Claude et détail technique dan
 - **L73. Résultat optimisé** : le graphique ne montre que les titres à acheter. En essai libre, il montre toutes les options.
 - **L74. « Évaluer »** : seulement pour les actions. Un fonds n'a pas de DCF.
 
+### Devises et frais de change (`docs/devises.js`)
+
+- **L75. Devise de chaque titre détenu** : une action ou un fonds de New York est en USD, sauf si la position est un CDR. L'app affiche le montant en USD et le nombre de parts à vendre. (`enUSD()`)
+- **L76. Frais** : 1,5 % par conversion CAD ↔ USD chez Wealthsimple, 1 % à partir de 10 000. Montrés en argent et en rendement perdu par an, étalés sur 5 ans.
+- **L77. Racheter dans la bonne devise** : avec un compte USD, les dollars d'une vente servent d'abord aux achats qui ont une version à New York (même action, ou fonds équivalent). L'app essaie toutes les répartitions et garde la moins chère. (`DEVISES.plan()`)
+- **L78. New York** n'est évité qu'à cause du change : avec des dollars déjà en main, il devient le choix sans frais.
+- **L79. Sans compte USD** (case à décocher) : chaque vente en dollars est convertie en CAD, avec les frais.
+- **L80. Risque de change** : la volatilité d'un titre détenu en USD inclut les variations du dollar. Un CDR est couvert, la version de New York ne l'est pas.
+
+### Titre qui pèse très lourd (`docs/ventes.js`)
+
+- **L81. L'argent d'une grosse vente se répartit** sur autant de titres que les plafonds l'exigent (six au plus). « Rien à vendre » ne veut jamais dire que l'app n'a pas su où placer l'argent.
+
 ### Les autres fichiers
 
 `donnees_portefeuille.py` (cours sur 10 ans), `fiches.py` et `docs/fiche.js` (fiche d'un titre), `marche.py` (indicateurs et nouvelles), `suivi.py` (liste de suivi), `bilan.py` (alerte si une étape échoue), `yahoo.py` (téléchargements), `docs/accueil.js` (accueil), `docs/app.js` (onglets), `docs/i18n.js` (textes français et espagnols). Le workflow **Contrôle des DCF** (`controle.yml`) refait l'évaluation sans attendre le soir.
@@ -197,6 +210,7 @@ Où trouver le reste : consignes de travail pour Claude et détail technique dan
 
 | Date | Avant | Maintenant | Pourquoi |
 |---|---|---|---|
+| 31 déc. 2026 | Rachats toujours proposés en CAD, frais de change ignorés | L75 à L80 | Vendre un titre en USD puis racheter en CAD coûte 1,5 % |
 | 31 déc. 2026 | Grand graphique, texte et boutons collés en haut de l'écran | L72 | Ils cachaient presque toute la page sur téléphone |
 | 31 déc. 2026 | Baisse des facteurs affichée sans dire d'où elle vient | L64 à L66 | Elle venait presque toute de la vente |
 | 31 déc. 2026 | 10 % dans chaque titre coché | L36 à L38 | Montants égaux présentés comme un calcul |

@@ -7,12 +7,13 @@ const VENTES = (() => {
     if (!x.fnb) { if (x.evt) r.push('evt'); else if (x.decote != null && x.decote >= 10) r.push('cher'); else if (x.pot != null && x.pot <= -10) r.push('surev'); if (x.w > max + 1e-9) r.push('max'); }
     if (x.risque >= 1.5 * x.w && x.w < 0.99) r.push('risque');
     return r; }
-  // Remet l'argent des ventes dans deux titres au plus (« dest » : FNB cotés au Canada), par tranches, au meilleur Sharpe
-  function replacer(titres, w0, vendu, score) {
+  // Remet l'argent des ventes dans deux titres (« dest »), par tranches, au meilleur Sharpe ; plus de titres si les plafonds ne suffisent pas
+  // (un titre à 40 % vendu à moitié ne rentre pas dans deux actions plafonnées à 10 %)
+  function replacer(titres, w0, vendu, score, nb = 2) {
     const V = somme(vendu), w = w0.map((v, i) => v - vendu[i]), n = 20, pas = V / n, choisis = new Set();
     for (let k = 0; k < n; k++) { let m = null;
-      titres.forEach((x, i) => { if (!x.dest || vendu[i] > 0 || w[i] + pas > x.plaf + 1e-9 || (choisis.size >= 2 && !choisis.has(i))) return; const z = [...w]; z[i] += pas; const q = score(z, V - (k + 1) * pas); if (!m || q > m.q) m = { i, q }; });
-      if (!m) return null; w[m.i] += pas; choisis.add(m.i); }
+      titres.forEach((x, i) => { if (!x.dest || vendu[i] > 0 || w[i] + pas > x.plaf + 1e-9 || (choisis.size >= nb && !choisis.has(i))) return; const z = [...w]; z[i] += pas; const q = score(z, V - (k + 1) * pas); if (!m || q > m.q) m = { i, q }; });
+      if (!m) return nb < 6 ? replacer(titres, w0, vendu, score, nb + 1) : null; w[m.i] += pas; choisis.add(m.i); }
     return w; }
   // Achats de l'ensemble : tous les trios possibles, par dixièmes. D'abord ceux qui baissent nettement le risque (0,5 pt) ET montent le rendement (0,2 pt), puis ceux qui ne le baissent pas ;
   // parmi eux, le meilleur Sharpe. Un titre de plus seulement s'il apporte vraiment. À défaut, meilleur Sharpe sans plus de risque.
@@ -49,7 +50,7 @@ const VENTES = (() => {
       if (y) { y.v += v; const m = y.lots.find(z => z.c === 'nonreg' && z.g === l.g); if (m) { m.v += p[0].v; m.gain += p[0].gain; } else y.lots.push(...p); if (!y.raisons.includes('compense')) y.raisons.push('compense'); }
       else ventes.push({ i, v, raisons: ['compense'], lots: p }); }
     // 4. effet de l'ensemble, puis achats dans chaque compte au prorata de ce qui y est vendu
-    const impot = Math.max(0, net()) * taux / 2, perte = impot / T / ANS, w = melanger(titres, w0, titres.map((_, i) => ventes.find(y => y.i === i)?.v || 0), { S, mu, rf, q0, perte }); if (!w) return null;
+    const impot = Math.max(0, net()) * taux / 2, perte = impot / T / ANS, vendu = titres.map((_, i) => ventes.find(y => y.i === i)?.v || 0), w = melanger(titres, w0, vendu, { S, mu, rf, q0, perte }) || replacer(titres, w0, vendu, score, 4); if (!w) return null;
     const q = point(w); q.r -= perte; const e = { w, q, dsh: sh(q) - sh0 }; if (e.dsh <= 0) return null;
     const V = somme(ventes.map(y => y.v)), mix = titres.map((x, i) => ({ t: x.t, p: ventes.some(y => y.i === i) ? 0 : (e.w[i] - w0[i]) / V })).filter(x => x.p > 1e-6).sort((a, b) => b.p - a.p), parCompte = {};
     ventes.forEach(y => y.lots.forEach(l => { parCompte[l.c] = (parCompte[l.c] || 0) + l.v; }));

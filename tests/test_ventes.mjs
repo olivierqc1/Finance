@@ -28,4 +28,9 @@ assert.equal(L(2027, 11, 5).jour, '2027-12-30'); assert.equal(L(2028, 11, 5).jou
   const a = V.plan({ ...base, lots: [{ t: 'FNB', c: 'celi', v: 8800, g: 0 }, { t: 'CHER', c: 'celi', v: 900, g: 0.5 }] }), b = V.plan({ ...base, lots: [{ t: 'FNB', c: 'celi', v: 8800, g: 0 }, { t: 'CHER', c: 'nonreg', v: 900, g: 0.5 }] });
   assert(a.q.s < a.q0.s && a.q.r >= a.q0.r - 1e-6, 'moins de risque, pas moins de rendement'); assert(a.achats.celi.some(x => x.t === 'STAR')); assert(a.q.w.every((x, i) => i === 0 || x <= T2[i].plaf + 1e-9 || x <= T2[i].w));
   assert.equal(a.fisc.impot, 0); assert(Math.abs(b.fisc.impot - 225 * 0.2) < 1e-6, 'moitié du gain au taux marginal'); assert(b.q.r < P(b.q.w).r, 'impôt retiré du rendement'); }
+// titre à 70 % : l'argent ne rentre pas dans deux actions plafonnées à 10 % ; la vente doit rester proposée
+{ const vo = [0.7, 0.14, 0.25, 0.25, 0.25, 0.25, 0.25], m2 = [0.09, 0.08, 0.13, 0.13, 0.12, 0.12, 0.12], S2 = vo.map((a, i) => vo.map((b, j) => a * b * (i === j ? 1 : 0.2))), pt = w => ({ w, r: so(w.map((v, i) => v * m2[i])), s: Math.sqrt(so(w.map((a, i) => so(w.map((b, j) => a * b * S2[i][j]))))) });
+  const T2 = vo.map((_, i) => ({ t: 'T' + i, w: [0.7, 0.3][i] || 0, fnb: i === 1, tenu: i < 2, risque: [0.95, 0.05][i] || 0, et: i > 1, decote: i ? -10 : 80, plaf: i === 1 ? 0.3 : 0.1, dest: i > 0 }));
+  const x = V.plan({ titres: T2, lots: [{ t: 'T0', c: 'celi', v: 700, g: null }, { t: 'T1', c: 'celi', v: 300, g: null }], T: 1000, rf: 0.03, max: 0.1, point: pt, S: S2, mu: m2 });
+  assert(x && x.ventes[0].t === 'T0' && x.q.s < x.q0.s && Math.abs(so(x.achats.celi.map(a => a.v)) - 350) < 1, 'gros titre'); }
 console.log('ventes : OK');

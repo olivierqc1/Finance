@@ -7,6 +7,14 @@ Format : date · ce qui était faux · pourquoi · correction · où dans le cod
 
 ## 2026-12-31
 
+**L'accueil disait « rien à vendre » pour un titre à 40 % du portefeuille ou plus**
+- Pourquoi : l'argent de la vente devait rentrer dans deux achats, plafonnés à 10 % chacun. S'il en restait, `replacer()` échouait et la vente disparaissait sans explication.
+- Correction : jusqu'à six titres si les plafonds l'exigent, et un repli si aucun trio ne convient. Test ajouté avec un titre à 70 %.
+
+**Les frais de change étaient ignorés (remarqué par Olivier)**
+- Ce qui était faux : un titre détenu en USD portait la pastille « CDR · CAD » et l'app proposait de tout racheter en CAD, sans compter la conversion de 1,5 %.
+- Correction : `docs/devises.js`, montants en USD, rachats à New York avec les dollars de la vente, frais affichés.
+
 **Les facteurs semblaient baisser grâce aux achats (remarqué par Olivier)**
 - Ce qui était trompeur : « Expositions qui baissent » mélangeait la vente et les achats. Presque tout venait de la vente du titre le plus risqué. Même problème sur chaque bouton (« risque −5,6 »).
 - Correction : vente et achats séparés partout (`simFacteurs()`, `o.seul`), et achats comparés au même argent dans XEQT.
