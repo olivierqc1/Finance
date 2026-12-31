@@ -1,74 +1,11 @@
 name: Contrôle des DCF
-
-# Relance seulement verification.py sur les données déjà publiées (≈ 5 min), sans refaire tout le relevé.
 on:
   workflow_dispatch:
-    inputs:
-      valorisation:
-        description: "Refaire aussi la valorisation (≈ 10 min)"
-        type: boolean
-        default: false
-
-permissions:
-  contents: write
-  pages: write
-  id-token: write
-
-concurrency:
-  group: donnees               # jamais deux écritures de la branche donnees en même temps
-  cancel-in-progress: false
-
 jobs:
-  controler:
+  sonde:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: main
       - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-      - run: pip install -r requirements.txt
-      - run: |
-          git clone -q --depth 1 -b donnees "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" /tmp/d
-          if [ "${{ inputs.valorisation }}" = "true" ]; then
-            python valorisation.py --sortie /tmp/d/valo.json
-            # titres canadiens ajoutés à l'univers depuis le dernier relevé : leurs cours aussi
-            M=$(python -c "import json; from univers_canada import univers_canada; d={x['t'] for x in json.load(open('/tmp/d/prix.json'))['titres']}; print(','.join(t for t in univers_canada()['ticker'] if t not in d))")
-            if [ -n "$M" ]; then python donnees_portefeuille.py --ajouter "$M" --sortie /tmp/d/prix.json || echo "Ajout des cours impossible"; fi
-          fi
-          python verification.py --dossier /tmp/d
-          python actus.py --dossier /tmp/d || echo "Actualités impossibles"
-          python signaux.py --dossier /tmp/d || echo "Test des signaux impossible"
-          python memoire.py --dossier /tmp/d
-          cd /tmp/d && git config user.name "radar-bot" && git config user.email "radar-bot@users.noreply.github.com"
-          git add *.json && (git diff --cached --quiet || (git commit -qm "Contrôle des DCF" && git push -q origin donnees))
-      - name: Archiver les évaluations de la semaine sur main
-        run: |
-          git config user.name "radar-bot" && git config user.email "radar-bot@users.noreply.github.com"
-          git add historique/predictions && (git diff --cached --quiet || (git commit -qm "Mémoire des évaluations" && git pull -q --rebase origin main && git push -q origin HEAD:main))
-
-  publier:
-    needs: controler
-    if: needs.controler.result == 'success'
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploiement.outputs.page_url }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-      - name: Ajouter les données au site
-        run: |
-          git fetch --depth=1 origin donnees && git --work-tree=docs checkout origin/donnees -- . || echo "Pas encore de données"
-          git reset -q
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: docs
-      - id: deploiement
-        uses: actions/deploy-pages@v4
+        with: {python-version: "3.12"}
+      - run: pip install -q -r requirements.txt && python sonde.py
